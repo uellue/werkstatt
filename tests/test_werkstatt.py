@@ -462,7 +462,7 @@ class Init(Base):
         for r in self.calls("gh"):
             self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
             if not r["env"].get("GH_TOKEN"):
-                self.assertEqual(r["args"], ["api", "-i", "-X", "GET", "user"])
+                self.assertEqual(r["args"], ["api", "--hostname", "github.com", "-i", "-X", "GET", "user"])
                 self.assertNotIn("GH_CONFIG_DIR", r["env"])
 
     def test_the_logins_are_confirmed_not_edited(self):
@@ -938,6 +938,16 @@ class AdministrativeToken(Base):
                     self.assertNotIn(var, r["env"], r["args"])
         self.assertTrue(principal)
 
+    def test_a_gh_configuration_of_another_host_does_not_redirect_your_gh(self):
+        # uellue-bot/werkstatt#82: a gh configuration naming one host only makes it gh's default host
+        self.write_settings()
+        self.change_state(lambda s: s.update(principal_gh_host="ghe.example"))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("someone-else", s.out)
+        for r in self.calls("gh"):
+            self.assertEqual(r["args"][1:3], ["--hostname", "github.com"], r["args"])
+
     def test_where_the_token_is_not(self):
         self.write_settings()
         s = self.create()
@@ -1145,7 +1155,8 @@ class Steps(Base):
         self.assertNotIn("label", s.asked)
         self.assertIn('[label egg-bot/project] The label "idea" exists in egg-bot/project: done.', s.out)
         paths = [r["args"] for r in self.bot_calls()[before:]]
-        self.assertIn(["api", "-i", "-X", "GET", "repos/egg-bot/project/labels?per_page=100"], paths)
+        self.assertIn(["api", "--hostname", "github.com", "-i", "-X", "GET", "repos/egg-bot/project/labels?per_page=100"],
+                      paths)
         self.assertFalse([p for p in paths if "repos/egg-bot/project/labels/idea" in p], paths)
 
     def write_params(self, text):
@@ -1406,7 +1417,7 @@ class AcceptWithoutTheirGh(Base):
         self.assertIn(self.LINK, s.out)
         self.assertIn("me", self.state()["repos"]["egg-bot/project"]["collaborators"])
         # Your own gh was asked only who is logged in; the check is the bot's
-        self.assertEqual({tuple(r["args"]) for r in self.principal_calls()}, {("api", "-i", "-X", "GET", "user")})
+        self.assertEqual({tuple(r["args"]) for r in self.principal_calls()}, {("api", "--hostname", "github.com", "-i", "-X", "GET", "user")})
         checks = [r for r in self.bot_calls() if r["args"][-1] == "repos/egg-bot/project/collaborators/me"]
         self.assertGreaterEqual(len(checks), 2)   # at [invite], and after the confirmation
         self.assertIn("not logged in", s.out)
@@ -2145,7 +2156,7 @@ class AddCommand(Base):
         self.assertIn("https://github.com/egg-bot/lib/invitations", s.out)
         self.assertIn("me", self.state()["repos"]["egg-bot/lib"]["collaborators"])
         self.assertFalse([r for r in self.records()[before:] if r["prog"] == "gh" and not r["env"].get("GH_TOKEN")
-                          and r["args"] != ["api", "-i", "-X", "GET", "user"]])
+                          and r["args"] != ["api", "--hostname", "github.com", "-i", "-X", "GET", "user"]])
 
     def test_help(self):
         out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)

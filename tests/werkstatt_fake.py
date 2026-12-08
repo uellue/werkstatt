@@ -222,7 +222,7 @@ def gh(state, args):
     if args[:1] == ["api"]:
         rest = args[1:]
         include = method = None
-        fields, path = {}, None
+        fields, path, hostname = {}, None, None
         i = 0
         while i < len(rest):
             a = rest[i]
@@ -236,6 +236,7 @@ def gh(state, args):
                 fields[k] = v
                 i += 1
             elif a == "--hostname":
+                hostname = rest[i + 1]
                 i += 1
             elif a.startswith("-"):
                 print(f"fake gh: unknown flag {a}", file=sys.stderr)
@@ -253,7 +254,13 @@ def gh(state, args):
         for r in state["repos"].values():
             if r.get("pending"):
                 r["pending"] -= 1
+        # The host, as gh 2.46.0 picks it: --hostname, else GH_HOST, else the one host a gh configuration
+        # names (principal_gh_host, your own gh's), else github.com. Another host knows another account.
+        host = (hostname or os.environ.get("GH_HOST")
+                or (state.get("principal_gh_host") if not os.environ.get("GH_CONFIG_DIR") else None) or "github.com")
         try:
+            if host != "github.com":
+                raise Answer(200, {"login": "someone-else", "id": 999}) if path == "user" else Answer(404, {"message": "Not Found"})
             if principal and state.get("principal_gh_status"):   # GitHub fails for your own gh
                 raise Answer(state["principal_gh_status"], {"message": "Server Error"})
             api(state, login, token, method, path, fields)

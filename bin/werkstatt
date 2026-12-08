@@ -407,7 +407,8 @@ def gh_api(who, path, method="GET", fields=(), token=None):
     """(status, headers, body) of GitHub's answer through gh. who: "principal" (your own gh), "bot" (the
     administrative token) or "token" (a pasted token): the last two by GH_TOKEN to a gh with an empty
     configuration of its own, which is all that gets the token."""
-    cmd = ["gh", "api", "-i", "-X", method, path]
+    # Always github.com, else gh takes the one host a gh configuration names (uellue-bot/werkstatt#82)
+    cmd = ["gh", "api", "--hostname", "github.com", "-i", "-X", method, path]
     for flag, kv in fields:
         cmd += [flag, kv]
     scratch = None
