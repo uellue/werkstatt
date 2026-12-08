@@ -145,6 +145,9 @@ DANGEROUS_ACCOUNT = (
 # permission before the body was seen on 2026-12-08; it is not documented. A read would not do: on a public
 # fork, reading issues and pull requests needs no permission ("List repository issues", "List pull requests").
 NEEDED = (("issues", "issues"), ("pulls", "pull requests"))
+# GitHub also answers 403 for a rate limit, with another message (same page): only this one means the token
+# lacks the permission
+NO_PERMISSION = "Resource not accessible by personal access token"
 API_TIMEOUT = 60
 FORK_WAIT, FORK_POLL = 300, 2
 MAX_OUTPUT = 1024 * 1024
@@ -1395,28 +1398,34 @@ class Create:
     def token_findings(self, token):
         """What the token has that is dangerous for a machine, or lacks that the work needs, in plain words;
         [] when nothing is found. Every request is a read or a POST without a body (see NEEDED)."""
+        def refused(path, method="GET"):
+            """GitHub's status, and whether it means the token lacks the permission."""
+            status, _, data = gh_api("token", path, method=method, token=token)
+            message = data.get("message") if isinstance(data, dict) else None
+            return status, status == 404 or status == 403 and message == NO_PERMISSION
+
         found = []
         for fork in self.forks():
             for path, name, why in DANGEROUS_REPO:
-                status, _, _ = gh_api("token", f"repos/{fork}/{path}", token=token)
+                status, lacks = refused(f"repos/{fork}/{path}")
                 if status == 200:
                     found.append(f"{fork}: has {name} (to read, and perhaps to write: a read cannot tell); "
                                  f"with write, a session can {why}")
-                elif status not in (403, 404):
+                elif not lacks:
                     found.append(f"{fork}: whether it has {name} could not be checked (GitHub answered {status})")
             for path, name in NEEDED:
-                status, _, _ = gh_api("token", f"repos/{fork}/{path}", method="POST", token=token)
-                if status in (403, 404):
+                status, lacks = refused(f"repos/{fork}/{path}", "POST")
+                if lacks:
                     found.append(f"{fork}: lacks write access to {name}; a session cannot open {name} there "
                                  "or comment on them")
                 elif status != 422:
                     found.append(f"{fork}: write access to {name} could not be checked (GitHub answered {status})")
         for path, name, why in DANGEROUS_ACCOUNT:
-            status, _, _ = gh_api("token", path, token=token)
+            status, lacks = refused(path)
             if status == 200:
                 found.append(f"the account {self.bot}: has {name} (to read, and perhaps to write: a read cannot "
                              f"tell); with write, a session can {why}")
-            elif status not in (403, 404):
+            elif not lacks:
                 found.append(f"the account {self.bot}: whether it has {name} could not be checked "
                              f"(GitHub answered {status})")
         return found

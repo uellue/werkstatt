@@ -1642,6 +1642,18 @@ class Token(Base):
         self.assertNotIn("pull requests;", s.out)
         self.assertNotIn("has ", s.out[s.out.index("[token] The token's permissions"):s.out.index("[token-permissions]")])
 
+    def test_a_token_check_github_did_not_answer(self):
+        # A 403 for a rate limit is no "has not" and no "lacks"; another answer is said as it is
+        self.change_state(lambda st: st.update({"rate_limited": ["repos/egg-bot/project/hooks",
+                                                                 "repos/egg-bot/project/pulls"]}))
+        s = self.create({"token-permissions": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[token]   egg-bot/project: whether it has Webhooks could not be checked (GitHub answered 403)",
+                      s.out)
+        self.assertIn("[token]   egg-bot/project: write access to pull requests could not be checked "
+                      "(GitHub answered 403)", s.out)
+        self.assertNotIn("lacks", s.out)
+
     def test_a_token_with_the_links_permissions(self):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)

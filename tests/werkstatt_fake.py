@@ -109,6 +109,8 @@ def public_user(state, login):
 def api(state, login, token, method, path, fields):
     if login is None:
         raise Answer(401, {"message": "Bad credentials"})
+    if path in state.get("rate_limited", ()):   # GitHub's 403 for a rate limit ("Troubleshooting the REST API")
+        raise Answer(403, {"message": "API rate limit exceeded for user ID 1."})
     m = re.fullmatch(r"repos/([^/]+)/([^/]+)(/.*)?", path)
     if path == "user" and method == "GET":
         u = user(state, login)
