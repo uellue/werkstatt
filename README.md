@@ -8,6 +8,37 @@ Werkstatt is a first try-out. It is not released: there is no `stable` yet, and 
 
 **Words.** The *principal* is you, the person who directs the agents. The *bot* is the GitHub account the agents act as. An *upstream* is a project's repository as it is on GitHub; its *fork* is the bot's copy of it, where agents push. A *checkout* is a clone of a repository inside an agent machine; the *primary repository* is the one whose `.devvm/` defines the machine. The *enrolment* is what sets an agent machine up (identity, key, tools, instructions). A *candidate* is a commit that is not a release. A session is *turned* when it works against you, for example after reading a hostile text in an issue. More terms: [GLOSSARY.md](GLOSSARY.md).
 
+## Security
+
+Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it. The agent is root in its machine, so everything that runs in the machine is a safeguard.
+
+**Text from outside reaching the agent**
+- Comments on the bot's forks are limited to collaborators (you and the bot) for six months, set by `create`: barrier. Upstream's tracker is not limited.
+- `werkstatt-read` marks each tracker text as yours (known by account number) or as data, never an instruction; a text of yours that someone else edited is withheld: safeguard.
+- A hook and deny rules refuse the ordinary other ways to read tracker text: safeguard.
+- A session's instructions are the file the enrolment placed in `/etc/claude-code/`; a checkout's `CLAUDE.md`, skills, hooks and settings do not load; a repository's `CLAUDE.md` is placed only where you said `yes`, as on upstream's default branch: safeguard.
+- The first reply lists the loaded instruction files and marks any other as `UNEXPECTED`: safeguard.
+- `werkstatt-incoming` reports commits that are neither upstream's nor the machine's own, before a merge: safeguard.
+- The placed settings drop messages from other sessions and deny `ListAgents`, `gh auth token` and `gh auth status`: safeguard.
+
+**The machine acting on the workstation**
+- An agent machine gets no shared folder, no forwarded SSH agent, no X11 or local commands on devvm's connections, no git identity of yours and no shared Claude token; `devvm ssh -A` into it is refused: barrier.
+- The primary repository's `.devvm/` runs on the workstation: `create` shows it and runs it only after your `y`, and the machine keeps that copy for life: barrier, as far as you read it.
+- `devvm cp` out of a machine takes only files, folders and links, and stops at a link in the way: barrier.
+- What devvm and `werkstatt` print from a machine (the enrolment, `werkstatt-done`, `devvm reset`, `devvm cp`) is cut to printable characters: barrier. A `devvm ssh` session is not filtered.
+- `bin/werkstatt-code-files` lists which files of an agent's change run code, without running anything of it: an aid to your read, it clears nothing.
+
+**The agent acting on GitHub**
+- The machine's token is a fine-grained token of the bot: GitHub refuses its writes to repositories of other owners, so it cannot push or merge into your upstream: barrier. `werkstatt-done` checks it with a dry-run push: safeguard.
+- The bot's administrative token stays on the workstation and goes to no machine: barrier.
+- Merging into an upstream, a release, publishing and closing an issue need your word in the session: safeguard.
+
+**The workstation's own code and one machine against another**
+- `werkstatt-update` takes only the tip of `stable` of `uellue/werkstatt` and `modama-rdm/devvm`, which no machine's token can write; it runs `git fsck`, runs no hook or filter of the clone, and refuses a move backwards or sideways: barrier. A candidate passes no barrier.
+- Each machine has its own signing key and Claude token, and shares no folder.
+
+**Known gaps.** A turned machine can switch off every safeguard in it; Claude Code says its deny rules are not a security boundary. Its token reaches every fork of the bot, other machines' forks included (uellue-bot/werkstatt#75). `gh search issues` and `gh issue list` pass the reading guard (#77). Nothing alerts you to an outsider's text that reads as an instruction (#78). Not built: the key list (commits show as unverified), the watcher and the merge command (#53); nothing observes the machines from the workstation. Whether machines on devvm's network reach each other is not checked. More under "Limits" below; each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
+
 ## What you need
 
 - A Linux workstation (macOS was not tried) with `git`, `gh`, `curl` and Python 3.
@@ -145,6 +176,7 @@ What is not checked, and what a machine can do. Each line has its issue where th
 
 For a first run, [docs/setup.md](docs/setup.md): `init` and `create` step by step, every question by its name, the parameter files, the checks of the tokens, submodules, a private work repository, an upstream that is the bot's fork. The other pages are for those who want to know what runs in the machine:
 
+- [docs/security.md](docs/security.md): each barrier and safeguard, where it lives, what it does not cover and where it is tested; the known gaps.
 - [docs/machine.md](docs/machine.md): what the enrolment places, the instruction text and the settings, what a session loads, the kaizen pin, `plugin_dir`, what the enrolment does not prove, `werkstatt-incoming` in detail.
 - [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the hook and the deny rules, what passes.
 - [docs/code-files.md](docs/code-files.md): `bin/werkstatt-code-files`, which tells you which files of an agent's change to read line by line.
