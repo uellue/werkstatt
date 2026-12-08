@@ -921,14 +921,22 @@ class AdministrativeToken(Base):
         self.write_settings()
         self.change_state(lambda s: s["tokens"].update({"gho_MEINENV": {"login": "me"}}))
         s = self.create(env_extra={"GH_TOKEN": "gho_MEINENV", "GITHUB_TOKEN": "gho_MEINENV",
-                                   "GH_HOST": "evil.example", "GH_ENTERPRISE_TOKEN": "x"})
+                                   "GH_HOST": "evil.example", "GH_ENTERPRISE_TOKEN": "x",
+                                   "GITHUB_ENTERPRISE_TOKEN": "x"})
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(self.state()["repos"]["egg-bot/project"]["owner"], "egg-bot")
         self.assertTrue(self.bot_calls())
+        principal = 0
         for r in self.calls("gh"):
             if r["env"].get("GH_TOKEN") in (ADMIN, GOOD):
-                for var in ("GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+                for var in ("GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"):
                     self.assertNotIn(var, r["env"], r["args"])
+            else:
+                # Your own gh, uellue-bot/werkstatt#82: on github.com, not on the host of GH_HOST
+                principal += 1
+                for var in ("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"):
+                    self.assertNotIn(var, r["env"], r["args"])
+        self.assertTrue(principal)
 
     def test_where_the_token_is_not(self):
         self.write_settings()
@@ -2145,6 +2153,53 @@ class AddCommand(Base):
         self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
         self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
         self.assertIn("werkstatt-claude", out.stdout)
+
+
+class CurrentFolder(Base):
+    """uellue-bot/werkstatt#82: devvm runs the .devvm/config.env of the checkout it is started in, so create
+    and add start it in / and without GIT_*; git ls-remote would read the config of the clone it is started in."""
+
+    GIT = {"GIT_DIR": "/nonexistent/.git", "GIT_WORK_TREE": "/nonexistent", "GIT_CONFIG_PARAMETERS": "'a.b=c'"}
+    # Set by werkstatt itself for git ls-remote
+    LS_REMOTE_GIT = ("GIT_TERMINAL_PROMPT", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ASKPASS")
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.set_state(several_state())
+
+    def test_devvm_runs_in_root_without_git_variables(self):
+        s = self.create(env_extra=self.GIT)
+        self.assertEqual(s.status, 0, s.out)
+        self.change_state(lambda st: st["tokens"][GOOD]["repos"].append("egg-bot/lib"))
+        s = AddCommand.add(self, env_extra=self.GIT)
+        self.assertEqual(s.status, 0, s.out)
+        calls = self.calls("devvm")
+        self.assertIn(["-n", "agent-1", "add-work", LIB], [r["args"] for r in calls])
+        for r in calls:
+            self.assertEqual(r["cwd"], "/", r["args"])
+            self.assertEqual([k for k in r["env"] if k.startswith("GIT_")], [], r["args"])
+
+    def test_a_relative_claude_token_file_reaches_devvm_absolute(self):
+        f = os.path.join(self.home, "claude-token")   # the command is started in self.home
+        with open(f, "w") as fh:
+            fh.write("sk-ant-x\n")
+        os.chmod(f, 0o600)
+        s = self.create(args=["create", "-n", "agent-1", "--from", PROJECT, "--claude-token-file", "claude-token"])
+        self.assertEqual(s.status, 0, s.out)
+        enrol = self.state()["vms"]["agent-1"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--claude-token-file") + 1], f)
+
+    def test_ls_remote_runs_in_root(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", PROJECT,
+                              "--werkstatt", "https://github.com/uellue/werkstatt@main"], env_extra=self.GIT)
+        self.assertEqual(s.status, 0, s.out)
+        calls = [r for r in self.calls("git") if "ls-remote" in r["args"]]
+        self.assertTrue(calls)
+        for r in calls:
+            self.assertEqual(r["cwd"], "/", r["args"])
+            self.assertEqual([k for k in r["env"] if k.startswith("GIT_") and k not in self.LS_REMOTE_GIT], [],
+                             r["args"])
 
 
 if __name__ == "__main__":

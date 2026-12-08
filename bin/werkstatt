@@ -387,7 +387,11 @@ def bot_token():
 
 
 def principal_env():
-    return child_env(drop=("GH_CONFIG_DIR",), GH_PROMPT_DISABLED="1")
+    # Without GH_HOST and the enterprise tokens, which would send your own gh to another host than
+    # github.com (gh help environment; uellue-bot/werkstatt#82). GH_TOKEN and GITHUB_TOKEN stay: they
+    # are a login of yours for github.com.
+    return child_env(drop=("GH_CONFIG_DIR", "GH_HOST", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"),
+                     GH_PROMPT_DISABLED="1")
 
 
 def run(cmd, env, **kw):
@@ -486,8 +490,10 @@ def principal_account():
 
 def devvm(args, **kw):
     # Without devvm's "Next:" hints: create and add run the next step themselves (uellue-bot/werkstatt#46;
-    # a devvm before the setting ignores it)
-    return run(["devvm", *args], child_env(DEVVM_NEXT_HINTS="0"), **kw)
+    # a devvm before the setting ignores it). In / and without any GIT_* variable, as in init: devvm runs
+    # the .devvm/config.env of the checkout it is started in, without its trust question, for a machine
+    # name it has no stored definition of (uellue-bot/werkstatt#82); every path passed is absolute.
+    return run(["devvm", *args], child_env_without_git(DEVVM_NEXT_HINTS="0"), cwd="/", **kw)
 
 
 def devvm_or_stop(args, what):
@@ -869,7 +875,7 @@ def find_commit(remote, ref):
     env = child_env_without_git(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                                 GIT_ASKPASS="/bin/false")
     proc = run(["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "ls-remote", "--",
-                remote, f"refs/heads/{ref}", f"refs/tags/{ref}"], env, stdin=subprocess.DEVNULL,
+                remote, f"refs/heads/{ref}", f"refs/tags/{ref}"], env, cwd="/", stdin=subprocess.DEVNULL,
                capture_output=True, timeout=API_TIMEOUT)
     if proc.returncode != 0:
         # git asks for a login where GitHub serves no public repository
@@ -1021,6 +1027,8 @@ class Create:
                 if not value:
                     return None
             path = os.path.expanduser(value) if value == "~" or value.startswith("~/") else value
+            # Absolute, as devvm runs in / (uellue-bot/werkstatt#82)
+            path = os.path.abspath(path)
             why = self.open_claude_token_file(path)
             if why is None:
                 return path
