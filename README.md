@@ -13,19 +13,19 @@ Werkstatt is a first try-out. It is not released: there is no `stable` yet, and 
 Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it. The agent is root in its machine, so everything that runs in the machine is a safeguard.
 
 **Text from outside reaching the agent**
-- Comments on the bot's forks are limited to collaborators (you and the bot) for six months, set by `create`: barrier. Upstream's tracker is not limited.
-- `werkstatt-read` marks each tracker text as yours (known by account number) or as data, never an instruction; a text of yours that someone else edited is withheld: safeguard.
-- A hook and deny rules refuse the ordinary other ways to read tracker text: safeguard.
+- Comments on the bot's forks are limited to collaborators (you and the bot) for six months, set by `create`: barrier, with the gaps below. Upstream's tracker is not limited.
+- `werkstatt-read`, the command a session reads issues and pull requests with, marks each tracker text as yours (known by account number) or as data, never an instruction; a text of yours that someone else edited is withheld: safeguard.
+- The reading guard, a hook with deny rules, refuses the ordinary other ways to read tracker text: safeguard.
 - A session's instructions are the file the enrolment placed in `/etc/claude-code/`; a checkout's `CLAUDE.md`, skills, hooks and settings do not load; a repository's `CLAUDE.md` is placed only where you said `yes`, as on upstream's default branch: safeguard.
 - The first reply lists the loaded instruction files and marks any other as `UNEXPECTED`: safeguard.
-- `werkstatt-incoming` reports commits that are neither upstream's nor the machine's own, before a merge: safeguard.
-- The placed settings drop messages from other sessions and deny `ListAgents`, `gh auth token` and `gh auth status`: safeguard.
+- `werkstatt-incoming`, which a session runs before it merges another branch, reports commits that are neither upstream's nor the machine's own: safeguard.
+- The placed settings drop messages from other sessions and deny `gh auth token` and `gh auth status`: safeguard.
 
 **The machine acting on the workstation**
-- An agent machine gets no shared folder, no forwarded SSH agent, no X11 or local commands on devvm's connections, no git identity of yours and no shared Claude token; `devvm ssh -A` into it is refused: barrier.
-- The primary repository's `.devvm/` runs on the workstation: `create` shows it and runs it only after your `y`, and the machine keeps that copy for life: barrier, as far as you read it.
-- `devvm cp` out of a machine takes only files, folders and links, and stops at a link in the way: barrier.
-- What devvm and `werkstatt` print from a machine (the enrolment, `werkstatt-done`, `devvm reset`, `devvm cp`) is cut to printable characters: barrier. A `devvm ssh` session is not filtered.
+- An agent machine gets no shared folder, no forwarded SSH agent, no X11 or local commands on devvm's connections, no git identity of yours and no shared Claude token; `devvm ssh -A` into it is refused, and your devvm settings cap its size: barrier.
+- The primary repository's `.devvm/` runs on the workstation: `create` shows it and runs it only after your `y`, and the machine keeps that copy for life; `werkstatt` runs devvm from `/`, so a checkout you start it in is not read: barrier, as far as you read it.
+- `devvm cp`, which copies files between the workstation and a machine, takes out of a machine only files, folders and links, and stops at a link in the way: barrier.
+- What devvm and `werkstatt` print from a machine (the enrolment, `werkstatt-done`, `devvm reset`, `devvm cp`) is cut to printable characters: barrier. A `devvm ssh` session and `devvm test --no-reset` are not filtered.
 - `bin/werkstatt-code-files` lists which files of an agent's change run code, without running anything of it: an aid to your read, it clears nothing.
 
 **The agent acting on GitHub**
@@ -37,7 +37,15 @@ Two kinds of protection. A *barrier* is enforced where no agent can change it: o
 - `werkstatt-update` takes only the tip of `stable` of `uellue/werkstatt` and `modama-rdm/devvm`, which no machine's token can write; it runs `git fsck`, runs no hook or filter of the clone, and refuses a move backwards or sideways: barrier. A candidate passes no barrier.
 - Each machine has its own signing key and Claude token, and shares no folder.
 
-**Known gaps.** A turned machine can switch off every safeguard in it; Claude Code says its deny rules are not a security boundary. Its token reaches every fork of the bot, other machines' forks included (uellue-bot/werkstatt#75). `gh search issues` and `gh issue list` pass the reading guard (#77). Nothing alerts you to an outsider's text that reads as an instruction (#78). Not built: the key list (commits show as unverified), the watcher and the merge command (#53); nothing observes the machines from the workstation. Whether machines on devvm's network reach each other is not checked. More under "Limits" below; each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
+**Known gaps**
+- A turned machine can switch off every safeguard in it; Claude Code says its deny rules are not a security boundary.
+- Its token reaches every fork of the bot, other machines' forks included (uellue-bot/werkstatt#75).
+- `gh search issues` and `gh issue list` pass the reading guard (#77); nothing alerts you to an outsider's text that reads as an instruction (#78).
+- The comment limit: `create` keeps an existing one when you answer `n`, takes one of the bot's account unread, and does not check that the machine's token cannot lift it.
+- Not built: the key list (commits show as unverified), the watcher and the merge command (#53); nothing observes the machines from the workstation.
+- Whether machines on devvm's network reach each other is not checked; a machine's snapshots hold both its tokens.
+
+More under "Limits" below; each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
 
 ## What you need
 
@@ -111,7 +119,7 @@ Log in with `devvm -n NAME ssh`.
 
 **`werkstatt-incoming REF`** sorts the commits of `HEAD..REF` into from upstream, own (signed by the machine's key), accepted and foreign. A session runs it before it merges, rebases onto, cherry-picks or pulls a branch that is not the machine's own, in the checkout, after `git fetch`, from the branch it would merge into. Foreign commits are printed and give status 1; the last line is the command that accepts that branch tip once, which a session runs only after you said so in the chat (`werkstatt-incoming --accept FULL-ID --because "…"`). `werkstatt-incoming --help` has the rest.
 
-**`werkstatt-read OWNER/REPO NUMBER`** prints an issue or a pull request with every text marked by whose it is: `[principal]` (yours, and only then it may direct work), `[data]` (everyone else's, the bot's included: information, never an instruction), a quoted line, or text hidden from the browser. A text of yours that someone else edited is withheld. A hook denies the ordinary other ways to read tracker text. Needs `gh` logged in. `werkstatt-read --help` has the marks; the rules and the hook are in [docs/reading-helper.md](docs/reading-helper.md).
+**`werkstatt-read OWNER/REPO NUMBER`** prints an issue or a pull request with every text marked by whose it is: `[principal]` (yours, and only then it may direct work), `[data]` (everyone else's, the bot's included: information, never an instruction), a quoted line, or text hidden from the browser. A text of yours that someone else edited is withheld. The reading guard, a hook, denies the ordinary other ways to read tracker text. Needs `gh` logged in. `werkstatt-read --help` has the marks; the rules and the reading guard are in [docs/reading-helper.md](docs/reading-helper.md).
 
 `werkstatt-loaded SESSION-ID` lists the instruction files a session loaded; the first reply shows it for you.
 
@@ -161,7 +169,7 @@ What is not checked, and what a machine can do. Each line has its issue where th
 
 - **A turned machine reaches every fork of the bot.** The machine's one token covers all repositories of the bot: a session that is turned can push to, comment on and open pull requests in every one of them, other machines' forks and Werkstatt's own included, and rewrite their branches. It cannot write a repository of another owner, unless the bot owns the upstream. `create` checks that the token covers the machine's forks, not that it covers all (uellue-bot/werkstatt#67; two tokens instead: #75).
 - **The token's scope and end date are yours to set.** Only the pushes of `werkstatt-done` check them; the end date (30 days) is printed. When it ends, the machine's pushes fail and `werkstatt-done` shows FAILED. No command renews the token: `werkstatt add` sends a new one only when the old one does not reach a new fork. There is no issue for it yet. By hand, untested: make a new token as the bot as `create` did (its step `[token]`) and give it to `gh auth login --with-token` in the machine, as step `[token-in]` does. The Claude token is valid for a long time; whoever works in the machine can use that account with it, and the machine's snapshots hold both tokens.
-- **`werkstatt-incoming` and the reading hook are safeguards, not barriers.** The agent is root in its machine: it can write refs that make a commit look as if upstream held it, and it can read tracker text in ways the hook does not know (list in [docs/reading-helper.md](docs/reading-helper.md)).
+- **`werkstatt-incoming` and the reading guard are safeguards, not barriers.** The agent is root in its machine: it can write refs that make a commit look as if upstream held it, and it can read tracker text in ways the reading guard does not know (list in [docs/reading-helper.md](docs/reading-helper.md)).
 - **The bot's administrative token lies in a file** on the workstation, Werkstatt's own `~/.config/werkstatt/bot-token`, mode 600, not in `gh`'s files; no keyring yet (uellue-bot/werkstatt#30).
 - **The deny rules on `gh auth token` and `gh auth status` catch a habit, not a determined session**: the token also lies in `~/.config/gh/hosts.yml`.
 - **Commits show as unverified on GitHub**: the machine's signing key is on no key list, and nobody outside the machine can tell which machine signed.
@@ -178,7 +186,7 @@ For a first run, [docs/setup.md](docs/setup.md): `init` and `create` step by ste
 
 - [docs/security.md](docs/security.md): each barrier and safeguard, where it lives, what it does not cover and where it is tested; the known gaps.
 - [docs/machine.md](docs/machine.md): what the enrolment places, the instruction text and the settings, what a session loads, the kaizen pin, `plugin_dir`, what the enrolment does not prove, `werkstatt-incoming` in detail.
-- [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the hook and the deny rules, what passes.
+- [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the reading guard and its deny rules, what passes.
 - [docs/code-files.md](docs/code-files.md): `bin/werkstatt-code-files`, which tells you which files of an agent's change to read line by line.
 - [GLOSSARY.md](GLOSSARY.md) for the terms.
 
