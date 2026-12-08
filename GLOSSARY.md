@@ -4,6 +4,16 @@ The vocabulary of Werkstatt: the tools and rules with which one **Principal** di
 
 ## Language
 
+### The whole
+
+**Werkstatt**:
+The whole organisation one principal directs: the principal, their agents and sessions, the **Workstreams**, and the set-up that links them; also the name of the repository that holds that set-up. The name is the principal's ("Ok, werkstatt it is", 2026-11-24), given for a word for the whole, "like swarm, but organized and coordinated": the master's workshop, with several pieces on the benches at once, each at its own pace, and nothing leaves without the master's sign-off; each principal runs their own (`design/record/architecture-workstreams.md`, section 2).
+_Avoid_: swarm, orchestra, agent organisation, workshop (reads as a training event)
+
+**Workstream**:
+One strand of work with its own goal, state, open questions and approvals, running in parallel with others; tracked in one or more issues and worked by one or more sessions or agents. Chosen on 2026-11-24 over "thread" (`design/requirements.md`, head of the document of 2026-11-24).
+_Avoid_: thread (GitHub's review threads), line of work, track (too close to "tracker")
+
 ### Machines
 
 **Workstation**:
