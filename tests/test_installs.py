@@ -38,10 +38,10 @@ class Installs(unittest.TestCase):
             pin = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
         markets = {p[0]: p for p in plan["plugins"]}
         self.assertEqual(markets["uellue"], ("uellue", pin["repository"] + ".git", pin["commit"], "kaizen"))
-        # uellue-bot/werkstatt#49: until the plugin's release, the tip of the bot's fork's build, which holds s1 and
-        # s2 (and the fixes of uellue-bot/skills#29)
-        self.assertEqual(pin["repository"], "https://github.com/uellue-bot/skills")
-        self.assertEqual(pin["commit"], "a92824aaa6c74af40128754e6b1b9574ac8a8bff")
+        # uellue-bot/werkstatt#49: until the plugin's release, the commit of the plugin's own repository on which s1
+        # and s2 (and the fixes of uellue-bot/skills#29) were merged
+        self.assertEqual(pin["repository"], "https://github.com/uellue/skills")
+        self.assertEqual(pin["commit"], "dd4156a5b4b6dbb3e73e9f5c1b6a67f7cc509f18")
         self.assertRegex(markets["mattpocock"][2], "^[0-9a-f]{40}$")
         self.assertEqual(plan["node"], "22")
         self.assertEqual(plan["npm"], "@fission-ai/openspec")

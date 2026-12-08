@@ -1,11 +1,12 @@
 # The kaizen plugin's pinned commit: the placing step 30-claudes-home takes the plugin's standing
 # instructions from this commit (change 3-claudes-home, decision 9). One place for the pin: the
 # enrolment's installs install the plugin at the same commit, from the same repository.
-# Until the plugin has a release that holds the pieces s1 and s2, the pin is the tip of the branch
-# build of the bot's fork, which holds them (uellue-bot/werkstatt#49; the principal, 2026-12-07:
-# "pin as necessary to get the best user experience resp facilitate testing, and we should aim
-# that the latest stable release of all three packages is that"). It moves by a commit to this
-# file; at the plugin's release it moves to the release (README, "The kaizen pin").
-repository=https://github.com/uellue-bot/skills
-commit=a92824aaa6c74af40128754e6b1b9574ac8a8bff
+# Until the plugin has a release that holds the pieces s1 and s2, the pin is the commit of the
+# plugin's own repository on which they were merged, 2026-12-08 (uellue-bot/werkstatt#49; the
+# principal, 2026-12-07: "pin as necessary to get the best user experience resp facilitate
+# testing, and we should aim that the latest stable release of all three packages is that"). It
+# moves by a commit to this file; at the plugin's release it moves to the release
+# (docs/machine.md, "The kaizen pin").
+repository=https://github.com/uellue/skills
+commit=dd4156a5b4b6dbb3e73e9f5c1b6a67f7cc509f18
 path=plugins/kaizen/references/standing-instructions.md

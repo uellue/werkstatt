@@ -14,8 +14,8 @@ claude=stable
 # plugin=MARKETPLACE URL COMMIT PLUGIN: the marketplace is added at that commit (URL#COMMIT) and the
 # plugin installed from it at user scope. The commit "kaizen.pin" is the one enrolment/kaizen.pin
 # names, so that the plugin and its standing instructions in the instruction text agree; the URL is
-# the repository the pin names, the bot's fork until the plugin's release (uellue-bot/werkstatt#49).
-plugin=uellue https://github.com/uellue-bot/skills.git kaizen.pin kaizen
+# the repository the pin names (uellue-bot/werkstatt#49).
+plugin=uellue https://github.com/uellue/skills.git kaizen.pin kaizen
 plugin=mattpocock https://github.com/mattpocock/skills.git 1f8d61cb8488f474a657391d7d7bdb78a36642d7 mattpocock-skills
 
 # Node.js: the latest LTS release of this major version from nodejs.org, its checksum verified,
