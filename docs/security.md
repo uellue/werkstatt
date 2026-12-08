@@ -12,7 +12,7 @@ The instruction text gives a text one of three standings: what you type at the t
 
 - **What:** `werkstatt create` and `add` limit comments on each fork to collaborators (you and the bot) for six months, as the bot, and print the end date.
 - **Where:** `bin/werkstatt` (step `[limit BOT/REPO]`); specification `werkstatt-commands`.
-- **Not covered:** upstream's tracker, where anyone can write; the bot itself, which every machine posts as; the time after six months: nothing renews the limit or warns before it ends. Where a fork already has a limit, `n` at the question keeps it, whatever its level and end date. When GitHub answers that a limit on the bot's account covers the fork, `create` goes on without reading that limit. `create` does not check that the machine's token lacks the Administration permission, with which a session could lift the limit.
+- **Not covered:** upstream's tracker, where anyone can write; the bot itself, which every machine posts as; the time after six months: nothing renews the limit or warns before it ends. Where a fork already has a limit, `n` at the question keeps it, whatever its level and end date. When GitHub answers that a limit on the bot's account covers the fork, `create` goes on without reading that limit. A machine's token with the Administration permission could lift the limit: `create` warns about it and asks again, but goes on at `y` (see "The machine's GitHub token").
 - **Tested:** `tests/test_werkstatt.py`, against a stand-in for GitHub.
 
 ### `werkstatt-read`, the reading helper (safeguard)
@@ -105,9 +105,9 @@ The instruction text gives a text one of three standings: what you type at the t
 
 ### The machine's GitHub token (barrier)
 
-- **What:** one fine-grained token of the bot per machine, which you make as the bot at a link and paste into `create`. `create` checks that it is fine-grained, the bot's, and can push to the machine's forks. GitHub refuses its writes to repositories of other owners, so the machine cannot push to, merge into or rewrite your upstream.
-- **Where:** `bin/werkstatt` (step `[token]`); specifications `werkstatt-commands` and `several-repositories`.
-- **Not covered:** it reaches every repository of the bot, other machines' forks and the bot's fork of Werkstatt included (uellue-bot/werkstatt#75); an upstream that the bot owns; its scope and end date beyond what `create` checks.
+- **What:** one fine-grained token of the bot per machine, which you make as the bot at a link and paste into `create`. `create` checks that it is fine-grained, the bot's, and can push to the machine's forks. GitHub refuses its writes to repositories of other owners, so the machine cannot push to, merge into or rewrite your upstream. Without changing anything, `create` also asks GitHub whether the token has a permission that is dangerous for a machine (Administration, Secrets or Webhooks on a fork; Git SSH keys or GPG keys on the account) or lacks write access to issues or pull requests; it names each finding and asks again, `[token-permissions]`, and only `y` goes on (uellue-bot/werkstatt#83).
+- **Where:** `bin/werkstatt` (steps `[token]` and `[token-permissions]`); details in [setup.md](setup.md); specifications `werkstatt-commands` and `several-repositories`.
+- **Not covered:** it reaches every repository of the bot, other machines' forks and the bot's fork of Werkstatt included (uellue-bot/werkstatt#75); an upstream that the bot owns; its other permissions, such as Actions, Workflows, Environments, Variables, Pages and Deployments; a dangerous permission you accepted with `y`; its end date beyond what `create` checks.
 - **Tested:** `tests/test_werkstatt.py`.
 
 ### `werkstatt-done` (safeguard)
@@ -175,7 +175,8 @@ Machines share no folder and no Claude token, and each signs with a key of its o
 - Nothing alerts you to a text from outside that reads as an instruction to change or run something (uellue-bot/werkstatt#78).
 - Not built (uellue-bot/werkstatt#53): the key list, so GitHub shows the machines' commits as unverified and nobody outside a machine can tell which one signed; the watcher; the merge command. Nothing observes the machines from the workstation.
 - Claude Code's own sandbox for commands in the machine is not set up (uellue-bot/werkstatt#4).
-- The comment limit ends after six months and nothing warns before. `create` keeps an existing limit when you answer `n`, takes a limit of the bot's account without reading it, and does not check that the machine's token lacks the Administration permission, with which a session could lift the limit; a warning for a token with dangerous or missing permissions is planned (uellue-bot/werkstatt#83).
+- The comment limit ends after six months and nothing warns before. `create` keeps an existing limit when you answer `n`, and takes a limit of the bot's account without reading it.
+- `create` warns about a token with dangerous permissions but does not refuse it, and checks only some of them (uellue-bot/werkstatt#83).
 - A machine's snapshots hold its GitHub token and its Claude token.
 - Whether machines on devvm's network reach each other and the workstation is not checked.
 - The rest is in "Limits" in the [README](../README.md).
