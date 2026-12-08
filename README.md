@@ -10,7 +10,7 @@ Werkstatt is a first try-out. It is not released: there is no `stable` yet, and 
 
 ## Security
 
-Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it. The agent is root in its machine, so everything that runs in the machine is a safeguard.
+Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it (both in [GLOSSARY.md](GLOSSARY.md)). The agent is root in its machine, so everything that runs in the machine is a safeguard.
 
 **Text from outside reaching the agent**
 - Comments on the bot's forks are limited to collaborators (you and the bot) for six months, set by `create`: barrier, with the gaps below. Upstream's tracker is not limited.

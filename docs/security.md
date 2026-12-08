@@ -2,7 +2,7 @@
 
 For the overview, see "Security" in the [README](../README.md). This page gives each mechanism: what it does, where it lives, what it does not cover, and where it is tested. Files without a repository named are in this repository; `devvm` is the script of devvm's repository, and its tests are in that repository's `tests/unit/`. The specifications are in `openspec/specs/`.
 
-A *barrier* is enforced where no agent can change it: on GitHub or on the workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it. The agent is root in its machine: every check that runs in the machine is a safeguard, however carefully it is built. After `devvm reset` and `devvm -n NAME setup-dev` the machine's guards are as the enrolment placed them; that does not undo what the machine did on GitHub.
+A *barrier* is enforced where no agent can change it: on GitHub or on the workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it (both in [GLOSSARY.md](../GLOSSARY.md)). The agent is root in its machine: every check that runs in the machine is a safeguard, however carefully it is built. After `devvm reset` and `devvm -n NAME setup-dev` the machine's guards are as the enrolment placed them; that does not undo what the machine did on GitHub.
 
 ## Text from outside reaching the agent
 
@@ -175,7 +175,7 @@ Machines share no folder and no Claude token, and each signs with a key of its o
 - Nothing alerts you to a text from outside that reads as an instruction to change or run something (uellue-bot/werkstatt#78).
 - Not built (uellue-bot/werkstatt#53): the key list, so GitHub shows the machines' commits as unverified and nobody outside a machine can tell which one signed; the watcher; the merge command. Nothing observes the machines from the workstation.
 - Claude Code's own sandbox for commands in the machine is not set up (uellue-bot/werkstatt#4).
-- The comment limit ends after six months and nothing warns before. `create` keeps an existing limit when you answer `n`, takes a limit of the bot's account without reading it, and does not check that the machine's token lacks the Administration permission, with which a session could lift the limit.
+- The comment limit ends after six months and nothing warns before. `create` keeps an existing limit when you answer `n`, takes a limit of the bot's account without reading it, and does not check that the machine's token lacks the Administration permission, with which a session could lift the limit; a warning for a token with dangerous or missing permissions is planned (uellue-bot/werkstatt#83).
 - A machine's snapshots hold its GitHub token and its Claude token.
 - Whether machines on devvm's network reach each other and the workstation is not checked.
 - The rest is in "Limits" in the [README](../README.md).

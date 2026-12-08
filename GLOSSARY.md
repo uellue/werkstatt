@@ -1,6 +1,6 @@
 # Werkstatt
 
-The vocabulary of Werkstatt: the tools and rules with which one **Principal** directs several coding agents, each in a virtual machine of its own, acting on GitHub through a machine account. Terms of the kaizen plugin keep their meaning from `GLOSSARY.md` of `uellue/skills` (principal, barrier, safeguard, working tracker, walk-through, hallway test, hand-over) and are not defined again here. Where a term below has an agent's proposal as its source and not a decision of the principal, `design/design.md` says so in the mark of the line that uses it. Written by an agent with the domain-modeling skill of Matt Pocock's skills (version 1.3.2) from the table "Words the design uses" in `design/README.md`; not reviewed by a person.
+The vocabulary of Werkstatt: the tools and rules with which one **Principal** directs several coding agents, each in a virtual machine of its own, acting on GitHub through a machine account. Terms of the kaizen plugin keep their meaning from `GLOSSARY.md` of `uellue/skills` (principal, working tracker, walk-through, hallway test, hand-over) and are not defined again here. Where a term below has an agent's proposal as its source and not a decision of the principal, `design/design.md` says so in the mark of the line that uses it. Written by an agent with the domain-modeling skill of Matt Pocock's skills (version 1.3.2) from the table "Words the design uses" in `design/README.md`; not reviewed by a person.
 
 ## Language
 
@@ -53,6 +53,14 @@ Re-creating an **Agent machine** at the end of its **Period** with new credentia
 _Avoid_: renewal, refresh
 
 ### Guards and watching
+
+**Barrier**:
+A limit that sits where no session it restricts can change it (the principal, 2026-11-26; `design/requirements.md`, "Two kinds of limit").
+_Avoid_: guardrail
+
+**Safeguard**:
+A check within the agent's reach that catches slips (the principal, 2026-11-26; `design/requirements.md`, "Two kinds of limit").
+_Avoid_: guardrail, barrier (for a check the agent could get past)
 
 **Officer**:
 The principal's own scripts on the **Workstation** that hold the **Key list**, the **Officer's record** and the verdicts, and do the identity work; not an agent.
