@@ -21,7 +21,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 **The authoritative files**
 
 - `design.md`: how the system is meant to be built and why, in eight parts. Every statement carries a mark that says whether the principal decided it, and in which round. Read its head for the marks and for how it changes.
-- `requirements.md`: what is needed, along a demand and requirements form: the document of 2026-11-24, the requirements the principal stated since, sorted by the form's sections, and the topic of an agent's own account.
+- `requirements.md`: what is needed, along a demand and requirements form: the document of 2026-11-24, the requirements the principal stated since, sorted by the form's sections, the topic of an agent's own account, and the scope and classes of an adversarial walk-through for security.
 - `examples.md`: acceptance examples with IDs (E52 to E66 so far). `stakeholders.md`: who it is for.
 - The open items are on the trackers (`uellue-bot/werkstatt`, `uellue-bot/devvm`, `uellue-bot/skills`). `open-items.md`, which listed them while the design was drafted, is retired; its note says where each went (`open-items.md`, `record/open-items-check-2026-12-07.md`).
 - `plan.md`: the stages of the building, the order of pieces, what the principal does by hand, how a piece is built, what runs unattended.
