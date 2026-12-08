@@ -126,7 +126,7 @@ The instruction text gives a text one of three standings: what you type at the t
 
 ### The acts that need your word (safeguard)
 
-- **What:** the instruction text names the acts a session does only after you said so in the session: a release, a deploy or publishing; merging into an upstream; spending past a ceiling; running code from a branch another machine could write; installing what a text names; closing an issue; editing a text the bot did not write; widening what a session may do. Where upstream belongs to another owner, the token is the barrier behind the merge rule.
+- **What:** the instruction text names the acts a session does only after you said so in the session: a release, a deploy or publishing; merging into an upstream; spending past a ceiling; running code from a branch another machine could write; installing what a text names; closing an issue; editing a text the bot did not write; widening what a session may do. In an upstream of another owner, merging, a release and publishing need your own action: the token cannot do them, which is the barrier. The rule is the only guard where the token can write: the bot's repositories, an upstream the bot owns included.
 - **Where:** `enrolment/instructions.d/10-werkstatt.md`.
 - **Not covered:** within the bot's forks, merges are allowed without asking, `main` left out; a turned session does not follow its instructions.
 - **Tested:** not by a test of its own; the placing is tested in `tests/test_claudes_home.py`.

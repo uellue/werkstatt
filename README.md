@@ -31,7 +31,7 @@ Two kinds of protection. A *barrier* is enforced where no agent can change it: o
 **The agent acting on GitHub**
 - The machine's token is a fine-grained token of the bot: GitHub refuses its writes to repositories of other owners, so it cannot push or merge into your upstream: barrier. `werkstatt-done` checks it with a dry-run push: safeguard.
 - The bot's administrative token stays on the workstation and goes to no machine: barrier.
-- Merging into an upstream, a release, publishing and closing an issue need your word in the session: safeguard.
+- In your upstreams, merging, a release and publishing need your own action: the token cannot do them (the barrier above). In the bot's repositories, where the token can write, a session merges into `main`, makes a release, publishes or closes an issue only after your word in the session: safeguard.
 
 **The workstation's own code and one machine against another**
 - `werkstatt-update` takes only the tip of `stable` of `uellue/werkstatt` and `modama-rdm/devvm`, which no machine's token can write; it runs `git fsck`, runs no hook or filter of the clone, and refuses a move backwards or sideways: barrier. A candidate passes no barrier.
