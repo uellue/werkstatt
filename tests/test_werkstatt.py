@@ -1603,6 +1603,66 @@ class Token(Base):
         self.assertIn(ENDS_LATE, s.out)
         self.assertIn("more than 30 days", s.out)
 
+    # Issue 83 (the principal, 2026-12-08: "we don't flat out refuse, but we DO warn if the token has
+    # 'dangerous' capabilities or also missing core capabilities such as issues, push, etc."): a finding is
+    # named per fork and asked about once more; only y goes on.
+    def token_with(self, perms):
+        token = "github_pat_PERMS0123456789"
+        self.change_state(lambda st: st["tokens"].update({token: {"login": "egg-bot", "repos": ["egg-bot/project"],
+                                                                  "perms": perms}}))
+        return token
+
+    def test_a_token_with_administration(self):
+        token = self.token_with({"contents": "write", "issues": "write", "pull_requests": "write",
+                                 "administration": "write"})
+        saved = self.state()
+        s = self.create({"token": token, "token-permissions": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked[s.asked.index("token") + 1], "token-permissions")
+        self.assertIn("[token]   egg-bot/project: has Administration (to read, and perhaps to write", s.out)
+        self.assertIn("lift the limit on comments", s.out)
+        self.assertNotIn("lacks", s.out)
+        self.assertIn("Not checked:", s.out[:s.out.index("[token-permissions]")])
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], token)
+        # Enter stops before the machine is made; the token is not sent
+        self.set_state(saved)
+        s = self.create({"token": token, "token-permissions": ""})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("Stopped at [token-permissions]", s.out)
+        self.assertNotIn("machine", s.asked)
+        self.assertEqual([r["args"] for r in self.calls("devvm")][-1], ["-n", "agent-1", "status"])
+        self.assertNotIn("vms", self.state())
+        self.assertIn("A token pasted in this run was not kept here", s.out)
+
+    def test_a_token_without_issues(self):
+        token = self.token_with({"contents": "write", "pull_requests": "write"})
+        s = self.create({"token": token, "token-permissions": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[token]   egg-bot/project: lacks write access to issues", s.out)
+        self.assertNotIn("pull requests;", s.out)
+        self.assertNotIn("has ", s.out[s.out.index("[token] The token's permissions"):s.out.index("[token-permissions]")])
+
+    def test_a_token_with_the_links_permissions(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("token-permissions", s.asked)
+        # Nothing more is said than without the check: the lines of [token] are those of before issue 83
+        step = s.out[s.out.index("[token]"):s.out.index("[machine]")]
+        self.assertEqual(re.findall(r"^\[token\] (\S+ \S+)", step, re.M),
+                         ["Open this", "There, under", "The token", "Paste the", "The token"])   # "Checked" follows the prompt
+        # The probes were made, each a read or a POST without a body, which GitHub refuses without acting
+        probes = [r["args"][4:] for r in self.calls("gh") if r["env"].get("GH_TOKEN") == GOOD]
+        for want in (["-X", "GET", "repos/egg-bot/project/interaction-limits"],
+                     ["-X", "GET", "repos/egg-bot/project/actions/secrets"],
+                     ["-X", "GET", "repos/egg-bot/project/hooks"],
+                     ["-X", "POST", "repos/egg-bot/project/issues"],
+                     ["-X", "POST", "repos/egg-bot/project/pulls"],
+                     ["-X", "GET", "user/keys"], ["-X", "GET", "user/gpg_keys"]):
+            self.assertIn(want, probes)
+        for p in probes:
+            self.assertEqual(len(p), 3, p)
+            self.assertIn(p[1], ("GET", "POST"), p)
+
 
 class Machine(Base):
 

@@ -79,6 +79,22 @@ class Answer(Exception):
         self.status, self.body, self.headers = status, body, headers or {}
 
 
+# A fine-grained token (one without "scopes") has the permissions of its "perms", by default those that
+# werkstatt's link fills in; a request that needs another answers as GitHub does without it.
+LINK_PERMS = {"contents": "write", "issues": "write", "pull_requests": "write", "workflows": "write",
+              "actions": "read", "metadata": "read"}
+
+
+def need(state, token, perm, level):
+    t = state["tokens"].get(token) if token else None
+    if t is None or "scopes" in t:   # your own gh, or a classic token: as the account's role allows
+        return
+    have = t.get("perms", LINK_PERMS).get(perm)
+    if not (have == "write" or have == level):
+        raise Answer(403, {"message": "Resource not accessible by personal access token"},
+                     {"X-Accepted-GitHub-Permissions": f"{perm}={level}"})
+
+
 def public_user(state, login):
     """GitHub's answer for users/LOGIN: the login as GitHub spells it and the account number;
     state["public_answers"] replaces the answer for a login, to try odd ones."""
@@ -124,6 +140,9 @@ def api(state, login, token, method, path, fields):
     um = re.fullmatch(r"users/([^/]+)", path)
     if um and method == "GET":
         raise public_user(state, um.group(1))
+    if path in ("user/keys", "user/gpg_keys") and method == "GET":
+        need(state, token, path.split("/")[1], "read")
+        raise Answer(200, [])
     if not m:
         raise Answer(404, {"message": "Not Found"})
     owner, name, rest = m.group(1), m.group(2), m.group(3) or ""
@@ -174,7 +193,21 @@ def api(state, login, token, method, path, fields):
         raise Answer(200, [{"id": i["id"], "invitee": {"login": i["invitee"], "id": user(state, i["invitee"])["id"]}}
                            for i in r.get("invitations", [])])
     if rest == "/interaction-limits" and method == "GET":
+        need(state, token, "administration", "read")
         raise Answer(200, r.get("limit") or {})
+    if rest == "/actions/secrets" and method == "GET":
+        need(state, token, "secrets", "read")
+        raise Answer(200, {"total_count": 0, "secrets": []})
+    if rest == "/hooks" and method == "GET":
+        need(state, token, "repository_hooks", "read")
+        raise Answer(200, [])
+    if rest in ("/issues", "/pulls") and method == "POST":
+        need(state, token, rest[1:].replace("pulls", "pull_requests"), "write")
+        if rest == "/issues" and not r.get("has_issues"):
+            raise Answer(410, {"message": "Issues are disabled for this repo"})
+        if rest == "/issues" and fields.get("title") or rest == "/pulls" and fields.get("head"):
+            raise Answer(500, {"message": "the stand-in makes no issue or pull request"})
+        raise Answer(422, {"message": "Invalid request."})
     if rest == "/interaction-limits" and method == "PUT":
         if state.get("account_limit"):
             raise Answer(409, {"message": "Interaction limits are already set at the user level"})

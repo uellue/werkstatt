@@ -123,6 +123,28 @@ LABEL = "idea"
 WRITE = ("contents", "issues", "pull_requests", "workflows")
 READ = ("actions", "code_quality", "statuses", "vulnerability_alerts", "deployments", "security_events",
         "repository_advisories")
+# What the machine's token may do, asked without changing anything (uellue-bot/werkstatt#83). GitHub has no
+# endpoint that lists a fine-grained token's permissions. Each request below needs one permission
+# ("Permissions required for fine-grained personal access tokens", docs.github.com, read 2026-12-08), and
+# without it GitHub answers 403 "Resource not accessible by personal access token" ("Troubleshooting the
+# REST API", same day); a 404 can mean the same there.
+# Dangerous for a machine, asked by a read that needs the permission even on a public repository: 200 means
+# the token has it, to read and perhaps to write (a read cannot tell which). The link asks for none of them.
+DANGEROUS_REPO = (
+    ("interaction-limits", "Administration",
+     "change the fork's settings and collaborators, lift the limit on comments, or delete the fork"),
+    ("actions/secrets", "Secrets", "set the secrets the fork's workflows use"),
+    ("hooks", "Webhooks", "send the fork's events, pushes included, to any address"),
+)
+DANGEROUS_ACCOUNT = (
+    ("user/keys", "Git SSH keys", "add an SSH key that pushes to every repository of the bot and outlives the token"),
+    ("user/gpg_keys", "GPG keys", "add a key whose signatures GitHub shows as the bot's, verified"),
+)
+# Needed, asked by a POST without a body, which cannot make anything (title, or head and base, are
+# required): GitHub answers 403 as above without write access and 422 with it. That GitHub checks the
+# permission before the body was seen on 2026-12-08; it is not documented. A read would not do: on a public
+# fork, reading issues and pull requests needs no permission ("List repository issues", "List pull requests").
+NEEDED = (("issues", "issues"), ("pulls", "pull requests"))
 API_TIMEOUT = 60
 FORK_WAIT, FORK_POLL = 300, 2
 MAX_OUTPUT = 1024 * 1024
@@ -1360,6 +1382,44 @@ class Create:
             f"that may be the bot's role on the fork{many}, not what the token grants. werkstatt-done's dry-run "
             f"push{'es' if many else ''} to the fork{many}, at the end, check{'' if many else 's'} the grant.")
         self.say_token_end()
+        found = self.token_findings(token)
+        if found:
+            say("[token] The token's permissions, as far as werkstatt can tell without changing anything:")
+            for line in found:
+                say(f"[token]   {line}.")
+            say("[token] Not checked: its other permissions, such as Actions, Workflows, Environments, Variables, "
+                "Pages and Deployments (docs/setup.md).")
+            confirm("token-permissions", "Go on with this token all the same?",
+                    "The token was not sent; make one with the permissions the link fills in.")
+
+    def token_findings(self, token):
+        """What the token has that is dangerous for a machine, or lacks that the work needs, in plain words;
+        [] when nothing is found. Every request is a read or a POST without a body (see NEEDED)."""
+        found = []
+        for fork in self.forks():
+            for path, name, why in DANGEROUS_REPO:
+                status, _, _ = gh_api("token", f"repos/{fork}/{path}", token=token)
+                if status == 200:
+                    found.append(f"{fork}: has {name} (to read, and perhaps to write: a read cannot tell); "
+                                 f"with write, a session can {why}")
+                elif status not in (403, 404):
+                    found.append(f"{fork}: whether it has {name} could not be checked (GitHub answered {status})")
+            for path, name in NEEDED:
+                status, _, _ = gh_api("token", f"repos/{fork}/{path}", method="POST", token=token)
+                if status in (403, 404):
+                    found.append(f"{fork}: lacks write access to {name}; a session cannot open {name} there "
+                                 "or comment on them")
+                elif status != 422:
+                    found.append(f"{fork}: write access to {name} could not be checked (GitHub answered {status})")
+        for path, name, why in DANGEROUS_ACCOUNT:
+            status, _, _ = gh_api("token", path, token=token)
+            if status == 200:
+                found.append(f"the account {self.bot}: has {name} (to read, and perhaps to write: a read cannot "
+                             f"tell); with write, a session can {why}")
+            elif status not in (403, 404):
+                found.append(f"the account {self.bot}: whether it has {name} could not be checked "
+                             f"(GitHub answered {status})")
+        return found
 
     def step_token(self):
         if self.vm_exists:
