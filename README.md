@@ -12,40 +12,14 @@ Werkstatt is a first try-out. It is not released: there is no `stable` yet, and 
 
 Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it (both in [GLOSSARY.md](GLOSSARY.md)). The agent is root in its machine, so everything that runs in the machine is a safeguard.
 
-**Text from outside reaching the agent**
-- Comments on the bot's forks are limited to collaborators (you and the bot) for six months, set by `create`: barrier, with the gaps below. Upstream's tracker is not limited.
-- `werkstatt-read`, the command a session reads issues and pull requests with, marks each tracker text as yours (known by account number) or as data, never an instruction; a text of yours that someone else edited is withheld: safeguard.
-- The reading guard, a hook with deny rules, refuses the ordinary other ways to read tracker text: safeguard.
-- A session's instructions are the file the enrolment placed in `/etc/claude-code/`; a checkout's `CLAUDE.md`, skills, hooks and settings do not load; a repository's `CLAUDE.md` is placed only where you said `yes`, as on upstream's default branch: safeguard.
-- The first reply lists the loaded instruction files and marks any other as `UNEXPECTED`: safeguard.
-- `werkstatt-incoming`, which a session runs before it merges another branch, reports commits that are neither upstream's nor the machine's own: safeguard.
-- The placed settings drop messages from other sessions and deny `gh auth token` and `gh auth status`: safeguard.
+- **Text from outside reaching the agent:** comments on the bot's forks are limited to collaborators (you and the bot): barrier. In the machine, `werkstatt-read` marks each tracker text as yours or as data, the reading guard refuses other ways to read it, a checkout's `CLAUDE.md`, skills, hooks and settings do not load, and `werkstatt-incoming` reports foreign commits: safeguards.
+- **The machine acting on the workstation:** an agent machine gets no shared folder, no forwarded SSH agent, no git identity of yours and no shared Claude token; the primary repository's `.devvm/` runs only after your `y`; what devvm prints from a machine is cut to printable characters: barriers.
+- **The agent acting on GitHub:** the machine's token is a fine-grained token of the bot, so GitHub refuses its writes to your upstream; the bot's administrative token goes to no machine: barriers.
+- **The workstation's own code:** `werkstatt-update` takes only the tip of `stable`, which no machine's token can write: barrier.
 
-**The machine acting on the workstation**
-- An agent machine gets no shared folder, no forwarded SSH agent, no X11 or local commands on devvm's connections, no git identity of yours and no shared Claude token; `devvm ssh -A` into it is refused, and your devvm settings cap its size: barrier.
-- The primary repository's `.devvm/` runs on the workstation: `create` shows it and runs it only after your `y`, and the machine keeps that copy for life; `werkstatt` runs devvm from `/`, so a checkout you start it in is not read: barrier, as far as you read it.
-- `devvm cp`, which copies files between the workstation and a machine, takes out of a machine only files, folders and links, and stops at a link in the way: barrier.
-- What devvm and `werkstatt` print from a machine (the enrolment, `werkstatt-done`, `devvm reset`, `devvm cp`) is cut to printable characters: barrier. A `devvm ssh` session and `devvm test --no-reset` are not filtered.
-- `bin/werkstatt-code-files` lists which files of an agent's change run code, without running anything of it: an aid to your read, it clears nothing.
+**Main gaps:** a turned machine can switch off every safeguard in it, and its token reaches every fork of the bot (uellue-bot/werkstatt#75); the key list, the watcher and the merge command are not built (#53), so nothing observes the machines from the workstation.
 
-**The agent acting on GitHub**
-- The machine's token is a fine-grained token of the bot: GitHub refuses its writes to repositories of other owners, so it cannot push or merge into your upstream: barrier. `werkstatt-done` checks it with a dry-run push: safeguard.
-- The bot's administrative token stays on the workstation and goes to no machine: barrier.
-- In your upstreams, merging, a release and publishing need your own action: the token cannot do them (the barrier above). In the bot's repositories, where the token can write, a session merges into `main`, makes a release, publishes or closes an issue only after your word in the session: safeguard.
-
-**The workstation's own code and one machine against another**
-- `werkstatt-update` takes only the tip of `stable` of `uellue/werkstatt` and `modama-rdm/devvm`, which no machine's token can write; it runs `git fsck`, runs no hook or filter of the clone, and refuses a move backwards or sideways: barrier. A candidate passes no barrier.
-- Each machine has its own signing key and Claude token, and shares no folder.
-
-**Known gaps**
-- A turned machine can switch off every safeguard in it; Claude Code says its deny rules are not a security boundary.
-- Its token reaches every fork of the bot, other machines' forks included (uellue-bot/werkstatt#75).
-- `gh search issues` and `gh issue list` pass the reading guard (#77); nothing alerts you to an outsider's text that reads as an instruction (#78).
-- The comment limit: `create` keeps an existing one when you answer `n`, takes one of the bot's account unread, and does not check that the machine's token cannot lift it.
-- Not built: the key list (commits show as unverified), the watcher and the merge command (#53); nothing observes the machines from the workstation.
-- Whether machines on devvm's network reach each other is not checked; a machine's snapshots hold both its tokens.
-
-More under "Limits" below; each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
+Each mechanism with its file, what it does not cover and its tests, and the full list of gaps: [docs/security.md](docs/security.md). More under "Limits" below.
 
 ## What you need
 
