@@ -3369,4 +3369,30 @@ The session found that GitHub lists a permission for projects in fine-grained to
 - `design/design.md`, section 3: the portfolio line.
 - `design/README.md`: the collection holds rounds 1 to 121.
 
-The next free item number is 309.
+## Round 122, 2026-12-09: the leans of the board's change, its ceiling, a new issue
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session put the change `board-reading` to the principal with four questions: its four leans (23: decisions 3, 5, 6 and 8 of the change's design), a ceiling of $30 (24), which issue separates the token for comments from the token for pushes (25), and building `werkstatt project-token` first so that the principal can send a token in and the probe can run (26).
+
+### The principal's words
+
+> 309 23 yes, 310 24 make that 100, 311 25 let's open a new one then, we can consolidate later. 312 26 go ahead
+
+(The numbers 309 to 312 are added here.)
+
+### Read for its form
+
+- **309: four leans accepted:** a token per machine; a draft card always data; an unknown `gh project` subcommand denied; field values as notes.
+- **310: a ceiling of $100 for the change,** in place of the $30 proposed; by the ceiling rule of round 113, a review at three quarters ($75).
+- **311: a new issue,** to be merged with the older one later.
+- **312: the order:** `werkstatt project-token` first, then the probe, then the rest.
+
+### Done
+
+- `openspec/changes/board-reading/design.md`: who decided, and the ceiling.
+- `design/README.md`: the collection holds rounds 1 to 122.
+
+The next free item number is 313.

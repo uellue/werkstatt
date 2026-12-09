@@ -2285,5 +2285,108 @@ class CurrentFolder(Base):
                              r["args"])
 
 
+PROJECT_TOKEN = "ghp_PROJECTONLY0123456789abcdef"
+
+
+class ProjectToken(Base):
+    """werkstatt project-token; scenarios of openspec/changes/board-reading/specs/board/spec.md."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+        def machine(s):
+            s["vms"] = {"agent-1": {"remote": "https://github.com/egg-bot/project"}}
+            s["tokens"][PROJECT_TOKEN] = {"login": "egg-bot", "scopes": "project"}
+            s["tokens"]["ghp_PROJECTREPO0123456789abcdef"] = {"login": "egg-bot", "scopes": "project, repo"}
+            s["tokens"]["ghp_READPROJECT0123456789abcdef"] = {"login": "egg-bot", "scopes": "read:project"}
+            s["tokens"]["ghp_SOMEONES0123456789abcdef"] = {"login": "someone", "scopes": "project"}
+        self.change_state(machine)
+
+    def run_it(self, answers, args=("project-token", "-n", "agent-1"), **kw):
+        return Session(self, list(args), answers, **kw)
+
+    def check_token_only_sent_in(self):
+        """The project token reaches only gh's GH_TOKEN and the store's standard input."""
+        for r in self.records():
+            self.assertNotIn(PROJECT_TOKEN, json.dumps(r["args"]), r["args"])
+            if PROJECT_TOKEN in r["stdin"]:
+                self.assertEqual((r["prog"], r["args"][:3]), ("devvm", ["-n", "agent-1", "ssh"]), r["args"])
+            where = [k for k, v in r["env"].items() if PROJECT_TOKEN in v]
+            if where:
+                self.assertEqual((r["prog"], where), ("gh", ["GH_TOKEN"]), r["args"])
+
+    def test_a_token_with_only_project_is_sent_in(self):
+        # Scenario "A token with only `project`"
+        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        vm = self.state()["vms"]["agent-1"]
+        self.assertEqual(vm["project_token"], PROJECT_TOKEN + "\n")
+        self.assertIn("umask 077", vm["project_token_command"])
+        self.assertNotIn(PROJECT_TOKEN, s.out)
+        self.assertIn("scopes=project", s.out)
+        self.assertIn("snapshots", s.last_lines(3))
+        self.assertIn("https://github.com/settings/tokens", s.last_lines(3))
+        self.check_token_only_sent_in()
+
+    def test_a_token_with_more_scopes_is_refused(self):
+        # Scenario "A token with more scopes"
+        s = self.run_it({"project-token": ["ghp_PROJECTREPO0123456789abcdef", ""]})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+        self.assertIn("repo", s.out)
+        self.assertEqual(s.asked, ["project-token", "project-token"])
+
+    def test_read_project_alone_is_refused(self):
+        s = self.run_it({"project-token": ["ghp_READPROJECT0123456789abcdef", ""]})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+
+    def test_another_accounts_token_is_refused(self):
+        s = self.run_it({"project-token": ["ghp_SOMEONES0123456789abcdef", ""]})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("not the bot's", s.out)
+        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+
+    def test_a_fine_grained_token_is_refused(self):
+        s = self.run_it({"project-token": [GOOD, ""]})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+        self.assertEqual(self.calls("gh"), [])   # refused by its form, before GitHub is asked
+
+    def test_the_answer_no_sends_nothing(self):
+        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "n"})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+        self.check_token_only_sent_in()
+
+    def test_a_machine_that_does_not_exist(self):
+        s = self.run_it({}, args=("project-token", "-n", "agent-2"))
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("agent-2", s.out)
+
+    def test_the_store_fails(self):
+        self.change_state(lambda st: st.update(project_token_status=1))
+        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn(PROJECT_TOKEN, s.out)
+
+    def test_the_token_is_not_echoed_at_a_terminal(self):
+        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"}, tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(PROJECT_TOKEN, s.out)
+
+    def test_arguments(self):
+        for args in (["project-token"], ["project-token", "-n"], ["project-token", "-n", "a b"],
+                     ["project-token", "-n", "agent-1", "-n", "agent-1"], ["project-token", "-x", "1"]):
+            s = Session(self, args, {})
+            self.assertEqual(s.status, 2, (args, s.out))
+            self.assertEqual(s.asked, [], args)
+        s = Session(self, ["project-token", "--help"], {})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("scope project", s.out)
+
+
 if __name__ == "__main__":
     unittest.main()

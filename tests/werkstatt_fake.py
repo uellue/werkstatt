@@ -385,6 +385,11 @@ def devvm(state, args, stdin):
         return state.get("enrol_status", 0)
     if cmd == "ssh":
         command = " ".join(rest)
+        if command.endswith(".config/werkstatt/project-token"):   # werkstatt project-token's store
+            vms[vm]["project_token"] = stdin
+            vms[vm]["project_token_command"] = command
+            save(state)
+            return state.get("project_token_status", 0)
         if "gh auth login" in command:
             vms[vm]["gh_token"] = stdin.strip()
             save(state)

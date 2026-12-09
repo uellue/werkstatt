@@ -1,5 +1,6 @@
 #!/usr/bin/env -S python3 -I
 """werkstatt init | create -n NAME --from URL [--add-repo URL ...] | add -n NAME --add-repo URL ...
+          | project-token -n NAME
 
 Sets up agent machines for Werkstatt from the workstation.
 
@@ -9,6 +10,9 @@ Sets up agent machines for Werkstatt from the workstation.
   werkstatt create    prepare the bot's fork of each public repository, make the agent machine
                       with devvm, enrol it, put its GitHub token in, run werkstatt-done
   werkstatt add       bring one more repository into an existing agent machine
+  werkstatt project-token
+                      give an agent machine a token for the bot's board (a classic token
+                      with the scope project only)
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
 which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claude token's file
@@ -1837,6 +1841,90 @@ def add(argv):
     return run_steps(c)
 
 
+HELP_PROJECT_TOKEN = """werkstatt project-token -n NAME
+
+Gives the agent machine NAME a token for the bot's projects (its board): a classic token of the
+bot with the scope project and nothing more, since GitHub offers no permission for a user's
+projects in fine-grained tokens. [project-token]: it prints a link to GitHub's form; open it in
+the browser profile logged in as the bot, choose an expiration, make the token and paste it (not
+shown). A token of another account, or with any other scope, is refused. [token-in] y sends it
+into the machine on standard input, to ~/.config/werkstatt/project-token there (mode 600),
+replacing an earlier one; gh's own login in the machine is not changed. One token per machine,
+so that each is deleted alone.
+
+Undo: as the bot, delete the token at https://github.com/settings/tokens.
+"""
+PROJECT_TOKEN_FILE = ".config/werkstatt/project-token"
+
+
+def project_token_why(token, bot_id):
+    """None for a classic token of the bot with exactly the scope project, else the reason."""
+    if not token.startswith("ghp_"):
+        return ("This is not a personal access token (classic), which starts with ghp_; fine-grained tokens of a "
+                "user cannot reach its projects")
+    if not TOKEN_CHARS.fullmatch(token):
+        return "This is not a token: it holds other characters than letters, digits and _"
+    status, headers, data = gh_api("token", "user", token=token)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+        return f"GitHub does not take this token (answer {status})"
+    if str(data["id"]) != bot_id:
+        return f"This is a token of {shown(data.get('login'))}, not the bot's; make it logged in as the bot"
+    scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
+    if scopes != ["project"]:
+        return (f"This token has the scopes {shown(', '.join(scopes) or 'none')}; make a new one with the link, "
+                "with the scope project and nothing more")
+    return None
+
+
+def project_token(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_PROJECT_TOKEN, end="")
+        return 0
+    given = parse("project-token", argv, ("-n",))
+    if given is None:
+        return 2
+    if len(given["-n"]) != 1 or not VM_NAME.fullmatch(given["-n"][0]):
+        print("werkstatt project-token takes -n NAME once, the name of an agent machine (see werkstatt "
+              "project-token --help). Nothing was sent.", file=sys.stderr)
+        return 2
+    name = given["-n"][0]
+    settings = settings_checked()
+    if devvm(["-n", name, "status"], stdin=subprocess.DEVNULL, capture_output=True,
+             timeout=API_TIMEOUT).returncode != 0:
+        raise Stop(f"devvm knows no machine {name}. Nothing was sent.")
+    date = datetime.date.today().isoformat()
+    link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
+        [("scopes", "project"), ("description", f"Werkstatt board, {name}, {date}")])
+    say(f"[project-token] A token for the bot's board in {name}: open this link in the browser profile where you "
+        "are logged in as the bot:")
+    say(link)
+    say("[project-token] It asks for a classic token with the scope project and nothing more; choose an "
+        "expiration, Generate token, copy it.")
+    while True:
+        token = read_secret("project-token", "Paste the bot's classic token (ghp_…; it is not shown), or an empty "
+                            "line to stop")
+        if not token:
+            raise Stop("No token was pasted; nothing was sent.")
+        why = project_token_why(token, settings["WERKSTATT_BOT_ID"])
+        if why is None:
+            break
+        say(f"[project-token] {why}; it was not kept. Paste another one.")
+    confirm("token-in", f"Send the token into {name} on standard input, to ~/{PROJECT_TOKEN_FILE} there?")
+    store = (f"umask 077 && mkdir -p ~/.config/werkstatt && cat > ~/{PROJECT_TOKEN_FILE}.new && "
+             f"mv -f ~/{PROJECT_TOKEN_FILE}.new ~/{PROJECT_TOKEN_FILE}")
+    proc = devvm(["-n", name, "ssh", store], input=(token + "\n").encode(), capture_output=True,
+                 timeout=API_TIMEOUT * 5)
+    token = None
+    if proc.returncode != 0:
+        for line in (proc.stdout + proc.stderr)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+            say(shown(line))
+        raise Stop(f"Storing the token in {name} ended with status {proc.returncode}; as the bot, delete the "
+                   f"token at {CLASSIC_TOKENS} and make a new one.")
+    say(f"[token-in] The token is in ~/{PROJECT_TOKEN_FILE} in {name}; the machine's later snapshots hold it. "
+        f"If it leaks, the bot deletes it at {CLASSIC_TOKENS}.")
+    return 0
+
+
 def version():
     """werkstatt --version (uellue-bot/werkstatt#34): the commit of the clone the command runs from, its date,
     and whether it is a release as werkstatt-update --status judges it (HEAD the tip of stable of origin or an
@@ -1886,13 +1974,15 @@ def main(argv):
             return create(argv[1:])
         if argv[0] == "add":
             return add(argv[1:])
+        if argv[0] == "project-token":
+            return project_token(argv[1:])
     except Stop as e:
         print(str(e), file=sys.stderr)
         return e.status
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         return 130
-    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create and add (werkstatt --help)",
+    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create, add and project-token (werkstatt --help)",
           file=sys.stderr)
     return 2
 
