@@ -1,0 +1,212 @@
+#!/usr/bin/python3 -I
+"""Usage: werkstatt-board add OWNER NUMBER OWNER/REPO#N
+       werkstatt-board status OWNER NUMBER OWNER/REPO#N COLUMN
+       werkstatt-board columns OWNER NUMBER COLUMN...
+       werkstatt-board --help
+
+Writes to the board (a GitHub Project) NUMBER of the user OWNER, such as uellue-bot 1:
+  add       puts the issue or pull request on the board as a card (once; a second add finds it)
+  status    puts it on the board if needed and sets its Status to COLUMN, one of the board's
+            columns (matched without regard to case); an unknown column changes nothing and
+            the board's columns are listed
+  columns   sets the board's columns, the options of its field Status, to the names given, in
+            that order; a card's column that is not among them is cleared
+Read the board with  werkstatt-read --board OWNER NUMBER .
+
+It uses the project token in ~/.config/werkstatt/project-token (werkstatt project-token puts it
+there from the workstation), given to gh only as GH_TOKEN, and GitHub's GraphQL mutations: gh's
+own project commands ask for more scopes than the token has. It asks GitHub for ids and the
+board's column names only, never a title or a text. Exit status 0 when written, 1 when not, 2
+on wrong arguments.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+GH = "/usr/bin/gh"
+GH_SECONDS = 60
+MAX_ANSWER = 4 * 1024 * 1024
+TOKEN_PATH = os.path.join("~", ".config", "werkstatt", "project-token")
+CLASSIC_TOKEN = re.compile(r"ghp_[A-Za-z0-9_]{16,251}")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+NUMBER = re.compile(r"[1-9][0-9]{0,9}")
+CARD = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})")
+MAX_NAME = 100
+COLOURS = ("GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE")
+
+BOARD_QUERY = ("query Board($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { "
+               "id field(name: \"Status\") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }")
+CONTENT_QUERY = ("query Content($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, "
+                 "name: $name) { issueOrPullRequest(number: $number) { ... on Issue { id } "
+                 "... on PullRequest { id } } } }")
+ADD = ("mutation Add($project: ID!, $content: ID!) { addProjectV2ItemById(input: {projectId: $project, "
+       "contentId: $content}) { item { id } } }")
+SET_STATUS = ("mutation SetStatus($project: ID!, $item: ID!, $field: ID!, $option: String!) { "
+              "updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, "
+              "value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }")
+COLUMNS = ("mutation Columns($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) { "
+           "updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) { "
+           "projectV2Field { ... on ProjectV2SingleSelectField { id } } } }")
+
+
+class Failed(Exception):
+    """A reason why nothing (more) was written, in one sentence."""
+
+
+def escaped(text):
+    """Text as a terminal shows it written: control, format and other invisible characters as escapes."""
+    out = []
+    for c in text:
+        o = ord(c)
+        if c == " " or (unicodedata.category(c)[0] in "LMNPS" and unicodedata.category(c) != "Co"):
+            out.append(c)
+        elif o < 0x100:
+            out.append(f"\\x{o:02x}")
+        elif o < 0x10000:
+            out.append(f"\\u{o:04x}")
+        else:
+            out.append(f"\\U{o:08x}")
+    s = "".join(out)
+    return s if len(s) <= MAX_NAME else s[:MAX_NAME] + " (cut)"
+
+
+def read_token(path):
+    path = os.path.expanduser(path)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            token = f.read(1024).decode("ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        raise Failed(f"there is no project token in {path}: on the workstation, run  werkstatt project-token -n "
+                     "NAME  for this machine")
+    if not CLASSIC_TOKEN.fullmatch(token):
+        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt project-token -n NAME  again")
+    return token
+
+
+def gh_graphql(query, variables, token):
+    """GitHub's answer to one GraphQL request through gh, the token as GH_TOKEN; variables as JSON."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GH_") and not k.startswith("GITHUB_")}
+    env.update(GH_TOKEN=token, GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_PAGER="cat", NO_COLOR="1",
+               GH_NO_UPDATE_NOTIFIER="1")
+    request = json.dumps({"query": query, "variables": variables}).encode()
+    with tempfile.TemporaryFile() as out:
+        try:
+            proc = subprocess.run([GH, "api", "graphql", "--input", "-"], input=request, stdout=out,
+                                  stderr=subprocess.PIPE, env=env, timeout=GH_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise Failed(f"gh did not answer within {GH_SECONDS} seconds")
+        out.seek(0)
+        data = out.read(MAX_ANSWER + 1)
+    try:
+        answer = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        err = escaped(" ".join(proc.stderr[:2000].decode("utf-8", "replace").split()))
+        raise Failed(f"gh failed: {err or 'exit status ' + str(proc.returncode)}")
+    return answer
+
+
+def data_of(answer, what):
+    if not isinstance(answer, dict):
+        raise Failed(f"GitHub's answer to {what} is not an object")
+    if answer.get("errors"):
+        msgs = "; ".join(escaped(str(e.get("message", ""))) for e in answer["errors"][:3] if isinstance(e, dict))
+        raise Failed(f"GitHub answered {what} with an error: {msgs or 'no message'}")
+    if not isinstance(answer.get("data"), dict):
+        raise Failed(f"GitHub's answer to {what} holds no data")
+    return answer["data"]
+
+
+def dig(data, *keys):
+    for k in keys:
+        data = data.get(k) if isinstance(data, dict) else None
+    return data
+
+
+def board_of(graphql, owner, number):
+    """(project id, Status field id, [(option id, name)])."""
+    data = data_of(graphql(BOARD_QUERY, {"owner": owner, "number": number}), f"the request for board {number}")
+    project = dig(data, "user", "projectV2")
+    if not isinstance(project, dict) or not isinstance(project.get("id"), str):
+        raise Failed(f"there is no board {number} of {owner}, or the token cannot reach it")
+    field = project.get("field")
+    if not isinstance(field, dict) or not isinstance(field.get("id"), str) or not isinstance(field.get("options"), list):
+        raise Failed(f"board {number} of {owner} has no single-select field Status")
+    options = [(o["id"], o["name"]) for o in field["options"]
+               if isinstance(o, dict) and isinstance(o.get("id"), str) and isinstance(o.get("name"), str)]
+    return project["id"], field["id"], options
+
+
+def content_of(graphql, card):
+    owner, name, number = CARD.fullmatch(card).groups()
+    data = data_of(graphql(CONTENT_QUERY, {"owner": owner, "name": name, "number": int(number)}),
+                   f"the request for {card}")
+    node_id = dig(data, "repository", "issueOrPullRequest", "id")
+    if not isinstance(node_id, str):
+        raise Failed(f"{card} is no issue or pull request the token can reach")
+    return node_id
+
+
+def add(graphql, project, card):
+    data = data_of(graphql(ADD, {"project": project, "content": content_of(graphql, card)}), f"adding {card}")
+    item = dig(data, "addProjectV2ItemById", "item", "id")
+    if not isinstance(item, str):
+        raise Failed(f"GitHub's answer to adding {card} names no card")
+    return item
+
+
+USAGE = ("werkstatt-board: takes  add OWNER NUMBER OWNER/REPO#N ,  status OWNER NUMBER OWNER/REPO#N COLUMN  or  "
+         "columns OWNER NUMBER COLUMN... ; werkstatt-board --help says more.\n")
+
+
+def run(argv, *, graphql=None, token_path=TOKEN_PATH):
+    """(exit status, standard output, standard error)."""
+    if argv in (["-h"], ["--help"]):
+        return 0, __doc__.strip() + "\n", ""
+    shapes = {"add": 4, "status": 5}
+    verb = argv[0] if argv else ""
+    if not ((verb in shapes and len(argv) == shapes[verb] and CARD.fullmatch(argv[3])) or
+            (verb == "columns" and len(argv) >= 4)) or not LOGIN.fullmatch(argv[1]) or not NUMBER.fullmatch(argv[2]):
+        return 2, "", USAGE
+    owner, number = argv[1], int(argv[2])
+    try:
+        if graphql is None:
+            token = read_token(token_path)
+            graphql = lambda query, variables: gh_graphql(query, variables, token)  # noqa: E731
+        project, field, options = board_of(graphql, owner, number)
+        if verb == "columns":
+            names = argv[3:]
+            if len(set(n.lower() for n in names)) != len(names) or any(not n or len(n) > MAX_NAME for n in names):
+                return 2, "", "werkstatt-board: the columns must be different names of 1 to 100 characters.\n"
+            given = [{"name": n, "color": COLOURS[i % len(COLOURS)], "description": ""} for i, n in enumerate(names)]
+            data_of(graphql(COLUMNS, {"field": field, "options": given}), "setting the columns")
+            return 0, f"Board {number} of {owner}: the columns are now {', '.join(escaped(n) for n in names)}.\n", ""
+        if verb == "add":
+            add(graphql, project, argv[3])
+            return 0, f"{argv[3]} is on board {number} of {owner}.\n", ""
+        wanted = argv[4].strip().lower()
+        option = next((o for o in options if o[1].strip().lower() == wanted), None)
+        if option is None:
+            raise Failed(f"board {number} of {owner} has no column {escaped(argv[4])}; its columns are "
+                         f"{', '.join(escaped(n) for _, n in options) or 'none'}")
+        item = add(graphql, project, argv[3])
+        data_of(graphql(SET_STATUS, {"project": project, "item": item, "field": field, "option": option[0]}),
+                f"setting the column of {argv[3]}")
+        return 0, f"{argv[3]} stands in {escaped(option[1])} on board {number} of {owner}.\n", ""
+    except Failed as e:
+        return 1, "", f"werkstatt-board: {e}. Nothing more was written.\n"
+
+
+def main(argv):
+    status, out, err = run(argv)
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

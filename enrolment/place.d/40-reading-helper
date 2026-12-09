@@ -7,6 +7,7 @@ interface; it uses only --params. It places:
 
   /usr/local/bin/werkstatt-read                 the reading helper
   /opt/werkstatt/bin/werkstatt-reading-guard    its PreToolUse hook
+  /usr/local/bin/werkstatt-board                the writes to a board (change board-reading)
   /etc/werkstatt/principal-accounts             the principal's account, one line "<number> <login>",
                                                 from the parameters principal_id and principal_login
   /etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json
@@ -33,7 +34,8 @@ DROP_INS = "etc/claude-code/managed-settings.d"
 SETTINGS = DROP_INS + "/40-werkstatt-reading-helper.json"
 ACCOUNTS = "etc/werkstatt/principal-accounts"
 PROGRAMS = {"werkstatt-read": "usr/local/bin/werkstatt-read",
-            "werkstatt-reading-guard": "opt/werkstatt/bin/werkstatt-reading-guard"}
+            "werkstatt-reading-guard": "opt/werkstatt/bin/werkstatt-reading-guard",
+            "werkstatt-board": "usr/local/bin/werkstatt-board"}
 ACCOUNT_ID = re.compile(r"[1-9][0-9]{0,19}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
