@@ -549,3 +549,36 @@ The topic started on 2026-11-27, from the failure-mode analysis of the set-up do
 - [answered] The aim is a good trade-off, not perfect safety (principal, 2026-11-30): "not to make it perfectly safe, but to find a good trade-off that doesn't make it less safe than other established practices. People pip install from GitHub all the time, without protection directly on their host." The benchmark for a recommendation is established practice, and a recommendation may not be less safe than it.
 - [answered] The ways in (tracker text, packages, skills and plugins, pushes from another VM, shared folders, Remote Control and other ways into a session, the account's integrations, logins left on other machines) are a second axis, not a class. The analysis is laid out as a grid of ways in against classes, so that an empty cell shows.
 
+## 6. Topic: a board for the principal
+
+Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the principal in the chat, from the issue uellue-bot/werkstatt#95 (filed by the build machine's session the same day, from the debrief of the rollout stretch: "a specific friction was me losing track over the many many issues, comments and PRs"). The principal's decisions are round 120 of the collection (`record/debriefs/fmea-collection.md`). Written by the agent; the principal's words are quoted, the rest is marked.
+
+### Demand
+- [answered] The need: at a glance, what waits for the principal, and where; a kanban board is the form chosen for it ("yes exactly!", to the agent's reading). Related, from section 1.1: decisions spread over chat, issue comments and the debrief, with no list of what is open where.
+- [answered] What matters most is the workstreams that are active now: "Since there's a lot open, the important bits are workstreams that are currently active."
+- [record] The scale on 2026-12-09: about 50 open issues on `uellue-bot/werkstatt`, 11 on `uellue-bot/devvm`, 25 on `uellue-bot/skills`, plus draft pull requests, upstream pull requests and comments (uellue-bot/werkstatt#95).
+
+### Current solutions
+- [record] Established tool: a GitHub Project (Projects v2). GitHub's documentation (read 2026-12-09, "Adding items to your project"): "you can include issues and pull requests from any organization"; its auto-add workflow adds them "from a repository when they meet specific filter criteria", one repository per workflow. [unknown] Whether issues of repositories owned by a user (`uellue/werkstatt`, `uellue/skills`) can be added is not said there; trying it on the real board resolves it ("let's just try with the actual board").
+- [answered] The board exists: the principal made it as `uellue-bot`, https://github.com/users/uellue-bot/projects/1 (2026-12-09).
+
+### Requirements
+- [answered] A card is a workstream: its lead issue on the working tracker, with its other issues and pull requests under it as sub-issues ("yes, perfect!").
+- [answered] Columns, a start that is easy to change ("We can start with that"; "sounds good!"): *Backlog* (moved aside until the principal activates it), *Next* (could be picked up), *for the principal*, *agent working*, *waiting on someone else*, *done* (landed on upstream's default branch). [record] The columns are the options of the Project's single-select field "Status".
+- [answered] Who moves the cards: "agents assign labels and people, and that then is reflected in the board." How a label becomes a column is polished as it goes ("ok we 'polish' that as we go"); [answered] to start, the agent's hand-over sets the Status field together with the label or assignee, with no automation of its own ("let's try and add features as needed").
+- [answered] Which repositories, to start: "everything in uellue-bot".
+- [deferred] Besides: "sth that keeps track of PRs and issues in other repos that are not bot" (open questions below).
+- [answered] Where it lives: a Project of `uellue-bot`, linked to the repository `uellue-bot/portfolio` ("yes exactly, I think we found one use"), which puts the portfolio back in use.
+- [answered] Terms: those of `GLOSSARY.md` (principal, working tracker, upstream, workstream).
+- Acceptance examples: E67 to E69 in `examples.md`.
+
+### Interfaces and safety
+- [answered] The machines' token gets the permission for projects, and the guards stay up: "we augment the token and facilitate the necessary tool calls while keeping the guards up."
+- [answered] Changing the board (adding a card, setting a field) is a GraphQL mutation, which the reading guard already lets pass; reading the board goes through a new mode of `werkstatt-read` that marks each title by its author, since a card's title can be anyone's text ("perfect!", to the agent's lean).
+- [record] Today the reading guard refuses every GraphQL query (seen 2026-12-09 in `werkstatt-dev`), so no agent machine can read a Project yet.
+- [record] A gap to close before the token is widened: the guard checks the gh command groups `status`, `issue`, `pr`, `search`, `release`, `api` and `view` (`enrolment/reading-helper/werkstatt-reading-guard`, `GH_WORDS`), not `project`. `gh project item-list` would print every card's title unmarked once the token may read projects; today the token cannot, so nothing is open yet.
+
+### Open questions
+- Issues and pull requests on repositories that are not the bot's (upstreams, other projects): cards on the board directly, or an issue in `uellue-bot/portfolio` that mirrors and tracks each ("not sure if that's the best way to do this"); for the principal, after the trial board shows whether direct cards work.
+- How the tokens get the permission for projects: `werkstatt init` and `create` make them, and the change widens what every machine may do; for the principal, at the build.
+

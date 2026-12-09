@@ -1,6 +1,6 @@
 # Acceptance examples
 
-Examples with IDs for what Werkstatt and devvm's enrolment have to do, each as "when ..., then ...". They were written in the repository of the kaizen plugin (`uellue/skills`, `design/examples.md`) while this work began there, and keep the IDs they had; the copy there is removed when that repository's branch is rebuilt. An OpenSpec scenario that covers an example cites its ID. New examples continue the numbering at E67.
+Examples with IDs for what Werkstatt and devvm's enrolment have to do, each as "when ..., then ...". They were written in the repository of the kaizen plugin (`uellue/skills`, `design/examples.md`) while this work began there, and keep the IDs they had; the copy there is removed when that repository's branch is rebuilt. An OpenSpec scenario that covers an example cites its ID. New examples continue the numbering at E70.
 
 Where a line names `design/requirements-workstreams.md`, that file is `requirements.md` here; "ledger" numbers are rows of the plugin's ledger in `uellue/skills`.
 
@@ -28,3 +28,9 @@ From the requirements of topic ledger 326 (`design/requirements-workstreams.md`,
 - **E64** (must; U5, N40): when an approved act changes, then the approval is asked for again.
 - **E65** (must; U7, N44; widened by the principal): when a new issue asks to download or open a file, or contains code or text that could be instructions to agents, then a safety check is reported before anything from it runs.
 - **E66** (must; U7, N46; as worded by the principal): when a CI run started by an agent fails, then the agent notifies the operator, perhaps offering actions, and does not rerun it in a loop or hammer the infrastructure.
+
+From the topic "a board for the principal" (`requirements.md`, section 6, 2026-12-09). Priorities are the agent's lean.
+
+- **E67** (must; section 6, cards and columns): when the principal opens the board, then every active workstream of the bot's repositories appears once, as its lead issue, in *for the principal*, *agent working* or *waiting on someone else*, and the rest stands apart in *Backlog* and *Next*.
+- **E68** (must; section 6, who moves the cards): when an agent hands a workstream over to the principal, assigning them, then the same hand-over moves its card to *for the principal*.
+- **E69** (must; section 6, interfaces and safety): when an agent in a machine reads the board, then every card's title comes through `werkstatt-read`, marked by its author, and a GraphQL query of its own is still refused.

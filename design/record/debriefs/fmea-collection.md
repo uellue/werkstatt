@@ -3301,4 +3301,48 @@ The build session measured its cost after the first three built pieces ($9 for t
 - `design/kaizen.md`: two notes for the debrief.
 - `design/README.md`: the collection holds rounds 1 to 119.
 
-The next free item number is 300.
+## Round 120, 2026-12-09: a board for the principal
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal asked for a kanban board first (uellue-bot/werkstatt#95). The session ran the requirements interview on this one topic in two rounds of questions, numbered 3 to 13 in the chat, each with the agent's lean; the answers are `requirements.md`, section 6.
+
+### The principal's words
+
+> 300 Yes, we augment the token and facilitate the necessary tool calls while keeping the guards up. Not sure if we just want to allowlist, or if we want to integrate that into the guarded reader tool.
+> 3 yes exactly!
+> 4 We can start with that. I guess it is easy to adjust? Since there's a lot open, the important bits are workstreams that are currently active. So maybe we have another one for backlog (moved aside until I activate it), and perhaps also workstreams that could be picked up next?
+> 6 yes, agents assign labels and people, and that then is reflected in the board.
+> 7 we have the portfolio repo in uellue-bot? That would fit I think
+> 8 yes, ok!
+
+> 5 from everything in uellue-bot to get started. I'd also like sth that keeps track of PRs and issues in other repos that are not bot. We can possibly use issues in portfolio that mirror and track them, but not sure if that's the best way to do this.
+> 9 sounds good!
+> 10 yes, perfect!
+> 11 yes exactly, I think we found one use
+> 12 perfect!
+> 13 ok we "polish" that as we go
+
+(The number 300 is added here; the other numbers are the chat's questions, not items of this collection.)
+
+### Read for its form
+
+- **300: a decision with an open how.** The token gets the permission for projects; the guards stay up. How reading is let through was open, and settled by 12.
+- **301 (3, 4, 9): the need and the columns.** The need is to see at a glance what waits for the principal; the columns are Backlog, Next, for the principal, agent working, waiting on someone else, done. "We can start with that" is a start, not a final form.
+- **302 (10): a card is a workstream,** its lead issue with sub-issues.
+- **303 (6, 13): agents set labels and assignees, the board follows;** the mechanism is polished as it goes.
+- **304 (7, 11): the board is a Project of `uellue-bot` linked to `uellue-bot/portfolio`.** This puts the portfolio back in use, against "No portfolio ... in use" of round 46 (items 120, 121): a new use found, as round 46 foresaw ("We add a map/misc repo if and when we need it").
+- **305 (12): writes pass as mutations; reads go through a board mode of `werkstatt-read`.** "perfect!" to the agent's lean.
+- **306 (5): everything in `uellue-bot` to start;** tracking issues and pull requests elsewhere is wanted, the way open ("not sure").
+- **307 (8): the glossary's terms.**
+
+### Done
+
+- `design/requirements.md`, section 6: the topic.
+- `design/examples.md`: E67 to E69.
+- `design/design.md`, section 3: the portfolio line.
+- `design/README.md`: the collection holds rounds 1 to 120.
+
+The next free item number is 308.
