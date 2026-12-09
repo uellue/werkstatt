@@ -3345,4 +3345,28 @@ The principal asked for a kanban board first (uellue-bot/werkstatt#95). The sess
 - `design/design.md`, section 3: the portfolio line.
 - `design/README.md`: the collection holds rounds 1 to 120.
 
-The next free item number is 308.
+## Round 121, 2026-12-09: a classic token for the board
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session found that GitHub lists a permission for projects in fine-grained tokens only for organizations, while the board of round 120 belongs to the user `uellue-bot`; it put three ways to the principal as question 21 (a classic token with only the scope `project`, beside the machine's token; an organization that owns the board; a GitHub App), without a lean, and how to check (22).
+
+### The principal's words
+
+> 308 I only saw it in classic token, not in fine-grained token. I guess we add a classic token for projects for now? I think we had an open issue to distinguish the commenting token from the pushing token, so that tracks I guess!
+
+(The number 308 is added here.)
+
+### Read for its form
+
+- **308: a fact checked, and a choice "for now".** The principal checked: the permission is offered for classic tokens, not for fine-grained ones of the user. The choice is way (a), a second token of the bot, classic, with the scope `project`; "for now" leaves it open to change. The issue named (a token for comments apart from the token for pushes) was not found by number in this session.
+
+### Done
+
+- `design/requirements.md`, section 6: the token.
+- `design/design.md`, section 3: the portfolio line.
+- `design/README.md`: the collection holds rounds 1 to 121.
+
+The next free item number is 309.
