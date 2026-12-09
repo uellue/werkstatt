@@ -4,14 +4,14 @@
 
 - [ ] 1.1 Probe, once the principal sent a project token into `werkstatt-dev`: what `gh project item-add` and `item-edit` print with and without `--format json`, and whether a card from `modama-rdm/devvm` and one from `uellue/skills` can be added. Verified by: the outputs in `probes.md`.
 - [x] 1.2 `tests/test_reading_guard.py`: `gh project item-list`, `view`, `list`, `field-list`, an unknown subcommand, `item-add --format json` denied; `item-add` and `item-edit` pass; the note line of kind "gh project read". Verified by: they fail on the guard of `main`.
-- [ ] 1.3 `tests/test_reading_helper.py`: board mode on recorded answers: a card opened by the principal, one by the bot (E69, `[data]`), one renamed by the bot (withheld), a draft card, a Status with an escape sequence, a second page of items, an unreadable card. Verified by: they fail without the mode.
+- [x] 1.3 `tests/test_reading_helper.py`: board mode on recorded answers: a card opened by the principal, one by the bot (E69, `[data]`), one renamed by the bot (withheld), a draft card, a Status with an escape sequence, a second page of items, an unreadable card. Verified by: they fail without the mode.
 - [ ] 1.4 Tests of `werkstatt-board` with a stub gh: add, status, an unknown column, the token only in the environment of gh (E68). Verified by: they fail without the command.
 - [x] 1.5 `tests/test_werkstatt.py`: `project-token` with a stub API: scopes exactly `project` accepted and sent on standard input; `repo,project` refused; the token in no argument and no output. Verified by: they fail without the subcommand.
 
 ## 2. The code
 
 - [x] 2.1 The guard (decision 3). Verified by: 1.2 passes.
-- [ ] 2.2 Board mode (decisions 4 to 7). Verified by: 1.3 passes.
+- [x] 2.2 Board mode (decisions 4 to 7). Verified by: 1.3 passes.
 - [ ] 2.3 `werkstatt-board` (decisions 8, 10). Verified by: 1.4 passes.
 - [x] 2.4 `werkstatt project-token` and the receiver in the machine (decisions 8, 9). Verified by: 1.5 passes.
 

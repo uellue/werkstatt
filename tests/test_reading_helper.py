@@ -1087,5 +1087,180 @@ class RealAnswers(Reading):
         self.assertRegex(out, r"Text not visible in the browser: [1-9][0-9]* HTML comment")
 
 
+# ---------------------------------------------------------------- the board (change board-reading)
+
+def content(author, title, events=(), typename="Issue", number=95, repo="uellue-bot/werkstatt", state="OPEN",
+            more_events=False):
+    _ids[0] += 1
+    timeline_conn = conn(list(events), filtered=True)
+    timeline_conn["pageInfo"]["hasNextPage"] = more_events
+    return {"__typename": typename, "id": f"I_card{_ids[0]}", "title": title, "number": number, "state": state,
+            "createdAt": "2026-12-01T09:00:00Z", "author": user(author), "repository": {"nameWithOwner": repo},
+            "timelineItems": timeline_conn}
+
+
+def draft_card(creator, title):
+    _ids[0] += 1
+    return {"__typename": "DraftIssue", "id": f"DI_card{_ids[0]}", "title": title,
+            "createdAt": "2026-12-01T09:00:00Z", "creator": user(creator)}
+
+
+def card(item_content, status="agent working", archived=False):
+    _ids[0] += 1
+    return {"id": f"PVTI_{_ids[0]}", "isArchived": archived,
+            "fieldValueByName": {"name": status} if status is not None else None, "content": item_content}
+
+
+def board(cards, viewer=BOT, next_cursor=None):
+    items = conn(list(cards))
+    if next_cursor:
+        items["pageInfo"] = {"hasNextPage": True, "endCursor": next_cursor}
+    return {"data": {"viewer": {"login": viewer[1], "databaseId": viewer[0]},
+                     "user": {"projectV2": {"id": "PVT_board", "items": items}}}}
+
+
+BOARD_ARGS = ("--board", "uellue-bot", "1")
+
+
+class Board(Reading):
+    """Scenarios of openspec/changes/board-reading/specs/tracker-reading/spec.md."""
+
+    def card_section(self, out, n):
+        return self.section(out, f"card {n} of ")
+
+    def test_a_card_the_bot_opened(self):
+        # Scenario "A card the bot opened" (E69)
+        out = self.ok(board([card(content(BOT, "The bot's issue"))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertEqual(self.standing(s), "DATA")
+        self.assertIn("[data] The bot's issue", s)
+        self.assertNoPrincipal(out)
+
+    def test_a_card_the_principal_opened_and_nobody_renamed(self):
+        # Scenario "A card the principal opened and nobody renamed" (E67)
+        out = self.ok(board([card(content(P, "Board first!"), status="for the principal")]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertEqual(self.standing(s), "THE PRINCIPAL'S")
+        self.assertIn("[principal] Board first!", s)
+        self.assertIn("    Status: for the principal", s)
+        self.assertIn("issue 95 of uellue-bot/werkstatt", s[0])
+
+    def test_a_title_of_the_principals_renamed_by_the_bot(self):
+        # Scenario "A title of the principal's renamed by the bot"
+        out = self.ok(board([card(content(P, "Changed", [renamed(BOT, "2026-12-02T10:00:00Z")]))]),
+                      argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertTrue(self.standing(s).startswith("DOUBTFUL"))
+        self.assertNotIn("Changed", "\n".join(s))
+        self.assertIn("renamed by egg-bot", "\n".join(s))
+        self.assertIn("2026-12-02T10:00:00Z", "\n".join(s))
+
+    def test_a_comment_of_the_principals_deleted_by_the_bot(self):
+        out = self.ok(board([card(content(P, "Kept", [deleted(BOT, P, "2026-12-02T10:00:00Z")]))]),
+                      argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertTrue(self.standing(s).startswith("DOUBTFUL"))
+        self.assertNotIn("Kept", "\n".join(s))
+
+    def test_a_rename_history_that_does_not_end(self):
+        out = self.ok(board([card(content(P, "Long", more_events=True))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertTrue(self.standing(s).startswith("DOUBTFUL"))
+        self.assertNotIn("Long", "\n".join(s))
+
+    def test_a_renamed_title_of_someone_else_is_data(self):
+        out = self.ok(board([card(content(STRANGER, "Theirs", [renamed(P, "2026-12-02T10:00:00Z")]))]),
+                      argv=BOARD_ARGS)
+        self.assertEqual(self.standing(self.card_section(out, 1)), "DATA")
+
+    def test_a_draft_card_is_data(self):
+        out = self.ok(board([card(draft_card(P, "A note of mine"))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertEqual(self.standing(s), "DATA")
+        self.assertIn("[data] A note of mine", s)
+        self.assertIn("draft", s[0])
+
+    def test_a_pull_request_card(self):
+        out = self.ok(board([card(content(BOT, "Fix", typename="PullRequest", number=42, state="MERGED"))]),
+                      argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertIn("pull request 42 of uellue-bot/werkstatt", s[0])
+        self.assertIn("MERGED", s[0])
+
+    def test_a_status_with_an_escape_sequence(self):
+        out = self.ok(board([card(content(BOT, "x"), status="\x1b[31mred")]), argv=BOARD_ARGS)
+        self.assertNotIn("\x1b", out)
+        self.assertIn("    Status: \\x1b[31mred", out.splitlines())
+
+    def test_a_title_with_an_escape_sequence(self):
+        out = self.ok(board([card(content(BOT, "a\x1b]0;x\x07b"))]), argv=BOARD_ARGS)
+        self.assertNotIn("\x1b", out)
+
+    def test_a_card_without_status_and_an_archived_card(self):
+        out = self.ok(board([card(content(BOT, "x"), status=None), card(content(BOT, "y"), archived=True)]),
+                      argv=BOARD_ARGS)
+        self.assertIn("    Status: none", self.card_section(out, 1))
+        self.assertIn("    archived", self.card_section(out, 2))
+
+    def test_a_second_page(self):
+        pages = {None: board([card(content(BOT, "first"))], next_cursor="c1"),
+                 "c1": board([card(content(P, "second"))])}
+        out = self.ok(lambda q, v: copy.deepcopy(pages[v.get("cursor")]), argv=BOARD_ARGS)
+        self.assertIn("[data] first", out.splitlines())
+        self.assertIn("[principal] second", out.splitlines())
+        self.assertEqual([v.get("cursor") for _, v in self.requests], [None, "c1"])
+        self.assertIn("2 cards", out.splitlines()[-1] + out)
+
+    def test_a_card_that_cannot_be_read(self):
+        out = self.ok(board([card(None), card(content(BOT, "visible"))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertIn("cannot be read", "\n".join(s))
+        self.assertIn("[data] visible", out.splitlines())
+
+    def test_github_refuses_a_page(self):
+        # Scenario "GitHub refuses a page"
+        pages = {None: board([card(content(BOT, "first"))], next_cursor="c1"),
+                 "c1": {"errors": [{"message": "Something went wrong"}]}}
+        status, out, err = self.run_helper(lambda q, v: copy.deepcopy(pages[v.get("cursor")]), argv=BOARD_ARGS)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("Something went wrong", err)
+
+    def test_a_board_that_does_not_exist(self):
+        status, out, err = self.run_helper({"data": {"viewer": {"login": "egg-bot", "databaseId": 2002},
+                                                     "user": {"projectV2": None}}}, argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+
+    def test_the_principals_own_token_is_refused(self):
+        status, out, err = self.run_helper(board([card(content(BOT, "x"))], viewer=P), argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("principal", err)
+
+    def test_no_first_seen_copies(self):
+        self.ok(board([card(content(P, "x"))]), argv=BOARD_ARGS)
+        self.assertFalse(os.path.exists(self.folder) and os.listdir(self.folder))
+
+    def test_no_body_is_asked_for(self):
+        self.ok(board([card(content(BOT, "x"))]), argv=BOARD_ARGS)
+        self.assertNotRegex(self.requests[0][0], r"\bbody\b")
+
+    def test_arguments(self):
+        for argv in (("--board",), ("--board", "uellue-bot"), ("--board", "-x", "1"), ("--board", "o", "0"),
+                     ("--board", "o/r", "1"), ("--board", "o", "1", "2")):
+            with self.subTest(argv=argv):
+                status, out, err = self.run_helper(board([]), argv=argv)
+                self.assertEqual((status, out), (2, ""))
+        self.assertEqual(self.requests, [])
+
+    def test_without_a_project_token(self):
+        status, out, err = helper.read(list(BOARD_ARGS), accounts_path=self.accounts, folder=self.folder,
+                                       project_token=os.path.join(self.tmp, "none"))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("werkstatt project-token", err)
+
+    def test_the_query_within_githubs_node_limit(self):
+        self.assertLessEqual(node_cost(helper.BOARD_QUERY), 500_000)
+
+
 if __name__ == "__main__":
     unittest.main()
