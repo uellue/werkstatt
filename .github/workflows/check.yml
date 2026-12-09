@@ -1,12 +1,13 @@
-# The whole check (./check.sh) on every push and pull request. Before a push, agents run only
-# ./check.sh --fast, which leaves out tests/test_werkstatt.py; this job runs it.
+# The whole check (./check.sh) on pull requests, drafts included, and by hand from the Actions
+# tab (workflow_dispatch). Not on pushes, to spare GitHub's runners: before a push, agents run
+# ./check.sh --fast, and the whole ./check.sh locally after larger changes and before a hand-over.
 # python3 and shellcheck come with GitHub's ubuntu-24.04 image (actions/runner-images,
 # images/ubuntu/Ubuntu2404-Readme.md, image 20261129.29.1: shellcheck 0.9.0, Python 3.12.3).
 name: check
 
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
