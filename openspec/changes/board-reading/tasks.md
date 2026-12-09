@@ -2,7 +2,7 @@
 
 ## 1. Tests, written to fail first
 
-- [ ] 1.1 Probe, once the principal sent a project token into `werkstatt-dev`: what `gh project item-add` and `item-edit` print with and without `--format json`, and whether a card from `modama-rdm/devvm` and one from `uellue/skills` can be added. Verified by: the outputs in `probes.md`.
+- [x] 1.1 Probe, once the principal sent a project token into `werkstatt-dev`: what `gh project item-add` and `item-edit` print with and without `--format json`, and whether a card from `modama-rdm/devvm` and one from `uellue/skills` can be added. Verified by: the outputs in `probes.md`.
 - [x] 1.2 `tests/test_reading_guard.py`: `gh project item-list`, `view`, `list`, `field-list`, an unknown subcommand, `item-add --format json` denied; `item-add` and `item-edit` pass; the note line of kind "gh project read". Verified by: they fail on the guard of `main`.
 - [x] 1.3 `tests/test_reading_helper.py`: board mode on recorded answers: a card opened by the principal, one by the bot (E69, `[data]`), one renamed by the bot (withheld), a draft card, a Status with an escape sequence, a second page of items, an unreadable card. Verified by: they fail without the mode.
 - [x] 1.4 Tests of `werkstatt-board` with a stub gh: add, status, an unknown column, the token only in the environment of gh (E68). Verified by: they fail without the command.
@@ -17,7 +17,7 @@
 
 ## 3. Text
 
-- [ ] 3.1 README: giving a machine the board; `werkstatt-read --help`. Verified by: a reread as a reader who has not seen this change.
+- [x] 3.1 README: giving a machine the board; `werkstatt-read --help`. Verified by: a reread as a reader who has not seen this change.
 
 ## 4. Review and hand-over
 

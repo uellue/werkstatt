@@ -560,7 +560,7 @@ Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the prin
 
 ### Current solutions
 - [answered] Established tool: a GitHub Project (Projects v2). GitHub's documentation (read 2026-12-09, "Adding items to your project"): "you can include issues and pull requests from any organization"; its auto-add workflow adds them "from a repository when they meet specific filter criteria", one repository per workflow. [unknown] Whether issues of repositories owned by a user (`uellue/werkstatt`, `uellue/skills`) can be added is not said there; trying it on the real board resolves it ("let's just try with the actual board").
-- [answered] The board exists: the principal made it as `uellue-bot`, https://github.com/users/uellue-bot/projects/1 (2026-12-09).
+- [answered] The board exists: the principal made it as `uellue-bot`, https://github.com/users/uellue-bot/projects/1 (2026-12-09), and invited their own account to it, once ("Since we only do that once, we can check it off"; round 123).
 
 ### Requirements
 - [answered] A card is a workstream: its lead issue on the working tracker, with its other issues and pull requests under it as sub-issues ("yes, perfect!").
@@ -573,7 +573,7 @@ Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the prin
 - Acceptance examples: E67 to E69 in `examples.md`.
 
 ### Interfaces and safety
-- [answered] The machines' token gets the permission for projects, and the guards stay up: "we augment the token and facilitate the necessary tool calls while keeping the guards up." [answered] Since fine-grained tokens of a user offer no permission for projects, this is a second token of the bot, classic, with the scope `project`: "I guess we add a classic token for projects for now?" (round 121; the principal checked GitHub's form).
+- [answered] The machines' token gets the permission for projects, and the guards stay up: "we augment the token and facilitate the necessary tool calls while keeping the guards up." [answered] Since fine-grained tokens of a user offer no permission for projects, this is a second token of the bot, classic, with the scope `project`: "I guess we add a classic token for projects for now?" (round 121; the principal checked GitHub's form). [answered] In `werkstatt-dev` the principal gave it `read:org` and `read:discussion` too, which gh's `gh project` commands ask for: "I've added regardless, doesn't hurt at all here I think" (round 123, recorded as an override).
 - [answered] Changing the board (adding a card, setting a field) is a GraphQL mutation, which the reading guard already lets pass; reading the board goes through a new mode of `werkstatt-read` that marks each title by its author, since a card's title can be anyone's text ("perfect!", to the agent's lean).
 - [answered] Today the reading guard refuses every GraphQL query (seen 2026-12-09 in `werkstatt-dev`), so no agent machine can read a Project yet.
 - [record] A gap to close before the token is widened: the guard checks the gh command groups `status`, `issue`, `pr`, `search`, `release`, `api` and `view` (`enrolment/reading-helper/werkstatt-reading-guard`, `GH_WORDS`), not `project`. `gh project item-list` would print every card's title unmarked once the token may read projects; today the token cannot, so nothing is open yet.
@@ -581,4 +581,6 @@ Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the prin
 ### Open questions
 - Issues and pull requests on repositories that are not the bot's (upstreams, other projects): cards on the board directly, or an issue in `uellue-bot/portfolio` that mirrors and tracks each ("not sure if that's the best way to do this"); for the principal, after the trial board shows whether direct cards work.
 - How the project token reaches a machine: through the workstation's `werkstatt` command, like the other tokens; specified in the change `board-reading` (`openspec/changes/`).
+- Whether `werkstatt project-token` takes a token with `read:org` and `read:discussion` besides `project`, as the principal gave `werkstatt-dev` (round 123); built, it refuses one. For the principal, before the change is merged.
+- Grouping the cards into workstreams (a lead issue with sub-issues), which needs the issues' content; the first filling is one card per open issue or pull request, sorted by author, assignee and label (round 123).
 

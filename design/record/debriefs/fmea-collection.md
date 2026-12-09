@@ -3395,4 +3395,34 @@ The session put the change `board-reading` to the principal with four questions:
 - `openspec/changes/board-reading/design.md`: who decided, and the ceiling.
 - `design/README.md`: the collection holds rounds 1 to 122.
 
-The next free item number is 313.
+## Round 123, 2026-12-09: the project token in the machine, wider than built for; the board filled
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal placed the project token in `werkstatt-dev` by hand (as `~/.config/werkstatt/projects-token`; the session renamed it to `project-token`, the name the code reads). The probe found that gh 2.46's `gh project` commands refuse a token with only `project` and ask for `read:org` and `read:discussion`; the session wrote `werkstatt-board` with GraphQL mutations instead and advised against the two scopes (`read:discussion` reads text the guard does not cover; `werkstatt project-token` refuses a token with more than `project`). The board was visible to the bot's account only. The session filled it with the 90 open issues and pull requests of the three forks, sorted by author, assignee and label.
+
+### The principal's words
+
+> 313 I can give you read:org and red:discussion, just a sec...
+> I've added regardless, doesn't hurt at all here I think
+> 314 Btw, I can only see that board with your account, not with my own.
+> Fixed it, invited myself. Since we only do that once, we can check it off I guess
+> 315 Very nice, I like it!
+
+(The numbers 313 to 315 are added here.)
+
+### Read for its form
+
+- **313: an override, recorded as a finding** (requirements, section 5 of the document: "An override is recorded as such a finding, not hidden"). The token in `werkstatt-dev` has the scopes `project, read:discussion, read:org`; the change as built asks for `project` alone, and `werkstatt project-token` would refuse this token. Whether to widen that check is open (`requirements.md`, section 6, open questions).
+- **314: a step of the principal's, once per board,** not built: the principal's own account is invited to the bot's board.
+- **315: the first filling is accepted as a start;** the columns are the agent's sort by author, assignee and label, not by reading the issues.
+
+### Done
+
+- `design/requirements.md`, section 6: the token's scopes, the invitation, the open question.
+- `openspec/changes/board-reading/probes.md`: the probes.
+- `design/README.md`: the collection holds rounds 1 to 123.
+
+The next free item number is 316.
