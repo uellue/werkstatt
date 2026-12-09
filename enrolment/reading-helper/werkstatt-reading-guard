@@ -8,8 +8,8 @@ standard input. It denies, by the documented answer on standard output:
   gh issue view, gh pr view, gh status; gh issue|pr|search ... --json with body, comments,
   reviews, latestReviews or title; gh api reads of issues, pulls, comments (commit comments
   included), reviews, discussions, events, timelines and notifications (writes pass); gh api
-  graphql with a query (a mutation passes); gh project, but for its writes without an option that
-  prints (change board-reading); curl, wget and the like on GitHub's API or on an
+  graphql with a query (a mutation passes); every gh project call, and reads of projectsV2 through
+  gh api (change board-reading); curl, wget and the like on GitHub's API or on an
   issue, pull request, discussion or commit page; WebFetch on api.github.com or such a page.
 Everything else passes, werkstatt-read and writes to a tracker included. A call whose input it
 cannot read is denied. Each denial adds one line (time, tool, kind of read; never the command)
@@ -45,12 +45,7 @@ PREFIX_WORDS = {"env", "command", "builtin", "nice", "time", "sudo", "doas", "ex
 STORE = re.compile(r"first-seen", re.I)
 # The words of the forms the hook denies: a word after a flag that is one of them is taken as the form's.
 GH_WORDS = {"status", "issue", "pr", "search", "release", "api", "view", "project"}
-# The gh project subcommands that write and print no card (change board-reading, decision 3 [D 122: 309]);
-# every other one, a new one included, is denied, and so is any of these with an option that prints
-PROJECT_WRITES = {"item-add", "item-edit", "item-archive", "item-delete", "item-create", "field-create",
-                  "field-delete", "create", "edit", "close", "delete", "copy", "link", "unlink", "mark-template"}
-PROJECT_OUTPUT = re.compile(r"(--format|--jq|--template)(=.*)?|-[qt].*")
-SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
+SHELLS ={"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
 FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
                      r"perl|ruby|php|openssl)(?=\s|$)")
 INTERPRETER = re.compile(r"python[0-9.]*|node|perl|ruby|php")
@@ -81,7 +76,7 @@ def runs_code_of_the_command(name, after):
     return True
 TEXT_FIELDS = re.compile(r"--json[\s=]*[^-]*\b(body|comments|reviews|latestReviews|title)\b")
 # The parts of an address of GitHub's API that read tracker text: one list for gh api and for fetchers.
-API_TEXT_WORDS = r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews)"
+API_TEXT_WORDS = r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews|projectsV2)"
 API_TEXT_PATH = re.compile(API_TEXT_WORDS + r"\b")
 GRAPHQL = re.compile(r"(^|[\s/])graphql(\s|$)")
 MUTATION = re.compile(r"\bquery=\s*mutation\b")
@@ -161,10 +156,10 @@ def gh_reason(words):
     if group in ("issue", "pr", "search", "release") and TEXT_FIELDS.search(seg):
         return "gh --json text fields", "`--json` with bodies, comments, reviews or titles prints texts without saying whose they are"
     if group == "project":
-        if action in PROJECT_WRITES and not any(PROJECT_OUTPUT.fullmatch(w) for w in words[rest:]):
-            return None
-        return ("gh project read", "`gh project` prints cards and titles without saying whose they are, and only "
-                "its writes pass; read a board with  werkstatt-read --board OWNER NUMBER")
+        # Every gh project call, its writes included, which can print a card's or the board's title
+        # (gh 2.46.0 holds "Edited item %q"; review of the change board-reading, finding 4)
+        return ("gh project read", "`gh project` prints cards and titles without saying whose they are; read a "
+                "board with  werkstatt-read --board OWNER NUMBER  and write to it with werkstatt-board")
     if group == "api":
         if GRAPHQL.search(seg):
             if MUTATION.search(seg) and not re.search(r"\boperationName\b", seg):

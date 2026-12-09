@@ -1,7 +1,6 @@
 #!/usr/bin/python3 -I
 """Usage: werkstatt-board add OWNER NUMBER OWNER/REPO#N
        werkstatt-board status OWNER NUMBER OWNER/REPO#N COLUMN
-       werkstatt-board columns OWNER NUMBER COLUMN...
        werkstatt-board --help
 
 Writes to the board (a GitHub Project) NUMBER of the user OWNER, such as uellue-bot 1:
@@ -9,9 +8,7 @@ Writes to the board (a GitHub Project) NUMBER of the user OWNER, such as uellue-
   status    puts it on the board if needed and sets its Status to COLUMN, one of the board's
             columns (matched without regard to case); an unknown column changes nothing and
             the board's columns are listed
-  columns   sets the board's columns, the options of its field Status, to the names given, in
-            that order; a card's column that is not among them is cleared
-Read the board with  werkstatt-read --board OWNER NUMBER .
+The columns themselves are set in the browser. Read the board with  werkstatt-read --board OWNER NUMBER .
 
 It uses the project token in ~/.config/werkstatt/project-token (werkstatt project-token puts it
 there from the workstation), given to gh only as GH_TOKEN, and GitHub's GraphQL mutations: gh's
@@ -35,8 +32,7 @@ CLASSIC_TOKEN = re.compile(r"ghp_[A-Za-z0-9_]{16,251}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 NUMBER = re.compile(r"[1-9][0-9]{0,9}")
 CARD = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})")
-MAX_NAME = 100
-COLOURS = ("GRAY", "BLUE", "GREEN", "YELLOW", "ORANGE", "RED", "PINK", "PURPLE")
+MAX_NAME = 200
 
 BOARD_QUERY = ("query Board($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { "
                "id field(name: \"Status\") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }")
@@ -48,9 +44,6 @@ ADD = ("mutation Add($project: ID!, $content: ID!) { addProjectV2ItemById(input:
 SET_STATUS = ("mutation SetStatus($project: ID!, $item: ID!, $field: ID!, $option: String!) { "
               "updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, "
               "value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }")
-COLUMNS = ("mutation Columns($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) { "
-           "updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) { "
-           "projectV2Field { ... on ProjectV2SingleSelectField { id } } } }")
 
 
 class Failed(Exception):
@@ -159,8 +152,8 @@ def add(graphql, project, card):
     return item
 
 
-USAGE = ("werkstatt-board: takes  add OWNER NUMBER OWNER/REPO#N ,  status OWNER NUMBER OWNER/REPO#N COLUMN  or  "
-         "columns OWNER NUMBER COLUMN... ; werkstatt-board --help says more.\n")
+USAGE = ("werkstatt-board: takes  add OWNER NUMBER OWNER/REPO#N  or  status OWNER NUMBER OWNER/REPO#N COLUMN ; "
+         "werkstatt-board --help says more.\n")
 
 
 def run(argv, *, graphql=None, token_path=TOKEN_PATH):
@@ -169,8 +162,8 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
         return 0, __doc__.strip() + "\n", ""
     shapes = {"add": 4, "status": 5}
     verb = argv[0] if argv else ""
-    if not ((verb in shapes and len(argv) == shapes[verb] and CARD.fullmatch(argv[3])) or
-            (verb == "columns" and len(argv) >= 4)) or not LOGIN.fullmatch(argv[1]) or not NUMBER.fullmatch(argv[2]):
+    if not (verb in shapes and len(argv) == shapes[verb] and CARD.fullmatch(argv[3])) or \
+            not LOGIN.fullmatch(argv[1]) or not NUMBER.fullmatch(argv[2]):
         return 2, "", USAGE
     owner, number = argv[1], int(argv[2])
     try:
@@ -178,13 +171,6 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
             token = read_token(token_path)
             graphql = lambda query, variables: gh_graphql(query, variables, token)  # noqa: E731
         project, field, options = board_of(graphql, owner, number)
-        if verb == "columns":
-            names = argv[3:]
-            if len(set(n.lower() for n in names)) != len(names) or any(not n or len(n) > MAX_NAME for n in names):
-                return 2, "", "werkstatt-board: the columns must be different names of 1 to 100 characters.\n"
-            given = [{"name": n, "color": COLOURS[i % len(COLOURS)], "description": ""} for i, n in enumerate(names)]
-            data_of(graphql(COLUMNS, {"field": field, "options": given}), "setting the columns")
-            return 0, f"Board {number} of {owner}: the columns are now {', '.join(escaped(n) for n in names)}.\n", ""
         if verb == "add":
             add(graphql, project, argv[3])
             return 0, f"{argv[3]} is on board {number} of {owner}.\n", ""

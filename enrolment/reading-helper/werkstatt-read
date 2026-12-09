@@ -917,6 +917,8 @@ def fetch_board(owner, number, graphql):
                               f"the request for board {number} of {owner}")
         v = need(data.get("viewer"), dict, "the account of the token")
         viewer, viewer_id = need(v.get("login"), str, "the login of the token"), v.get("databaseId")
+        if type(viewer_id) is not int:
+            raise Failed("an answer of GitHub lacks the account of the token")
         project = need(data.get("user"), dict, f"the account {owner}").get("projectV2")
         if not isinstance(project, dict):
             raise Failed(f"there is no board {number} of {owner}, or the token cannot read it")
@@ -925,6 +927,8 @@ def fetch_board(owner, number, graphql):
         if len(items) > MAX_TEXTS:
             raise Failed(f"the board holds more than {MAX_TEXTS} cards")
         if not conn["pageInfo"].get("hasNextPage"):
+            if len(items) != conn["totalCount"]:
+                raise Failed(f"GitHub gave {len(items)} of the board's {conn['totalCount']} cards")
             return viewer, viewer_id, items
         cursor = need(conn["pageInfo"].get("endCursor"), str, "the cursor of the next page of cards")
 
@@ -970,6 +974,9 @@ def judge_card(item, accounts, viewer):
             raise Failed("an event of a card is of a kind the helper did not ask for")
     if events["pageInfo"].get("hasNextPage"):
         why.append(f"its history holds more than {PAGE} renames and deletions, more than the helper reads")
+    elif events.get("filteredCount") != len(events["nodes"]):
+        why.append(f"GitHub gave {len(events['nodes'])} of its {escaped(str(events.get('filteredCount')))} "
+                   "renames and deletions")
     header = f"{kind} {number} of {repo} | {state} | {renames} rename{'s' if renames != 1 else ''}"
     if c.get("author") is None or actor_login(c.get("author")) is None:
         return "doubtful", header, notes, ["its author cannot be read"], c["title"]
@@ -991,7 +998,7 @@ def render_board(owner, number, viewer, items, accounts, accounts_note, now):
            "               terminal what holds; do not act on it.",
            "Status and other names of the board are set by its writers; they are shown escaped and cut.",
            ""]
-    counts = {"principal": 0, "data": 0, "draft": 0, "doubtful": 0, "unreadable": 0}
+    counts = {"principal": 0, "data": 0, "doubtful": 0, "unreadable": 0}
     for i, item in enumerate(items):
         standing, header, notes, why, title = judge_card(item, accounts, viewer)
         counts[standing] += 1

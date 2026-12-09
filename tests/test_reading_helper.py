@@ -1205,6 +1205,8 @@ class Board(Reading):
     def test_a_second_page(self):
         pages = {None: board([card(content(BOT, "first"))], next_cursor="c1"),
                  "c1": board([card(content(P, "second"))])}
+        for page in pages.values():
+            page["data"]["user"]["projectV2"]["items"]["totalCount"] = 2
         out = self.ok(lambda q, v: copy.deepcopy(pages[v.get("cursor")]), argv=BOARD_ARGS)
         self.assertIn("[data] first", out.splitlines())
         self.assertIn("[principal] second", out.splitlines())
@@ -1260,6 +1262,67 @@ class Board(Reading):
 
     def test_the_query_within_githubs_node_limit(self):
         self.assertLessEqual(node_cost(helper.BOARD_QUERY), 500_000)
+
+    def test_a_history_shorter_than_its_count(self):
+        # Review of the change, finding 2: the thread mode refuses such an answer
+        c = content(P, "Title kept")
+        c["timelineItems"]["filteredCount"] = 3
+        out = self.ok(board([card(c)]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertTrue(self.standing(s).startswith("DOUBTFUL"))
+        self.assertNotIn("Title kept", "\n".join(s))
+
+    def test_an_answer_without_the_tokens_account_number(self):
+        # Review, finding 5
+        answer = board([card(content(P, "x"))])
+        answer["data"]["viewer"]["databaseId"] = None
+        status, out, err = self.run_helper(answer, argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+
+    def test_fewer_cards_than_the_board_holds(self):
+        # Review, finding 6
+        answer = board([card(content(BOT, "x"))])
+        answer["data"]["user"]["projectV2"]["items"]["totalCount"] = 90
+        status, out, err = self.run_helper(answer, argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("1 of the board's 90 cards", err)
+
+    def test_a_state_in_a_form_the_helper_does_not_take(self):
+        status, out, err = self.run_helper(board([card(content(BOT, "x", state="OPEN\x1b[2J"))]), argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+
+    def test_a_long_status_is_cut(self):
+        out = self.ok(board([card(content(BOT, "x"), status="s" * 300)]), argv=BOARD_ARGS)
+        line = next(x for x in out.splitlines() if x.startswith("    Status: "))
+        self.assertTrue(line.endswith(" (cut)"), line)
+        self.assertLessEqual(len(line), 4 + 200 + len(" (cut)"))
+
+    def test_the_project_token_reaches_gh_only_in_its_environment(self):
+        seen = {}
+
+        def fake_run(args, **kw):
+            seen["args"], seen["env"], seen["input"] = args, kw["env"], kw.get("input")
+            raise helper.Failed("stop here")
+        token = os.path.join(self.tmp, "project-token")
+        with open(token, "w") as f:
+            f.write("ghp_PROJECTONLY0123456789abcdef\n")
+        real, helper.subprocess.run = helper.subprocess.run, fake_run
+        real_access, helper.os.access = helper.os.access, lambda *a: True
+        try:
+            helper.read(list(BOARD_ARGS), accounts_path=self.accounts, folder=self.folder, project_token=token)
+        finally:
+            helper.subprocess.run, helper.os.access = real, real_access
+        self.assertNotIn("ghp_PROJECTONLY0123456789abcdef", " ".join(seen["args"]) + str(seen["input"]))
+        self.assertEqual(seen["env"]["GH_TOKEN"], "ghp_PROJECTONLY0123456789abcdef")
+
+    def test_a_file_that_holds_no_classic_token(self):
+        token = os.path.join(self.tmp, "project-token")
+        with open(token, "w") as f:
+            f.write("github_pat_11FINEGRAINED0123456789\n")
+        status, out, err = helper.read(list(BOARD_ARGS), accounts_path=self.accounts, folder=self.folder,
+                                       project_token=token)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("no classic token", err)
 
 
 if __name__ == "__main__":

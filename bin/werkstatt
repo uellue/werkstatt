@@ -1910,7 +1910,9 @@ def project_token(argv):
             break
         say(f"[project-token] {why}; it was not kept. Paste another one.")
     confirm("token-in", f"Send the token into {name} on standard input, to ~/{PROJECT_TOKEN_FILE} there?")
-    store = (f"umask 077 && mkdir -p ~/.config/werkstatt && cat > ~/{PROJECT_TOKEN_FILE}.new && "
+    # rm first: a .new file left by a failed run would keep its mode
+    store = (f"umask 077 && mkdir -p ~/.config/werkstatt && rm -f ~/{PROJECT_TOKEN_FILE}.new && "
+             f"cat > ~/{PROJECT_TOKEN_FILE}.new && "
              f"mv -f ~/{PROJECT_TOKEN_FILE}.new ~/{PROJECT_TOKEN_FILE}")
     proc = devvm(["-n", name, "ssh", store], input=(token + "\n").encode(), capture_output=True,
                  timeout=API_TIMEOUT * 5)

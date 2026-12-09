@@ -56,9 +56,6 @@ class GitHub:
                 if item["id"] == variables["item"]:
                     item["status"] = variables["option"]
             return {"data": {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": variables["item"]}}}}
-        if op == "Columns":
-            self.options = [{"id": f"n{i}", "name": o["name"]} for i, o in enumerate(variables["options"])]
-            return {"data": {"updateProjectV2Field": {"projectV2Field": {"id": "F_status"}}}}
         raise AssertionError(op)
 
 
@@ -131,12 +128,12 @@ class Writes(Base):
         self.assertEqual(status, 1)
         self.assertIn("Add refused", err)
 
-    def test_the_columns_are_set(self):
-        gh = GitHub()
-        names = ["Backlog", "Next", "for the principal", "agent working", "waiting on someone else", "done"]
-        status, out, err = self.run_board(["columns", "uellue-bot", "1", *names], gh)
-        self.assertEqual(status, 0, err)
-        self.assertEqual([o["name"] for o in gh.options], names)
+    def test_a_file_that_holds_no_classic_token(self):
+        with open(self.token, "w") as f:
+            f.write("github_pat_11FINEGRAINED0123456789\n")
+        status, out, err = board.run(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], token_path=self.token)
+        self.assertEqual(status, 1)
+        self.assertIn("no classic token", err)
 
     def test_no_body_or_title_is_asked_for(self):
         gh = GitHub()
@@ -168,12 +165,19 @@ class Writes(Base):
             seen["args"], seen["env"] = args, kw["env"]
             raise board.Failed("stop here")
         board_run, board.subprocess.run = board.subprocess.run, fake_run
+        old = os.environ.get("GITHUB_TOKEN")
+        os.environ["GITHUB_TOKEN"] = "ghp_OTHER0123456789abcdef"
         try:
             board.run(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], token_path=self.token)
         finally:
             board.subprocess.run = board_run
+            if old is None:
+                del os.environ["GITHUB_TOKEN"]
+            else:
+                os.environ["GITHUB_TOKEN"] = old
         self.assertNotIn(TOKEN, " ".join(seen["args"]))
         self.assertEqual(seen["env"]["GH_TOKEN"], TOKEN)
+        self.assertNotIn("GITHUB_TOKEN", seen["env"])
 
 
 if __name__ == "__main__":

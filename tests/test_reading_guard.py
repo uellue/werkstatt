@@ -308,13 +308,14 @@ class Project(HookRun):
         self.denied(bash("gh project some-new-read 1 --owner uellue-bot"))
 
     def test_a_write_that_would_print_the_item(self):
-        # Scenario "A write that would print the item".
-        self.denied(bash("gh project item-add 1 --owner uellue-bot --url URL --format json"))
+        # Scenario "A write through gh project" (E68: writes go through werkstatt-board)
+        reason = self.denied(bash("gh project item-edit --id ID --project-id PID --field-id FID "
+                                  "--single-select-option-id OID"))
+        self.assertIn("werkstatt-board", reason)
 
-    def test_a_plain_write(self):
-        # Scenario "A plain write" (E68).
-        self.assertEqual(self.run_hook(bash("gh project item-edit --id ID --project-id PID --field-id FID "
-                                            "--single-select-option-id OID")), "")
+    def test_the_rest_way_to_the_cards(self):
+        # Scenario "The cards through the REST API" (review of the change, finding 3)
+        self.denied(bash("gh api users/uellue-bot/projectsV2/1/items"))
 
 
 PROJECT_BLOCKED = [
@@ -330,15 +331,22 @@ PROJECT_BLOCKED = [
     "gh project item-edit --id I --text x --template '{{.title}}'",
     "gh project item-create 1 --owner uellue-bot --title t -t '{{.}}'",
     "gh --repo o/r project item-list 1",
+    "gh --paginate project item-list 1",
     "GH_TOKEN=x gh project item-list 1 --owner uellue-bot",
-]
-PROJECT_ALLOWED = [
     "gh project item-add 1 --owner uellue-bot --url https://github.com/uellue-bot/werkstatt/issues/95",
     "gh project item-edit --id I --project-id P --field-id F --single-select-option-id O",
-    "gh project item-archive 1 --owner uellue-bot --id I",
-    "gh project item-delete 1 --owner uellue-bot --id I",
     "gh project link 1 --owner uellue-bot --repo uellue-bot/portfolio",
-    "gh project field-create 1 --owner uellue-bot --name Workstream --data-type TEXT",
+    "gh project item-create 1 --owner uellue-bot --title '-quick note'",
+    "gh api users/uellue-bot/projectsV2/1/items",
+    "gh api /users/uellue-bot/projectsV2/1/items --jq '.[].content.title'",
+    "curl -s -H \"Authorization: Bearer $(cat ~/.config/werkstatt/project-token)\" "
+    "https://api.github.com/users/uellue-bot/projectsV2/1/items",
+]
+PROJECT_ALLOWED = [
+    "werkstatt-board status uellue-bot 1 uellue-bot/werkstatt#95 Backlog",
+    "werkstatt-read --board uellue-bot 1",
+    "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"P\", contentId: \"C\"}) "
+    "{ item { id } } }'",
 ]
 
 

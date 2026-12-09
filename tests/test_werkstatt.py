@@ -2334,7 +2334,8 @@ class ProjectToken(Base):
         s = self.run_it({"project-token": ["ghp_PROJECTREPO0123456789abcdef", ""]})
         self.assertNotEqual(s.status, 0, s.out)
         self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
-        self.assertIn("repo", s.out)
+        self.assertIn("the scopes project, repo", s.out)
+        self.assertIn("with the scope project and nothing more", s.out)
         self.assertEqual(s.asked, ["project-token", "project-token"])
 
     def test_read_project_alone_is_refused(self):

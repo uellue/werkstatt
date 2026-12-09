@@ -28,12 +28,11 @@ Not reviewed by a person. `Refs uellue-bot/werkstatt#95`. Requirements: `design/
 
 ## What Changes
 
-- `enrolment/reading-helper/werkstatt-reading-guard`: `gh project` is checked; reads are denied, listed writes pass.
+- `enrolment/reading-helper/werkstatt-reading-guard`: every `gh project` call and `projectsV2` reads through `gh api` are denied (stricter than first proposed, after the review).
 - `enrolment/reading-helper/werkstatt-read`: a board mode.
-- `enrolment/commands/werkstatt-board`: new, two writes.
-- `bin/werkstatt`: the subcommand `project-token`.
-- `enrolment/enrol` or a small receiver in the machine: stores the project token from standard input, mode 600.
-- README: how to give a machine the board.
+- `enrolment/reading-helper/werkstatt-board`: new, two writes, through GraphQL mutations; placed by `enrolment/place.d/40-reading-helper`, checked by `werkstatt-done`.
+- `bin/werkstatt`: the subcommand `project-token`; it stores the token in the machine with a shell line over `devvm ssh`, mode 600.
+- README and `docs/reading-helper.md`: the board.
 
 Behaviour towards the user that changes: a session's `gh project` reads are refused with the hint to the helper; the principal has one more token per machine to make and renew.
 
