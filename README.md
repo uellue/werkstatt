@@ -34,7 +34,7 @@ The order: the devvm prerequisites above, the group, the SSH key, then devvm's i
 
 ## Install
 
-While there is no release, install the candidate: the full commit ids of Werkstatt and devvm (40 hexadecimal digits) are on the page that hands the candidate out; for the first try-out that is [design/runbooks/try-this.md](https://github.com/uellue-bot/werkstatt/blob/try-this-draft/design/runbooks/try-this.md) on the branch `try-this-draft`. `uellue-bot` in the commands is this project's bot, the owner of the candidates; replace it only if you use other forks. Do not clone into `~/werkstatt/` (the name is used for the private records). Where devvm is already a clone under `~/.local/share/devvm`, do the devvm lines only if you want that commit.
+While there is no release, install the candidate: the full commit ids of Werkstatt and devvm (40 hexadecimal digits) are on the page that hands the candidate out. `uellue-bot` in the commands is this project's bot, the owner of the candidates; replace it only if you use other forks. Do not clone into `~/werkstatt/` (the name is used for the private records). Where devvm is already a clone under `~/.local/share/devvm`, do the devvm lines only if you want that commit.
 
 First devvm (after the prerequisites above), then `devvm setup`, which asks for the SSH key:
 
@@ -166,6 +166,6 @@ For a first run, [docs/setup.md](docs/setup.md): `init` and `create` step by ste
 
 ## For developers
 
-In this repository: `design/` holds the design and plan, `design/runbooks/agent-account.md` the bot account and the token's permissions, `enrolment/` what runs in the machine (`enrolment/installs` lists what it installs).
+In this repository: `design/` holds the design and plan, `design/runbooks/agent-account.md` the bot account and the token's permissions, `enrolment/` what runs in the machine (`enrolment/installs` lists what it installs), `.devvm/` the machine for working on Werkstatt itself: 16 CPUs, 32 GB and 160 GB, with nested VMs for the tests, made with `werkstatt create --from https://github.com/uellue/werkstatt` (read both files first; `create` shows the size and asks).
 
 **Check.** Run `./check.sh` before calling any change ready. It checks the consistency of the design documents (the marks in `design/design.md` against `design/record/debriefs/fmea-collection.md`, and that no other tracked Markdown file carries the heading of a design part), and it runs the tests in `tests/` and `shellcheck` on the tracked shell scripts. On a failure it prints the file, the line and a "What to do" line and exits non-zero; a passing run ends with `check.sh: all parts passed` and status 0. Only tracked files are checked (the output says how many were left out; `git add` includes them). It needs `python3` and `shellcheck`; no hook or CI runs it for you.
