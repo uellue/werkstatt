@@ -72,6 +72,14 @@ _Avoid_: guardrail
 A check within the agent's reach that catches slips (the principal, 2026-11-26; `design/requirements.md`, "Two kinds of limit").
 _Avoid_: guardrail, barrier (for a check the agent could get past)
 
+**Own check**:
+A check of Werkstatt's own repository, for work on Werkstatt: `check.sh`, its git hooks and CI (the principal, 2026-12-09; `design/requirements.md`, 3.2.11).
+_Avoid_: self-check
+
+**Project check**:
+A check that Werkstatt brings to any repository an agent works on, whatever that repository's own checks are; for example the private-data check run by an agent hook (the principal, 2026-12-09; `design/requirements.md`, 3.2.11).
+_Avoid_: repository check (the name of the spec of the **Own check**)
+
 **Officer**:
 The principal's own scripts on the **Workstation** that hold the **Key list**, the **Officer's record** and the verdicts, and do the identity work; not an agent.
 _Avoid_: admin agent, supervisor
