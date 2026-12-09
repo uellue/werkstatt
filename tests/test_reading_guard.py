@@ -294,7 +294,63 @@ ALLOWED = [
 ]
 
 
+class Project(HookRun):
+    """Scenarios of openspec/changes/board-reading/specs/tracker-reading-guard/spec.md."""
+
+    def test_the_cards_of_a_board(self):
+        # Scenario "The cards of a board" (E69): denied, the reason names the board mode, one note.
+        reason = self.denied(bash("gh project item-list 1 --owner uellue-bot"))
+        self.assertIn("werkstatt-read --board", reason)
+        self.assertEqual([n.split(" ", 2)[1:] for n in self.notes()], [["Bash", "gh project read"]])
+
+    def test_a_subcommand_the_hook_does_not_know(self):
+        # Scenario "A subcommand the hook does not know".
+        self.denied(bash("gh project some-new-read 1 --owner uellue-bot"))
+
+    def test_a_write_that_would_print_the_item(self):
+        # Scenario "A write that would print the item".
+        self.denied(bash("gh project item-add 1 --owner uellue-bot --url URL --format json"))
+
+    def test_a_plain_write(self):
+        # Scenario "A plain write" (E68).
+        self.assertEqual(self.run_hook(bash("gh project item-edit --id ID --project-id PID --field-id FID "
+                                            "--single-select-option-id OID")), "")
+
+
+PROJECT_BLOCKED = [
+    "gh project view 1 --owner uellue-bot",
+    "gh project view 1 --owner uellue-bot --web",
+    "gh project list --owner uellue-bot",
+    "gh project field-list 1 --owner uellue-bot",
+    "gh project item-list 1 --owner uellue-bot --format json",
+    "gh project --help",
+    "gh project",
+    "gh project item-add 1 --owner uellue-bot --url URL -q .title",
+    "gh project item-add 1 --owner uellue-bot --url URL --jq=.title",
+    "gh project item-edit --id I --text x --template '{{.title}}'",
+    "gh project item-create 1 --owner uellue-bot --title t -t '{{.}}'",
+    "gh --repo o/r project item-list 1",
+    "GH_TOKEN=x gh project item-list 1 --owner uellue-bot",
+]
+PROJECT_ALLOWED = [
+    "gh project item-add 1 --owner uellue-bot --url https://github.com/uellue-bot/werkstatt/issues/95",
+    "gh project item-edit --id I --project-id P --field-id F --single-select-option-id O",
+    "gh project item-archive 1 --owner uellue-bot --id I",
+    "gh project item-delete 1 --owner uellue-bot --id I",
+    "gh project link 1 --owner uellue-bot --repo uellue-bot/portfolio",
+    "gh project field-create 1 --owner uellue-bot --name Workstream --data-type TEXT",
+]
+
+
 class Forms(unittest.TestCase):
+
+    def test_project_forms(self):
+        for command in PROJECT_BLOCKED:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guard.decide(bash(command)))
+        for command in PROJECT_ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(guard.decide(bash(command)))
 
     def test_blocked(self):
         for command in BLOCKED:
