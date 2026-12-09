@@ -4,7 +4,7 @@ Tools to direct several coding agents from one workstation. Each agent works in 
 
 Not done yet: nothing observes the machines from the workstation, signing keys are on no key list, there is no watcher and no command to merge, runs without a person at the terminal are not supported, and an upstream must be public. A machine whose session is turned can do more than you may expect: see "Limits" below.
 
-Werkstatt is a first try-out. It is not released: there is no `stable` yet, and you install a candidate, a commit that is not a release.
+Werkstatt is a first try-out. Its first release is `v0.0.1`: you install the tip of `stable` of Werkstatt and of devvm.
 
 **Words.** The *principal* is you, the person who directs the agents. The *bot* is the GitHub account the agents act as. An *upstream* is a project's repository as it is on GitHub; its *fork* is the bot's copy of it, where agents push. A *checkout* is a clone of a repository inside an agent machine; the *primary repository* is the one whose `.devvm/` defines the machine. The *enrolment* is what sets an agent machine up (identity, key, tools, instructions). A *candidate* is a commit that is not a release. A session is *turned* when it works against you, for example after reading a hostile text in an issue. More terms: [GLOSSARY.md](GLOSSARY.md).
 
@@ -34,32 +34,28 @@ The order: the devvm prerequisites above, the group, the SSH key, then devvm's i
 
 ## Install
 
-While there is no release, install the candidate: the full commit ids of Werkstatt and devvm (40 hexadecimal digits) are on the page that hands the candidate out. `uellue-bot` in the commands is this project's bot, the owner of the candidates; replace it only if you use other forks. Do not clone into `~/werkstatt/` (the name is used for the private records). Where devvm is already a clone under `~/.local/share/devvm`, do the devvm lines only if you want that commit.
+You install the release, the tip of `stable` (see "Updating the workstation"). Do not clone into `~/werkstatt/` (the name is used for the private records).
 
 First devvm (after the prerequisites above), then `devvm setup`, which asks for the SSH key:
 
 ```sh
 mkdir -p ~/.local/bin
 git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm
-git -C ~/.local/share/devvm remote add --no-tags candidate https://github.com/uellue-bot/devvm
-git -C ~/.local/share/devvm fetch candidate
-git -C ~/.local/share/devvm checkout --detach DEVVM-COMMIT
+git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
 devvm setup
 ```
 
-devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here, and the last `ln` makes it. Then Werkstatt:
+devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here, and the last `ln` makes it. If you have an older devvm, installed elsewhere, check afterwards that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Where devvm is already a clone under `~/.local/share/devvm`, skip the devvm lines; `werkstatt-update` moves it to the release. Then Werkstatt:
 
 ```sh
 git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt
-git -C ~/.local/share/werkstatt remote add --no-tags candidate https://github.com/uellue-bot/werkstatt
-git -C ~/.local/share/werkstatt fetch candidate
-git -C ~/.local/share/werkstatt checkout --detach WERKSTATT-COMMIT
+git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt-update ~/.local/bin/werkstatt-update
 ```
 
-Then `werkstatt init`. `werkstatt --version` names the commit and says that it is a candidate. The planned checks of a candidate are in "Trying a candidate" below; by hand, you take them on trust.
+Then `werkstatt init`. `werkstatt --version` names the commit and says that it is a release. To try a commit that is not released, see "Trying a candidate" below.
 
 ## Enrolling an agent machine
 
@@ -67,7 +63,7 @@ Three commands on the workstation. All of them show every parameter with its def
 
 **`werkstatt init`**, once. Takes the bot's administrative token and writes the settings.
 
-- Asks: whether the bot has an account (if not, it prints the steps to make one and stops); the bot's token; a confirmation of the bot's login and of yours; the bot's name and e-mail; the Werkstatt version to enrol (`https://github.com/OWNER/REPO@REF`). The default names `stable`; until the first release `init` refuses it and asks again, so type `https://github.com/uellue-bot/werkstatt@WERKSTATT-COMMIT` with the full id of the candidate.
+- Asks: whether the bot has an account (if not, it prints the steps to make one and stops); the bot's token; a confirmation of the bot's login and of yours; the bot's name and e-mail; the Werkstatt version to enrol (`https://github.com/OWNER/REPO@REF`). The default names `stable`, the release; Enter keeps it.
 - The token is a classic token with the scope `repo` and nothing else, made at a link that `init` prints, in the browser profile where you are logged in as the bot. A fine-grained token or one with more scopes is refused.
 - Makes: `~/.config/werkstatt/bot-token` (mode 600), `site.env` and `enrol-params` beside it. The bot's token lies in that Werkstatt file and nowhere else on the workstation; your own `gh` login, its files and `~/.gitconfig` are not touched.
 - Undo: `rm ~/.config/werkstatt/bot-token`, and as the bot delete the token on GitHub (Settings, Developer settings, Personal access tokens).
@@ -101,23 +97,9 @@ Log in with `devvm -n NAME ssh`.
 
 Werkstatt and devvm run from two clones, `~/.local/share/werkstatt` and `~/.local/share/devvm` (under `$XDG_DATA_HOME` when set). They move only when you run `werkstatt-update`: no timer, no hook, and a merged pull request changes nothing on the workstation. With both installed this way, `werkstatt-update` updates devvm too, and devvm's own `devvm update` is not used: it pulls the latest version with `git pull --ff-only`, not the release, and does not check the clone.
 
-**A release** is the tip of the branch `stable` of a repository (`uellue/werkstatt`, `modama-rdm/devvm`); only the principal moves `stable`. Once a repository has one, the first install is this, where the Install section above says to check out a candidate:
+**A release** is the tip of the branch `stable` of a repository (`uellue/werkstatt`, `modama-rdm/devvm`); only the principal moves `stable`, and tags each release with its version (`v0.0.1`). The Install section above installs it.
 
-```sh
-git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt
-git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable
-mkdir -p ~/.local/bin
-ln -sfn ~/.local/share/werkstatt/bin/werkstatt-update ~/.local/bin/werkstatt-update
-ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
-```
-
-```sh
-git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm
-git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable
-ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
-```
-
-`werkstatt-update` asks nothing. For devvm, then Werkstatt, it fetches only `stable` of `origin`, checks out its tip detached, with git's hooks and filters off, and prints one line per clone: the commit it moved from and to, or that it is already at the release. A clone at a candidate is replaced by a fresh clone of the release, and the old one is kept beside it (`NAME.candidate-<short id>-<date>`, with its changes; nothing is deleted or lost, remove it yourself when you no longer need it). It stops for a clone, says why and ends with status 1 when tracked files in it are changed, an untracked `.gitattributes` lies in it, `origin` has no branch `stable` (until the first release it says so), the fetch fails, `git fsck` finds a forged or missing object, or `stable` moved backwards or sideways. `werkstatt-update --replace-clone werkstatt` (or `devvm`) is the way out of a state it cannot explain. `werkstatt-update --help` has the full description.
+`werkstatt-update` asks nothing. For devvm, then Werkstatt, it fetches only `stable` of `origin`, checks out its tip detached, with git's hooks and filters off, and prints one line per clone: the commit it moved from and to, or that it is already at the release. A clone at a candidate is replaced by a fresh clone of the release, and the old one is kept beside it (`NAME.candidate-<short id>-<date>`, with its changes; nothing is deleted or lost, remove it yourself when you no longer need it). It stops for a clone, says why and ends with status 1 when tracked files in it are changed, an untracked `.gitattributes` lies in it, `origin` has no branch `stable`, the fetch fails, `git fsck` finds a forged or missing object, or `stable` moved backwards or sideways. `werkstatt-update --replace-clone werkstatt` (or `devvm`) is the way out of a state it cannot explain. `werkstatt-update --help` has the full description.
 
 `werkstatt-update --status` moves nothing and says per clone whether it is a release or a candidate. Git's own test, which does not depend on the command's code:
 
@@ -152,7 +134,7 @@ What is not checked, and what a machine can do. Each line has its issue where th
 - **Claude Code's own sandbox for commands in the machine** is not set up (uellue-bot/werkstatt#4); **messaging between sessions** is only partly shut off (#51).
 - **Upstreams must be public** (uellue-bot/werkstatt#29).
 - **Settings served by claude.ai** to the Claude account of the token rank above the placed ones; that account should serve none ([docs/machine.md](docs/machine.md)).
-- **Releases and install** are as today, by git; version numbers and a package are planned (uellue-bot/werkstatt#41).
+- **Releases and install** are by git: the branch `stable`, tagged with the version; a package is planned (uellue-bot/werkstatt#41). Rules that protect `stable` on GitHub are not set up yet (uellue-bot/werkstatt#90).
 
 ## More documentation
 

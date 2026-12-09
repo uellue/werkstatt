@@ -1648,7 +1648,7 @@ class ReadmeCommands(unittest.TestCase):
     def commands(self, p):
         with open(os.path.join(REPO, "README.md")) as f:
             text = f.read()
-        text = text[text.index("## Updating the workstation"):]
+        text = text[text.index("## Install"):]
         for url, path in (("https://github.com/uellue/werkstatt", p.up["werkstatt"]),
                           ("https://github.com/modama-rdm/devvm", p.up["devvm"]),
                           ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
@@ -1675,7 +1675,8 @@ class ReadmeCommands(unittest.TestCase):
             install = [b for b in blocks if "git clone" in b]
             self.assertEqual(len(install), 2)
             for block in install:
-                r = self.sh(p, block)
+                # devvm setup asks for an SSH key; the test is about the checkout
+                r = self.sh(p, block.replace("devvm setup\n", ""))
                 self.assertEqual(r.returncode, 0, r.stderr)
             add = [l for b in blocks for l in b.splitlines() if "remote add" in l]
             self.assertTrue(add)
