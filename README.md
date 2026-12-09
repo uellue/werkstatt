@@ -36,22 +36,31 @@ The order: the devvm prerequisites above, the group, the SSH key, then devvm's i
 
 You install the release, the tip of `stable` (see "Updating the workstation"). Do not clone into `~/werkstatt/` (the name is used for the private records).
 
-First devvm (after the prerequisites above), then `devvm setup`, which asks for the SSH key:
+First devvm (after the prerequisites above). Each block stops at its first failing line, so paste it whole:
 
 ```sh
-mkdir -p ~/.local/bin
-git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm
-git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable
+mkdir -p ~/.local/bin &&
+git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm &&
+git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
-devvm setup
 ```
 
-devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here, and the last `ln` makes it. If you have an older devvm, installed elsewhere, check afterwards that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Where devvm is already a clone under `~/.local/share/devvm`, skip the devvm lines; `werkstatt-update` moves it to the release. Then Werkstatt:
+If the clone fails because `~/.local/share/devvm` exists, an older devvm is a clone there. Move that clone to the release instead; the first two lines show and stop at changes of yours in it, which you then keep or remove yourself:
 
 ```sh
-git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt
-git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable
-ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
+git -C ~/.local/share/devvm status --short &&
+test -z "$(git -C ~/.local/share/devvm status --porcelain)" &&
+git -C ~/.local/share/devvm fetch origin stable &&
+git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
+ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
+```
+
+Then `devvm setup`, which asks for the SSH key; an existing `~/.config/devvm/site.env` is kept, its values offered as the defaults. devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here. If you have an older devvm installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Then Werkstatt:
+
+```sh
+git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt &&
+git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable &&
+ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt &&
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt-update ~/.local/bin/werkstatt-update
 ```
 

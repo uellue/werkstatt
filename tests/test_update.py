@@ -1675,8 +1675,7 @@ class ReadmeCommands(unittest.TestCase):
             install = [b for b in blocks if "git clone" in b]
             self.assertEqual(len(install), 2)
             for block in install:
-                # devvm setup asks for an SSH key; the test is about the checkout
-                r = self.sh(p, block.replace("devvm setup\n", ""))
+                r = self.sh(p, block)
                 self.assertEqual(r.returncode, 0, r.stderr)
             add = [l for b in blocks for l in b.splitlines() if "remote add" in l]
             self.assertTrue(add)
@@ -1691,6 +1690,33 @@ class ReadmeCommands(unittest.TestCase):
             self.assertEqual(self.sh(p, own_test).stdout.strip(), "release")
             git(p.clone["werkstatt"], "checkout", "-q", "--detach", p.feature["werkstatt"])
             self.assertEqual(self.sh(p, own_test).stdout.strip(), "candidate")
+
+    def test_an_older_clone_of_devvm(self):
+        # At the first rollout an older devvm was a clone at ~/.local/share/devvm: the pasted
+        # install went on after the failed clone and ran the old devvm. The block stops at its
+        # first failing line; the README's block for an existing clone moves it to the release,
+        # and stops first if the clone holds changes.
+        with Pair() as p:
+            blocks, _ = self.commands(p)
+            install = [b for b in blocks if "git clone" in b and "devvm" in b][0]
+            move = [b for b in blocks if "devvm fetch origin stable" in b][0]
+            old = p.head("devvm")
+            # The release changes another file, so that git alone would carry the change along
+            p.release("devvm", p.commit("devvm", "the next release", files={"NEWS": "next\n"}))
+            link = os.path.join(p.home, ".local", "bin", "devvm")
+            r = self.sh(p, install)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse(os.path.lexists(link), "the block went on after the failed clone")
+            self.assertEqual(p.head("devvm"), old)
+            write(os.path.join(p.clone["devvm"], "README"), "a change of the person's\n")
+            r = self.sh(p, move)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(p.head("devvm"), old)
+            git(p.clone["devvm"], "checkout", "-q", "--", "README")
+            r = self.sh(p, move)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(p.head("devvm"), p.stable("devvm"))
+            self.assertEqual(os.path.realpath(link), os.path.join(p.clone["devvm"], "devvm"))
 
 
 if __name__ == "__main__":
