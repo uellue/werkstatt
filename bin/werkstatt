@@ -2005,10 +2005,15 @@ def disponent_token(kind):
     elif kind == "github":
         say("[github-token] The Disponent's GitHub token: open this link in the browser profile where you are "
             "logged in as the bot:")
-        say(FINE_GRAINED_NEW)
-        say("[github-token] Choose: Resource owner the bot; Repository access: All repositories; Repository "
-            "permissions: Issues: read and write, Pull requests: read and write, Contents: read, Metadata: read; "
-            "nothing else, so that it cannot push or merge. Choose an expiration, Generate token, copy it.")
+        # The form filled in by the link, as werkstatt create does (token_link)
+        say(FINE_GRAINED_NEW + "?" + urllib.parse.urlencode(
+            [("name", f"Werkstatt Disponent {date}"), ("description", "Werkstatt's Disponent: the board's issues and "
+              "pull requests, labels and comments; no push"), ("target_name", settings["WERKSTATT_BOT_LOGIN"]),
+             ("issues", "write"), ("pull_requests", "write"), ("contents", "read"), ("metadata", "read")]))
+        say("[github-token] The link fills in the bot as resource owner and the permissions: Issues and Pull "
+            "requests read and write, Contents and Metadata read; nothing else, so that it cannot push or merge. "
+            "Under Repository access choose \"All repositories\" (the link cannot fill that in), choose an "
+            "expiration, then Generate token and copy it.")
         prompt, why_of = "Paste the bot's fine-grained token (github_pat_…; it is not shown)", github_token_why
     else:
         link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(

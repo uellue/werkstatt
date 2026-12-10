@@ -2380,10 +2380,15 @@ class Disponent(Base):
         with open(self.token_file("github")) as f:
             self.assertEqual(f.read().strip(), GOOD)
         self.assertEqual(stat.S_IMODE(os.stat(self.token_file("github")).st_mode), 0o600)
-        self.assertIn("https://github.com/settings/personal-access-tokens/new", s.out)
-        for permission in ("All repositories", "Issues: read and write", "Pull requests: read and write",
-                           "Contents: read", "Metadata: read"):
-            self.assertIn(permission, s.out)
+        link = next(w for w in s.out.split() if w.startswith("https://github.com/settings/personal-access-tokens/new"))
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        # The form filled in by the link, as werkstatt create does (the principal, 2026-12-10)
+        self.assertEqual(query["target_name"], ["egg-bot"])
+        self.assertEqual((query["issues"], query["pull_requests"], query["contents"], query["metadata"]),
+                         (["write"], ["write"], ["read"], ["read"]))
+        self.assertEqual(set(query) - {"name", "description", "target_name", "issues", "pull_requests", "contents",
+                                       "metadata"}, set())
+        self.assertIn("All repositories", s.out)
         self.check_tokens_kept_in(s.out)
 
     def test_github_tokens_of_other_kinds_are_refused(self):
