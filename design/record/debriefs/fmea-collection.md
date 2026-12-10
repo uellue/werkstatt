@@ -3571,4 +3571,27 @@ Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5
 - `openspec/changes/disponent/design.md`: decisions 1 and 4.
 - `design/README.md`: the collection holds rounds 1 to 127.
 
-The next free item number is 343.
+## Round 128, 2026-12-10: the Disponent's ceiling raised
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After the review of the build (2 findings to fix, 14 to consider), the session told the principal that the fixes would pass the review mark of $45, at about $30 spent by its estimate, and stay under $60.
+
+### The principal's words
+
+> 343 set the ceiling to 100, please!
+
+(The number 343 is added here.)
+
+### Read for its form
+
+- **343: the build's ceiling is $100,** in place of $60 (round 125, item 335); by the ceiling rule of round 113, a review at three quarters ($75).
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 10.
+- `design/README.md`: the collection holds rounds 1 to 128.
+
+The next free item number is 344.

@@ -22,7 +22,7 @@ Not reviewed by a person. Leans are the agent's unless a round is named.
 7. **Its writes go through the existing tools:** `werkstatt-board` for the board, `gh issue edit` for labels and assignees, `gh issue comment` for comments. No new writer.
 8. **Agent machines lose the board token.** The board is the Disponent's [D 124: 317]. `werkstatt project-token` is removed; `werkstatt disponent token project` keeps the token for the Disponent. The guard's rule stays in agent machines [D 124: 316]. The rest of `board-reading` (board mode, `werkstatt-board`) is reused here. That answers items 28 and 30: the check of exactly `project` stays, and no re-enrolment of agent machines is needed for the board.
 9. **What it may change itself:** its memory, and issues it files. Its instruction text changes only by a pull request to Werkstatt and a rebuild [D 124: 328].
-10. **Ceiling.** The requirements and this proposal: about $8 so far of the $10–15 agreed [D 124: 330]. The build, by my estimate: $40–60 at list price; ceiling $60, review at $45 [D 125: 335].
+10. **Ceiling.** The requirements and this proposal: about $8 so far of the $10–15 agreed [D 124: 330]. The build, by my estimate: $40–60 at list price; ceiling $60, review at $45 [D 125: 335], raised to $100, review at $75 [D 128: 343].
 
 ## Probes, before the code (task group 1)
 
