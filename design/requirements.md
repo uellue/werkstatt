@@ -580,8 +580,8 @@ Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the prin
 
 ### Open questions
 - Issues and pull requests on repositories that are not the bot's (upstreams, other projects): cards on the board directly, or an issue in `uellue-bot/portfolio` that mirrors and tracks each ("not sure if that's the best way to do this"); for the principal, after the trial board shows whether direct cards work.
-- How the project token reaches a machine: through the workstation's `werkstatt` command, like the other tokens; specified in the change `board-reading` (`openspec/changes/`).
-- Whether `werkstatt project-token` takes a token with `read:org` and `read:discussion` besides `project`, as the principal gave `werkstatt-dev` (round 123); built, it refuses one. For the principal, before the change is merged.
+- [answered by section 7] How the project token reaches a machine: it reaches none; the Disponent holds it, through `werkstatt disponent token project` (round 127, item 341; change `disponent`, decision 8).
+- [answered by section 7] Whether the check takes a token with `read:org` and `read:discussion` besides `project`, as the principal gave `werkstatt-dev` (round 123): the check of exactly `project` stays (round 127, item 341; change `disponent`, decision 8).
 - Grouping the cards into workstreams (a lead issue with sub-issues), which needs the issues' content; the first filling is one card per open issue or pull request, sorted by author, assignee and label (round 123).
 - Who writes to the board in practice: one session, the **Disponent**, not every agent machine (section 7, round 124); whether agent machines need a project token at all follows from section 7.
 

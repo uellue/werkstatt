@@ -29,8 +29,8 @@ Not reviewed by a person. `Refs uellue-bot/werkstatt#95`. Requirements: `design/
 
 - `enrolment/disponent/`: new. A container definition (`Containerfile`), the Disponent's instruction text, its managed settings (the reading guard's hook, `allowManagedHooksOnly`), and its starter script.
 - `enrolment/place.d/40-reading-helper`: reused unchanged inside the image build, so the guard, `werkstatt-read` and `werkstatt-board` are the same files as in an agent machine.
-- `bin/werkstatt`: subcommand `disponent` with `start`, `stop`, `attach`, `status`. It builds the image from the checkout, keeps the tokens in files on the host and gives them to the container as mounted secrets, and keeps one volume for the Disponent's home.
-- `werkstatt project-token`: sends the token to the Disponent and no longer to an agent machine (answers items 28 and 30). Agent machines keep the guard's rule and no board token.
+- `bin/werkstatt`: subcommand `disponent` with `start`, `stop`, `attach`, `status`. It builds the image from the checkout, keeps the tokens in files on the host and gives them to the container as environment variables (not as arguments; Podman keeps them in the container's configuration until it is removed), and keeps one volume for the Disponent's home.
+- `werkstatt project-token`: removed; `werkstatt disponent token project` keeps the token for the Disponent, and no agent machine gets one (answers items 28 and 30). Agent machines keep the guard's rule and no board token.
 - README, `docs/disponent.md`.
 
 ## Examples

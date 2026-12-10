@@ -1,15 +1,15 @@
 ## ADDED Requirements
 
-### Requirement: A machine gets a token for projects from the workstation
-`werkstatt project-token -n NAME` SHALL print the link to GitHub's form for a classic token of the bot with the scope `project`, read the token without echo, refuse it unless GitHub reports exactly the scope `project`, and send it into the machine on standard input, where it is stored in `~/.config/werkstatt/project-token` with mode 600. Source: [D 121: 308]; this change's design, decisions 8 and 9.
+### Requirement: The Disponent gets a token for projects from the workstation
+`werkstatt disponent token project` SHALL print the link to GitHub's form for a classic token of the bot with the scope `project`, read the token without echo, refuse it unless GitHub reports exactly the scope `project`, and keep it on the workstation with mode 600; `werkstatt disponent start` passes it to the Disponent, whose starter stores it in `~/.config/werkstatt/project-token` with mode 600. Agent machines get no token for the board. Source: [D 121: 308]; this change's design, decisions 8 and 9; the change `disponent`, decision 8 [D 124: 317; D 127: 341].
 
 #### Scenario: A token with only `project` (assumed)
 - **WHEN** the principal pastes a token whose scopes are `project`
-- **THEN** it is sent into the machine and appears in no argument and no output, and the last line says that the machine's snapshots hold it and where the bot deletes it
+- **THEN** it is kept for the Disponent and appears in no argument and no output, and the last line names the start that passes it in
 
 #### Scenario: A token with more scopes (assumed)
 - **WHEN** the principal pastes a token whose scopes are `repo, project`
-- **THEN** nothing is sent, and the message names the scopes found and the one wanted
+- **THEN** nothing is kept, and the message names the scopes found and the one wanted
 
 ### Requirement: An agent adds a card and sets its column
 `werkstatt-board add OWNER NUMBER REPO#N` SHALL add the issue or pull request to the board, and `werkstatt-board status OWNER NUMBER REPO#N COLUMN` SHALL set its Status to one of the board's options; the token SHALL reach gh only in its environment. Source: [D 120: 303]; this change's design, decision 10.

@@ -50,3 +50,13 @@ Run 2026-12-10 in `werkstatt-dev` with Podman 5.4.2, rootless, by the session th
 - **The guard:** run directly on hook inputs, it denied the issue view of #95 and `gh project item-list 1 --owner uellue-bot`. A `claude -p --model claude-haiku-5-5` session in the container (started in `/tmp`, so that its transcript is not the one `--continue` takes up) reported the issue view and the `gh api` read of #95 blocked with the guard's messages; `werkstatt-read … | head -1` was held for a permission prompt, since `-p` runs without auto mode. Cost $0.003.
 - **Resume:** one turn typed through `tmux send-keys`, then `werkstatt disponent stop` (0.2 s: the starter ends tmux on SIGTERM) and `start`: the starter chose `claude --continue`, and the screen showed the earlier turn.
 - **Not tried:** the push refusal of the proposal: this machine's GitHub token can push, so it waits for the token the principal makes (task 4.3). `attach` needs a terminal; its command was run only by the tests.
+
+## After the review's fixes
+
+Run 2026-12-10 in `werkstatt-dev`, Podman 5.4.2, same tokens placed the same way (copies deleted afterwards), the branch with the fixes of `review.md`. Not reviewed by a person.
+
+- **Build** with `.containerignore`: passed (16 steps).
+- **Start:** `werkstatt disponent start` waited, then printed the status report: `Claude Code: Auth token: CLAUDE_CODE_OAUTH_TOKEN`, memory "none yet", the other files (`~/.bashrc` and `~/.profile` present from the image's skeleton, the rest absent, no MCP servers), `Full login: none`, and the line to attach. The session came up resumed (`claude --continue`, an earlier session on the volume). `podman inspect`: every capability dropped, `no-new-privileges`, effective capabilities none.
+- **Attach** through a pseudo-terminal (`script -qec 'bin/werkstatt disponent attach' /dev/null`, Ctrl-b d sent after 4 s): the session's screen with the earlier turns, then `[detached (from session disponent)]`, exit 0.
+- **Status, stop, start:** `status` as above; `stop`; `start` again chose `claude --continue`, and the screen showed the earlier turns. `~/.local/state/disponent/start.log` held the report of that start only, ending with the `Started` line. Stopped afterwards; image and volume left.
+- **Not tried by hand:** a container that stops at once (its log shown by `start`); tested with the stand-in only.

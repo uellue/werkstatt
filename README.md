@@ -106,7 +106,7 @@ Log in with `devvm -n NAME ssh`.
 
 ## The Disponent
 
-The Disponent is one Claude Code session that keeps the board: it turns the agents' labels and assignees into card moves and flags what waits for you. It runs on the workstation in a container of its own (rootless Podman), reads through the same reading guard as an agent machine, and its GitHub tokens let it write the board, labels and comments on the bot's repositories but push nowhere. Keep its three tokens once with `werkstatt disponent token claude`, `token github` and `token project`, then `werkstatt disponent start`, and `werkstatt disponent attach` to talk to it. For Remote Control you log in inside its session and log out when done; `werkstatt disponent status` says whether a login is left in. [docs/disponent.md](docs/disponent.md) has the steps.
+The Disponent is one Claude Code session that keeps the board: it turns the agents' labels and assignees into card moves and flags what waits for you. It runs on the workstation in a container of its own (rootless Podman), reads through the same reading guard as an agent machine, and its GitHub tokens let it write the board, labels and comments on the bot's issues but push nowhere. Keep its three tokens once with `werkstatt disponent token claude`, `token github` and `token project`, then `werkstatt disponent start`, and `werkstatt disponent attach` to talk to it. For Remote Control you log in inside its session and log out when done; `werkstatt disponent status` says whether a login is left in. [docs/disponent.md](docs/disponent.md) has the steps.
 
 ## Updating the workstation
 

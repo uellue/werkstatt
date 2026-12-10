@@ -2,7 +2,7 @@
 
 The Disponent is one Claude Code session, in a container of its own on your workstation, that keeps the bot's board. It turns the agents' labels and assignees into card moves and flags what waits for you. You talk to it in its terminal or, while you are logged in there, by Remote Control. There is only ever one.
 
-**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on the bot's repositories, and read public upstream repositories.
+**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on issues of the bot's repositories, and read public upstream repositories. Its instructions keep pull requests read only until it is tried whether its token may label them. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
 
 **What it may not do:** push, make branches or pull requests, or write anything to a repository that is not the bot's (no comment, no label, no merge upstream). Its GitHub tokens do not allow it; that is the barrier, not a rule it follows. Its instructions also ask your word before it publishes anything, closes an issue, or edits a text the bot did not write.
 
@@ -31,9 +31,9 @@ werkstatt disponent status    # whether it runs, its Claude login, its memory
 werkstatt disponent stop      # stops the container; its memory and sessions stay
 ```
 
-`start` refuses until all three tokens are kept and says which command makes the one missing. It builds the image every time, from what your checkout holds now; Podman reuses what has not changed, so a later start is quick. The tokens reach the container only in its environment, never in an argument or on the screen.
+`start` refuses until all three tokens are kept and says which command makes the one missing. It builds the image every time, from what your checkout holds now; Podman reuses what has not changed, so a later start is quick. The tokens go in as the container's environment variables, never in an argument or on the screen; Podman keeps them in the container's configuration (`podman inspect`) until the container is removed when it stops.
 
-At each start the Disponent lists its memory and whether a full login is in, and takes up its last session again (`claude --continue`). Its state is on GitHub, so a fresh start loses nothing that matters. After `attach`, tell it what to do; to have it look for changes on its own, ask it to start a loop (`/loop`). A loop ends with the session, so ask again after a restart.
+At each start the Disponent takes up its last session again (`claude --continue`), and `start` prints what `status` prints: its Claude login, its memory, and the other files of its home that a session loads. If the container stops within a few seconds (an expired Claude token, for example), `start` prints the end of its start log instead. Its state is on GitHub, so a fresh start loses nothing that matters. After `attach`, tell it what to do; to have it look for changes on its own, ask it to start a loop (`/loop`). A loop ends with the session, so ask again after a restart.
 
 When the session ends (you quit it, or `/logout`), the container stops. Nothing restarts it on its own: run `werkstatt disponent start`.
 
@@ -51,12 +51,14 @@ While a login is in, a turned Disponent could reach whatever your Claude account
 
 Talk to it: it changes how it works through its memory, which you see at each start and in `status`. What should last, it files as an issue on the bot's Werkstatt repository; the change then goes into its instructions (`enrolment/disponent/instructions.md`) by a pull request, and the next `werkstatt disponent start` after `stop` builds the image with it.
 
-To update Claude Code in it, remove the image before the next start: `podman image rm werkstatt-disponent`.
+The image has Debian's `gh` and the Claude Code of the stable channel at the time of its first build; neither is pinned. To update Claude Code in it, remove the image before the next start: `podman image rm werkstatt-disponent`.
 
 ## Limits
 
 - A container shares the workstation's kernel. The barrier is the tokens' scope, not the container.
-- Inside the container the session can read its own tokens (the GitHub ones are in its environment and in its home); keep their scope as above.
+- Inside the container the session can read all three of its tokens: they stay in the environment the container started with, and the board's token is also a file in its home. Keep their scope as above.
+- A turned session can write its home: its memory, and files Claude Code loads at the next start (`CLAUDE.md`, `settings.json`, skills, agents, commands, MCP servers, `~/.bashrc`). `start` and `status` list them with their dates; look for ones you did not expect. Only `podman volume rm werkstatt-disponent-home` clears them all (with its memory and sessions).
+- The container runs without capabilities and cannot gain privileges.
 - Its instructions name the bot `uellue-bot` and the board `uellue-bot` number 1.
 
 ## Undo

@@ -12,7 +12,7 @@
 - [x] 2.1 `enrolment/disponent/`: the container definition, the managed settings, the starter (decisions 2, 3, 6).
 - [x] 2.2 `enrolment/disponent/instructions.md`: the Disponent's instruction text (requirements section 7; decision 7).
 - [x] 2.3 `bin/werkstatt disponent` (decisions 4, 5).
-- [x] 2.4 `werkstatt project-token` targets the Disponent (decision 8).
+- [x] 2.4 `werkstatt project-token` removed; `werkstatt disponent token project` keeps the board's token for the Disponent (decision 8).
 
 ## 3. Text
 
