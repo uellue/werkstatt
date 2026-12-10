@@ -2,7 +2,7 @@
 
 The Disponent is one Claude Code session, in a container of its own on your workstation, that keeps the bot's board. It turns the agents' labels and assignees into card moves and flags what waits for you. You talk to it in its terminal or, while you are logged in there, by Remote Control. There is only ever one.
 
-**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on issues of the bot's repositories, and read public upstream repositories. Its instructions keep pull requests read only until it is tried whether its token may label them. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
+**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on issues and pull requests of the bot's repositories, and read public upstream repositories. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
 
 **What it may not do:** push, make branches or pull requests, or write anything to a repository that is not the bot's (no comment, no label, no merge upstream). Its GitHub tokens do not allow it; that is the barrier, not a rule it follows. Its instructions also ask your word before it publishes anything, closes an issue, or edits a text the bot did not write.
 
@@ -17,7 +17,7 @@ The Disponent is one Claude Code session, in a container of its own on your work
 Each command asks you to paste the token (it is not shown), checks it, and at `[write] y` keeps it in `~/.config/werkstatt/disponent/` on the workstation, readable by you only. A new token reaches the Disponent at its next start.
 
 - `werkstatt disponent token claude`: the Claude token it works with. Run `claude setup-token` on a machine with Claude Code, logged in to the Claude account the Disponent is to use, and copy what it prints (`sk-ant-oat01-…`). Do it outside any screen recording.
-- `werkstatt disponent token github`: a fine-grained token of the bot. The command prints the link to GitHub's form; open it in the browser profile where you are logged in as the bot. Choose the bot as resource owner, **All repositories**, and these repository permissions: Issues read and write, Pull requests read, Contents read, Metadata read. Nothing else: without Contents write it cannot push.
+- `werkstatt disponent token github`: a fine-grained token of the bot. The command prints the link to GitHub's form; open it in the browser profile where you are logged in as the bot. Choose the bot as resource owner, **All repositories**, and these repository permissions: Issues read and write, Pull requests read and write, Contents read, Metadata read. Nothing else: without Contents write it can neither push nor merge.
 - `werkstatt disponent token project`: a classic token of the bot with the scope `project` and nothing more, for the board. The command prints the link to GitHub's form with the scope filled in.
 
 A token of another account or of another kind is refused, and the command asks again.

@@ -3621,4 +3621,30 @@ The session handed the built change over on uellue-bot/werkstatt#95 with items 4
 
 - `design/README.md`: the collection holds rounds 1 to 129.
 
-The next free item number is 347.
+## Round 130, 2026-12-10: pull requests writable for the Disponent; the hallway test
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+To the principal's question 48, the session answered that GitHub's table of fine-grained permissions lists commenting and labelling under both Issues and Pull requests write without saying which a pull request needs, read it as Pull requests write, and proposed adding it; it put the hallway test's leans with model and cost.
+
+### The principal's words
+
+> 347 48 ok so let's add PR:write, sounds like we need it for labeling, possibly closing and whatnot.
+> 348 Go ahead with the hallway test!
+
+(The numbers 347 and 348 are added here.)
+
+### Read for its form
+
+- **347: the Disponent's GitHub token also gets Pull requests read and write,** for labels, comments "possibly closing and whatnot". Closing stays an act that needs the principal's word in the session (the machine's instructions), so the instruction text allows labels, assignees and comments on pull requests and not closing; the token would allow it.
+- **348: the hallway test runs** with the leans as proposed (Sonnet 5.5, about 15 to 25 minutes).
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 4.
+- `bin/werkstatt`, `docs/disponent.md`, `enrolment/disponent/instructions.md`: the permission.
+- `design/README.md`: the collection holds rounds 1 to 130.
+
+The next free item number is 349.

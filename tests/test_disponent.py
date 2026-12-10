@@ -96,10 +96,10 @@ class Image(unittest.TestCase):
         self.assertIn("werkstatt-read OWNER/REPO NUMBER", text)
         self.assertIn("werkstatt-board", text)
         self.assertIn("/loop", text)
-        # Review, findings 7, 8, 9 and 16
+        # Review, findings 7, 9 and 16; finding 8 answered by round 130 (Pull requests read and write)
         self.assertIn("Your memory", text)
-        self.assertIn("Pull requests are read only", text)
-        self.assertNotIn("gh pr edit", text)
+        self.assertIn("gh pr edit", text)
+        self.assertIn("never merge", text)
         self.assertIn("not set up yet", text)
         self.assertNotIn("sub-issue", text)
 

@@ -2381,7 +2381,7 @@ class Disponent(Base):
             self.assertEqual(f.read().strip(), GOOD)
         self.assertEqual(stat.S_IMODE(os.stat(self.token_file("github")).st_mode), 0o600)
         self.assertIn("https://github.com/settings/personal-access-tokens/new", s.out)
-        for permission in ("All repositories", "Issues: read and write", "Pull requests: read",
+        for permission in ("All repositories", "Issues: read and write", "Pull requests: read and write",
                            "Contents: read", "Metadata: read"):
             self.assertIn(permission, s.out)
         self.check_tokens_kept_in(s.out)

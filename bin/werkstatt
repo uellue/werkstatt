@@ -1852,7 +1852,7 @@ says how to use it.
 
   token claude    the Claude token it works with, made by  claude setup-token  (sk-ant-oat01-…)
   token github    a fine-grained token of the bot for all its repositories: Issues read and write,
-                  Pull requests read, Contents read, Metadata read, nothing else; it prints the
+                  Pull requests read and write, Contents read, Metadata read, nothing else; it prints the
                   link to GitHub's form
   token project   a classic token of the bot with the scope project and nothing more, for the
                   board; it prints the link to GitHub's form
@@ -1999,8 +1999,8 @@ def disponent_token(kind):
             "logged in as the bot:")
         say(FINE_GRAINED_NEW)
         say("[github-token] Choose: Resource owner the bot; Repository access: All repositories; Repository "
-            "permissions: Issues: read and write, Pull requests: read, Contents: read, Metadata: read; nothing "
-            "else, so that it cannot push. Choose an expiration, Generate token, copy it.")
+            "permissions: Issues: read and write, Pull requests: read and write, Contents: read, Metadata: read; "
+            "nothing else, so that it cannot push or merge. Choose an expiration, Generate token, copy it.")
         prompt, why_of = "Paste the bot's fine-grained token (github_pat_…; it is not shown)", github_token_why
     else:
         link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
