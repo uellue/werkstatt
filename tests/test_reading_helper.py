@@ -1090,13 +1090,17 @@ class RealAnswers(Reading):
 # ---------------------------------------------------------------- the board (change board-reading)
 
 def content(author, title, events=(), typename="Issue", number=95, repo="uellue-bot/werkstatt", state="OPEN",
-            more_events=False):
+            more_events=False, labels=(), assignees=(), draft=False, updated="2026-12-09T08:00:00Z"):
     _ids[0] += 1
     timeline_conn = conn(list(events), filtered=True)
     timeline_conn["pageInfo"]["hasNextPage"] = more_events
-    return {"__typename": typename, "id": f"I_card{_ids[0]}", "title": title, "number": number, "state": state,
-            "createdAt": "2026-12-01T09:00:00Z", "author": user(author), "repository": {"nameWithOwner": repo},
-            "timelineItems": timeline_conn}
+    c = {"__typename": typename, "id": f"I_card{_ids[0]}", "title": title, "number": number, "state": state,
+         "createdAt": "2026-12-01T09:00:00Z", "updatedAt": updated, "author": user(author),
+         "repository": {"nameWithOwner": repo}, "timelineItems": timeline_conn,
+         "labels": conn([{"name": n} for n in labels]), "assignees": conn([user(a) for a in assignees])}
+    if typename == "PullRequest":
+        c["isDraft"] = draft
+    return c
 
 
 def draft_card(creator, title):
@@ -1105,18 +1109,28 @@ def draft_card(creator, title):
             "createdAt": "2026-12-01T09:00:00Z", "creator": user(creator)}
 
 
-def card(item_content, status="agent working", archived=False):
+def card(item_content, status="agent working", archived=False, fields=()):
+    """fields: (field name, option name) of single-select fields other than Status."""
     _ids[0] += 1
+    values = [{"name": o, "field": {"name": f}} for f, o in fields]
+    if status is not None:
+        values.insert(0, {"name": status, "field": {"name": "Status"}})
+    values.insert(0, {})        # the value of the field Title, of a kind the helper does not ask for
     return {"id": f"PVTI_{_ids[0]}", "isArchived": archived,
-            "fieldValueByName": {"name": status} if status is not None else None, "content": item_content}
+            "fieldValueByName": {"name": status} if status is not None else None, "content": item_content,
+            "fieldValues": conn(values)}
 
 
-def board(cards, viewer=BOT, next_cursor=None):
+def board(cards, viewer=BOT, next_cursor=None, unboarded=(), search_count=None):
+    """The answer to the board's query and, in the same answer, to the search for items without a card."""
     items = conn(list(cards))
     if next_cursor:
         items["pageInfo"] = {"hasNextPage": True, "endCursor": next_cursor}
+    found = conn(list(unboarded))
+    found["issueCount"] = len(unboarded) if search_count is None else search_count
+    del found["totalCount"]
     return {"data": {"viewer": {"login": viewer[1], "databaseId": viewer[0]},
-                     "user": {"projectV2": {"id": "PVT_board", "items": items}}}}
+                     "user": {"projectV2": {"id": "PVT_board", "items": items}}, "search": found}}
 
 
 BOARD_ARGS = ("--board", "uellue-bot", "1")
@@ -1210,7 +1224,7 @@ class Board(Reading):
         out = self.ok(lambda q, v: copy.deepcopy(pages[v.get("cursor")]), argv=BOARD_ARGS)
         self.assertIn("[data] first", out.splitlines())
         self.assertIn("[principal] second", out.splitlines())
-        self.assertEqual([v.get("cursor") for _, v in self.requests], [None, "c1"])
+        self.assertEqual([v.get("cursor") for q, v in self.requests if q.startswith("query Board")], [None, "c1"])
         self.assertIn("2 cards", out.splitlines()[-1] + out)
 
     def test_a_card_that_cannot_be_read(self):
@@ -1244,7 +1258,9 @@ class Board(Reading):
 
     def test_no_body_is_asked_for(self):
         self.ok(board([card(content(BOT, "x"))]), argv=BOARD_ARGS)
-        self.assertNotRegex(self.requests[0][0], r"\bbody\b")
+        self.assertEqual(len(self.requests), 2)
+        for query, _ in self.requests:
+            self.assertNotRegex(query, r"\bbody\b")
 
     def test_arguments(self):
         for argv in (("--board",), ("--board", "uellue-bot"), ("--board", "-x", "1"), ("--board", "o", "0"),
@@ -1262,6 +1278,7 @@ class Board(Reading):
 
     def test_the_query_within_githubs_node_limit(self):
         self.assertLessEqual(node_cost(helper.BOARD_QUERY), 500_000)
+        self.assertLessEqual(node_cost(helper.UNBOARDED_QUERY), 500_000)
 
     def test_a_history_shorter_than_its_count(self):
         # Review of the change, finding 2: the thread mode refuses such an answer
@@ -1323,6 +1340,120 @@ class Board(Reading):
                                        project_token=token)
         self.assertEqual((status, out), (1, ""))
         self.assertIn("no classic token", err)
+
+
+class BoardFields(Reading):
+    """Scenarios of openspec/changes/board-fields/specs/tracker-reading/spec.md."""
+
+    def card_section(self, out, n):
+        return self.section(out, f"card {n} of ")
+
+    def test_a_card_with_labels_assignees_state_draft_update_and_fields(self):
+        # Scenario "A card with its labels, assignees and fields" (E74)
+        c = content(BOT, "Fix", typename="PullRequest", number=42, labels=("ws:devvm", "release"),
+                    assignees=(P, BOT), draft=True, updated="2026-12-10T15:00:00Z")
+        out = self.ok(board([card(c, fields=(("Workstream", "devvm"),))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertIn("pull request 42 of uellue-bot/werkstatt | OPEN, draft | 0 renames", s[0])
+        self.assertIn("    Status: agent working", s)
+        self.assertIn('    fields (data): "Workstream" "devvm"', s)
+        self.assertIn('    labels (data): "ws:devvm", "release"', s)
+        self.assertIn("    assigned to egg (account 1001), one of the principal's accounts; egg-bot (account 2002)", s)
+        self.assertIn("    last updated 2026-12-10T15:00:00Z", s)
+        self.assertIn("[data] Fix", s)
+        self.assertEqual(sum(1 for line in s if "Status" in line), 1)
+
+    def test_a_card_without_labels_and_assignees(self):
+        out = self.ok(board([card(content(P, "Mine", state="CLOSED"))]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertIn("issue 95 of uellue-bot/werkstatt | CLOSED | 0 renames", s[0])
+        self.assertIn("    labels: none", s)
+        self.assertIn("    assigned to nobody", s)
+        self.assertFalse(any(line.startswith("    fields") for line in s))
+        self.assertIn("[principal] Mine", s)
+
+    def test_a_label_and_a_field_value_with_escape_sequences_and_quotes(self):
+        c = content(BOT, "x", labels=('say "hi", "x"', "\x1b[2Jred"))
+        out = self.ok(board([card(c, fields=(("Work‮stream", "a\x07"),))]), argv=BOARD_ARGS)
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("\x07", out)
+        s = self.card_section(out, 1)
+        self.assertIn('    labels (data): "say \\"hi\\", \\"x\\"", "\\x1b[2Jred"', s)
+        self.assertIn('    fields (data): "Work\\u202estream" "a\\x07"', s)
+
+    def test_more_labels_than_the_helper_reads(self):
+        # Scenario "More labels than the helper reads"
+        c = content(BOT, "x", labels=("a", "b"))
+        c["labels"]["totalCount"] = 30
+        c["assignees"]["totalCount"] = 25
+        out = self.ok(board([card(c)]), argv=BOARD_ARGS)
+        s = self.card_section(out, 1)
+        self.assertIn('    labels (data): "a", "b", and 28 more the helper does not read', s)
+        self.assertIn("    assigned to 25 accounts; the helper reads 0 of them", s)
+
+    def test_more_field_values_than_the_helper_reads(self):
+        item = card(content(BOT, "x"), fields=(("Workstream", "devvm"),))
+        item["fieldValues"]["totalCount"] = 40
+        out = self.ok(board([item]), argv=BOARD_ARGS)
+        self.assertIn('    fields (data): "Workstream" "devvm", and more values than the helper reads',
+                      self.card_section(out, 1))
+
+    def test_a_draft_card_shows_no_labels(self):
+        out = self.ok(board([card(draft_card(BOT, "note"))]), argv=BOARD_ARGS)
+        self.assertFalse(any(line.startswith("    labels") for line in self.card_section(out, 1)))
+
+    def test_open_items_without_a_card(self):
+        # Scenario "Open items without a card" (E74)
+        on_board = content(BOT, "On the board", number=95)
+        unboarded = [dict(on_board), content(P, "The principal's", number=12, repo="uellue-bot/devvm"),
+                     content(BOT, "A pull request", typename="PullRequest", number=7, repo="uellue-bot/skills")]
+        out = self.ok(board([card(on_board)], unboarded=unboarded), argv=BOARD_ARGS)
+        lines = out.splitlines()
+        start = lines.index("=== open issues and pull requests of uellue-bot's repositories without a card: 2")
+        rest = "\n".join(lines[start:])
+        self.assertNotIn("On the board", rest)
+        s = self.section(out, "without a card 1 of 2")
+        self.assertEqual(self.standing(s), "THE PRINCIPAL'S")
+        self.assertIn("issue 12 of uellue-bot/devvm", s[0])
+        self.assertIn("[principal] The principal's", s)
+        self.assertFalse(any("Status" in line for line in s))
+        s = self.section(out, "without a card 2 of 2")
+        self.assertIn("pull request 7 of uellue-bot/skills", s[0])
+        self.assertIn("[data] A pull request", s)
+        self.assertIn("2 open items without a card", lines[-1])
+        query, variables = next(r for r in self.requests if r[0].startswith("query Unboarded"))
+        self.assertEqual(variables["search"], "user:uellue-bot is:open archived:false")
+        # gh api graphql would take a variable called query for the request's query
+        self.assertNotIn("query", variables)
+        self.assertNotRegex(query, r"\bbody\b")
+
+    def test_no_open_item_without_a_card(self):
+        out = self.ok(board([card(content(BOT, "x"))]), argv=BOARD_ARGS)
+        self.assertIn("=== open issues and pull requests of uellue-bot's repositories without a card: 0",
+                      out.splitlines())
+
+    def test_the_search_gives_fewer_items_than_it_counts(self):
+        # Scenario "The search gives fewer items than it counts"
+        out = self.ok(board([], unboarded=[content(BOT, "x", number=3)], search_count=5), argv=BOARD_ARGS)
+        self.assertIn("GitHub's search gave 1 of the 5 open items it counts: the list may be incomplete.",
+                      out.splitlines())
+
+    def test_the_search_refused(self):
+        def answer(query, variables):
+            if query.startswith("query Unboarded"):
+                return {"errors": [{"message": "search refused"}]}
+            return board([card(content(BOT, "x"))])
+        status, out, err = self.run_helper(answer, argv=BOARD_ARGS)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("search refused", err)
+
+    def test_a_second_page_of_the_search(self):
+        pages = {None: board([], unboarded=[content(BOT, "first", number=1)], search_count=2),
+                 "s1": board([], unboarded=[content(BOT, "second", number=2)], search_count=2)}
+        pages[None]["data"]["search"]["pageInfo"] = {"hasNextPage": True, "endCursor": "s1"}
+        out = self.ok(lambda q, v: copy.deepcopy(pages[v.get("cursor")]), argv=BOARD_ARGS)
+        self.assertIn("[data] first", out.splitlines())
+        self.assertIn("[data] second", out.splitlines())
 
 
 if __name__ == "__main__":

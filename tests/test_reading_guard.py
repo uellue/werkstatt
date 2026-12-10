@@ -345,6 +345,13 @@ PROJECT_BLOCKED = [
 PROJECT_ALLOWED = [
     "werkstatt-board status uellue-bot 1 uellue-bot/werkstatt#95 Backlog",
     "werkstatt-read --board uellue-bot 1",
+    # change board-fields
+    "werkstatt-board fields uellue-bot 1",
+    "werkstatt-board field uellue-bot 1 Workstream devvm uellue-bot/devvm#12 uellue-bot/devvm#11 --dry-run",
+    "werkstatt-board status uellue-bot 1 'for the principal' uellue-bot/werkstatt#95 uellue-bot/skills#3",
+    # labels and assignees of a pull request: gh 2.46's gh pr edit fails on Projects (classic) (E75)
+    "gh issue edit 42 -R uellue-bot/werkstatt --add-label ws:release-install",
+    "gh issue edit 42 -R uellue-bot/werkstatt --remove-label ws:release-install --add-assignee uellue-bot",
     "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"P\", contentId: \"C\"}) "
     "{ item { id } } }'",
 ]

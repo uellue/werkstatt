@@ -98,8 +98,14 @@ class Image(unittest.TestCase):
         self.assertIn("/loop", text)
         # Review, findings 7, 9 and 16; finding 8 answered by round 130 (Pull requests read and write)
         self.assertIn("Your memory", text)
-        self.assertIn("gh pr edit", text)
         self.assertIn("never merge", text)
+        # Change board-fields (E75): gh 2.46's gh pr edit fails on Projects (classic); gh issue edit takes
+        # a pull request's number. E73: the new verbs, dry run first for several items.
+        pull_requests = next(line for line in text.splitlines() if line.startswith("- On pull requests"))
+        self.assertIn("gh issue edit", pull_requests)
+        self.assertIn("werkstatt-board field ", text)
+        self.assertIn("werkstatt-board fields ", text)
+        self.assertIn("--dry-run", text)
         self.assertIn("not set up yet", text)
         self.assertNotIn("sub-issue", text)
 

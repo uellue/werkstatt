@@ -2,7 +2,7 @@
 
 The Disponent is one Claude Code session, in a container of its own on your workstation, that keeps the bot's board. It turns the agents' labels and assignees into card moves and flags what waits for you. You talk to it in its terminal or, while you are logged in there, by Remote Control. There is only ever one.
 
-**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on issues and pull requests of the bot's repositories, and read public upstream repositories. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
+**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards and set their fields (such as Workstream; fields and options you make in the browser), set labels and assignees and write comments on issues and pull requests of the bot's repositories, and read public upstream repositories. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
 
 **What it may not do:** push, make branches or pull requests, or write anything to a repository that is not the bot's (no comment, no label, no merge upstream). Its GitHub tokens do not allow it; that is the barrier, not a rule it follows. Its instructions also ask your word before it publishes anything, closes an issue, or edits a text the bot did not write.
 
