@@ -3647,4 +3647,31 @@ To the principal's question 48, the session answered that GitHub's table of fine
 - `bin/werkstatt`, `docs/disponent.md`, `enrolment/disponent/instructions.md`: the permission.
 - `design/README.md`: the collection holds rounds 1 to 130.
 
-The next free item number is 349.
+## Round 131, 2026-12-10: the board and the Disponent merged; archive
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session handed the branch `disponent` over in uellue-bot/werkstatt#100 (items 52 to 54); the principal opened and merged the pull request upstream (`uellue/werkstatt` #15, commit 4e9f5ba). The session then asked to archive the two OpenSpec changes (55) and which issues to close (56).
+
+### The principal's words
+
+> 349 54 squash, merged!
+> 350 55 yes, 351 56 close #100 and leave #95 open
+
+(The numbers 349 to 351 are added here.)
+
+### Read for its form
+
+- **349: a squash merge,** so `main` holds one commit for the 27 of the branch, whose early messages described states later changed.
+- **350: the changes `board-reading` and `disponent` are archived** on a new branch from `main`, handed over as a small pull request.
+- **351: #100 closed** (the hand-over done); **#95 stays open** for what is not built: grouping the cards into workstreams, and items of repositories that are not the bot's.
+
+### Done
+
+- `openspec/changes/archive/2026-12-10-board-reading/`, `2026-12-10-disponent/`; `openspec/specs/board/`, `disponent/`, and the additions to `tracker-reading/` and `tracker-reading-guard/`.
+- `docs/reading-helper.md`: the specification's path.
+- `design/README.md`: the collection holds rounds 1 to 131.
+
+The next free item number is 352.
