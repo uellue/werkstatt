@@ -1,0 +1,39 @@
+# The Disponent's image (openspec/changes/disponent, decisions 1 to 3). Built by werkstatt disponent start
+# with the checkout as the context:
+#   podman build -t werkstatt-disponent -f enrolment/disponent/Containerfile \
+#       --build-arg PRINCIPAL_ID=NUMBER --build-arg PRINCIPAL_LOGIN=LOGIN .
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 gh git ca-certificates tmux curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Claude Code by its native installer on the stable channel, as enrolment/place.d/20-installs installs it in
+# an agent machine; the binary goes to /usr/local/bin, outside /home, which the Disponent's volume covers.
+RUN curl -fsSL -o /tmp/install.sh https://claude.ai/install.sh \
+    && HOME=/opt/claude-install DISABLE_AUTOUPDATER=1 bash /tmp/install.sh stable \
+    && install -m 755 "$(readlink -f /opt/claude-install/.local/bin/claude)" /usr/local/bin/claude \
+    && rm -rf /opt/claude-install /tmp/install.sh
+
+# The reading helper, its guard and werkstatt-board, placed by the enrolment's own step (decision 2)
+COPY enrolment/reading-helper/ /opt/werkstatt/src/enrolment/reading-helper/
+COPY enrolment/place.d/40-reading-helper /opt/werkstatt/src/enrolment/place.d/40-reading-helper
+ARG PRINCIPAL_ID
+ARG PRINCIPAL_LOGIN
+RUN install -d -m 755 /etc/claude-code/managed-settings.d \
+    && printf 'principal_id=%s\nprincipal_login=%s\n' "$PRINCIPAL_ID" "$PRINCIPAL_LOGIN" > /tmp/params \
+    && python3 -I /opt/werkstatt/src/enrolment/place.d/40-reading-helper --vm disponent --commit image \
+        --checkout /opt/werkstatt/src --upstream none --params /tmp/params \
+    && rm /tmp/params
+
+COPY enrolment/disponent/managed-settings.json /etc/claude-code/managed-settings.d/50-disponent.json
+COPY enrolment/disponent/instructions.md /etc/claude-code/CLAUDE.md
+COPY enrolment/disponent/disponent-start /usr/local/bin/disponent-start
+RUN chmod 644 /etc/claude-code/managed-settings.d/50-disponent.json /etc/claude-code/CLAUDE.md \
+    && chmod 755 /usr/local/bin/disponent-start \
+    && useradd -m -s /bin/bash disponent
+
+USER disponent
+ENV CLAUDE_CONFIG_DIR=/home/disponent/.claude DISABLE_AUTOUPDATER=1
+WORKDIR /home/disponent
+ENTRYPOINT ["/usr/local/bin/disponent-start"]
