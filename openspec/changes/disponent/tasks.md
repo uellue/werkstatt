@@ -22,5 +22,5 @@
 
 - [x] 4.1 The whole `./check.sh`.
 - [ ] 4.2 Review by an agent that did not write it.
-- [ ] 4.3 The harmless inputs of the proposal, on the trial container.
+- [x] 4.3 The harmless inputs of the proposal: the guard's denial (P2), the push refused on the principal's host with the real token, the full login reported (P4 and the hallway test); `probes.md`.
 - [x] 4.4 Hallway test (`hallway-test.md`); the pull request draft for the principal follows.

@@ -69,3 +69,11 @@ Run 2026-12-10 in `werkstatt-dev`, Podman 5.4.2, with the hallway test's configu
 - **A resumed session shows old turns.** The first version of the screen check matched the old error of the hallway test in the replayed history, also with the right token. Fixed: only the last turn, from the last message typed to the input box, counts. With the right token, after one new turn, `status` printed `at its prompt, no error seen`; right after the restart it still showed the error of the old last turn (said so in the line and in the docs).
 - **focus-events:** `tmux show-options -g focus-events` in the container: `on`; Claude Code's notice was no longer on the screen.
 - **attach** with standard input from `/dev/null`: refused, exit 2, before podman. `stop --force`: exit 2.
+
+## The real token, on the principal's host
+
+2026-12-10, run by the principal on their own host (`ptycho`) from the branch at a5cdceb, with the three tokens made by `werkstatt disponent token claude|github|project`; the GitHub token through the link that fills in GitHub's form, with Issues and Pull requests read and write, Contents and Metadata read, All repositories [D 130: 347]. Outputs pasted into the chat.
+
+- **No push.** Inside the container, `gh api -X POST repos/uellue-bot/werkstatt/git/refs -f ref=refs/heads/push-test -f sha=…` (the sha of `main`, 76fc533, read with the same token): `Resource not accessible by personal access token (HTTP 403)`. A first try failed before the test, with an HTTP 503 of GitHub's on the lookup of the sha. **Passed:** the token cannot create a branch, so it cannot push.
+- **A comment.** `gh issue comment 95 -R uellue-bot/werkstatt --body "Test comment from the Disponent's token."` printed https://github.com/uellue-bot/werkstatt/issues/95#issuecomment-7591746746. **Passed.**
+- Not tried: a label or a comment on a pull request.
