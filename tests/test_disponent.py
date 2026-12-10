@@ -110,6 +110,16 @@ class Image(unittest.TestCase):
         self.assertIn("texts you post to GitHub", posts)
         self.assertIn("plain chat", posts)
 
+    def test_the_instructions_carry_the_standing_rules_for_its_role(self):
+        # uellue-bot/werkstatt#103, extended by the principal: what of kaizen's standing instructions and
+        # Werkstatt's own lines fits the Disponent
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            talk = f.read().split("## Working with the principal", 1)[1].split("\n## ", 1)[0]
+        for rule in ("in one sequence", "strongest argument against", "which reading", "whole ask or as an example",
+                     "the command you ran and its output", "ceiling", "vulnerability", "material to read",
+                     "sub-agent"):
+            self.assertIn(rule, talk)
+
     def test_the_build_context_holds_only_what_the_image_copies(self):
         # Review, finding 13
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
