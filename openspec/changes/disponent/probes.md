@@ -24,4 +24,15 @@ This session (Claude Code 2.1.332, authenticated by `CLAUDE_CODE_OAUTH_TOKEN` th
 
 ## P4 and P5: login, Remote Control, and which credential wins
 
-The trial container `disponent-trial` runs, with the volume `disponent-trial-home` as its home and `claude` in tmux session `disponent`, on this machine's token [D 125: 337]. Before any login, `claude auth status --text` says `Auth token: CLAUDE_CODE_OAUTH_TOKEN`; there is no `.credentials.json`. The principal's part is still to come.
+The trial container `disponent-trial` runs, with the volume `disponent-trial-home` as its home and `claude` in tmux session `disponent`, on this machine's token [D 125: 337]. Before any login, `claude auth status --text` (run from outside with `docker exec`) says `Auth token: CLAUDE_CODE_OAUTH_TOKEN`; there is no `.credentials.json`.
+
+The principal then attached through tmux, about 11:50 to 12:00 UTC:
+
+- `! claude auth status --text` inside the session said not logged in, while the session chatted normally. The principal: "I think the token is purged from its environment somehow." The session's shell does not get `CLAUDE_CODE_OAUTH_TOKEN`, so the check has to run from outside the session, as `docker exec` did.
+- `/login` worked inside the session started with the token. Its output, from the session's transcript: "Login successful … CLAUDE_CODE_OAUTH_TOKEN was set in your environment when /login started. This session will use your new credentials, but if that variable is set in your shell profile or a Claude Code settings file, new `claude` sessions will keep using the old token until you remove it there." So the session is promoted in place, against the docs' order of precedence at start.
+- `/remote-control` connected, and a message typed on the phone, "Hello from remote!", reached the session.
+- `/logout` ended the `claude` process. The principal: "That actually terminated everything": tmux had nothing left to run, and the container stopped. Afterwards there was no `.credentials.json` on the volume. In `.claude.json`, `hasCompletedOnboarding` was back to false and `numStartups` to 1, so the next start showed the first-run theme choice again.
+
+A second trial container on the same volume ran `claude --continue || claude` in a loop inside tmux, and set `hasCompletedOnboarding` and the home folder's `hasTrustDialogAccepted` before each start (`preseed.py` in the scratchpad). After `claude` was stopped from outside, the loop started it again, resumed, on the token: asked to repeat the earlier question, it did so word for word. (A first try left a new session instead, because the stop hit `claude --continue` while it showed the theme choice, so the `|| claude` fallback started fresh.) `claude auth status --text` afterwards: `Auth token: CLAUDE_CODE_OAUTH_TOKEN`.
+
+**P4 passed; P5 answered:** `/login` promotes the running session; `/logout` ends it and removes the login; the starter's loop brings the session back, resumed, on the token, provided it marks onboarding as done first.
