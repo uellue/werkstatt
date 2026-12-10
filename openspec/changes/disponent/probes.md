@@ -38,3 +38,15 @@ A second trial container on the same volume ran `claude --continue || claude` in
 The principal tried the loop: "It worked, but it is actually hard to leave! Ctrl-d,d just restarts again. I didn't like it, I'd rather restart / resume myself" (round 126). The trial container now runs `claude --continue` once, after the same preparation, and stops when `claude` ends.
 
 **P4 passed; P5 answered:** `/login` promotes the running session; `/logout` ends it and removes the login; `claude --continue` brings the session back, resumed, on the token, provided onboarding is marked done first.
+
+## The built image with rootless Podman
+
+Run 2026-12-10 in `werkstatt-dev` with Podman 5.4.2, rootless, by the session that built the change, from the branch's `enrolment/disponent/Containerfile` and `bin/werkstatt disponent`. Not reviewed by a person.
+
+- **Build:** `podman build` from the checkout passed; Claude Code 2.1.332 from the native installer (`stable`) in `/usr/local/bin/claude`; image 670 MB.
+- **Tokens:** this machine's Claude token, its project token and its GitHub token (fine-grained, of the bot) were copied into the three files of `~/.config/werkstatt/disponent/` by a script that printed only their lengths and prefixes, with `XDG_CONFIG_HOME` pointing to a scratch folder and a `site.env` made from this machine's accounts.
+- **Start:** `werkstatt disponent start` built (from the cache) and ran the container. `werkstatt disponent status`: `Claude Code: Auth token: CLAUDE_CODE_OAUTH_TOKEN`, memory "none yet", `Full login: none`. The session's screen (`tmux capture-pane`) showed Claude Code at its prompt, in auto mode, with no first-run question. `project-token` was in `/home/disponent/.config/werkstatt/` with mode 600; the `claude` and `tmux` processes had no `WERKSTATT_PROJECT_TOKEN` in their environment. A `podman exec` shell still has all three variables: they are the container's.
+- **Reading:** in the container, `werkstatt-read uellue-bot/werkstatt 95` exited 0 (126 lines), and `werkstatt-read --board uellue-bot 1` exited 0 (461 lines) with the project token.
+- **The guard:** run directly on hook inputs, it denied the issue view of #95 and `gh project item-list 1 --owner uellue-bot`. A `claude -p --model claude-haiku-5-5` session in the container (started in `/tmp`, so that its transcript is not the one `--continue` takes up) reported the issue view and the `gh api` read of #95 blocked with the guard's messages; `werkstatt-read … | head -1` was held for a permission prompt, since `-p` runs without auto mode. Cost $0.003.
+- **Resume:** one turn typed through `tmux send-keys`, then `werkstatt disponent stop` (0.2 s: the starter ends tmux on SIGTERM) and `start`: the starter chose `claude --continue`, and the screen showed the earlier turn.
+- **Not tried:** the push refusal of the proposal: this machine's GitHub token can push, so it waits for the token the principal makes (task 4.3). `attach` needs a terminal; its command was run only by the tests.
