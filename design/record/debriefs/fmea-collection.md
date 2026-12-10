@@ -3706,7 +3706,7 @@ Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5
 
 ### What happened
 
-The principal asked to fold uellue-bot/werkstatt#103 (the Disponent's chat replies carried the marks meant for posts) into the change `board-fields`, then: "as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role". The session added a section "Working with the principal" and left out, among others, the debrief offer, since the plugin was not in the image. The principal then wrote the words below; the session put items 61 to 64 (the plugin at the pin without its standing instructions; where a debrief's report, proposals and ledger lines go; notes for the debrief; the same branch).
+The principal asked to fold uellue-bot/werkstatt#103 (the Disponent's chat replies carried the marks meant for posts) into the change `board-fields`, then: "as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role". The session added a section "Working with the principal" and left out, among others, the debrief offer, since the plugin was not in the image. The principal then wrote the words below; the session put items 61 to 64 to the principal (the plugin at the pin without its standing instructions; where a debrief's report, proposals and ledger lines go; notes for the debrief; the same branch).
 
 ### The principal's words
 

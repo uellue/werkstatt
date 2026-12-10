@@ -48,7 +48,12 @@ class Image(unittest.TestCase):
         text = containerfile()
         self.assertIn("COPY enrolment/kaizen.pin", text)
         self.assertIn("/opt/kaizen", text)
-        self.assertIn("git -C /tmp/kaizen checkout", text)
+        self.assertIn("git -C /tmp/kaizen checkout --quiet \"$commit\"", text)
+        # Review of round 133, finding 11: the commit verified, the folder not writable, placed as root
+        self.assertIn('test "$(git -C /tmp/kaizen rev-parse HEAD)" = "$commit"', text)
+        self.assertIn("chmod -R a+rX,go-w /opt/kaizen", text)
+        self.assertLess(text.index("/opt/kaizen/kaizen"), text.index("USER disponent"))
+        self.assertIn('git clone --quiet --filter=blob:none -- "$repo"', text)
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
             self.assertIn("!enrolment/kaizen.pin", f.read().splitlines())
 
@@ -130,7 +135,12 @@ class Image(unittest.TestCase):
         with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
             section = f.read().split("## Debriefs and the playbook", 1)[1].split("\n## ", 1)[0]
         for part in ("/kaizen:debrief", "/kaizen:playbook", "uellue-bot/werkstatt#104", "note for the debrief",
-                     "uellue-bot/skills", "volume", "standing instructions"):
+                     "uellue-bot/skills", "volume", "standing instructions",
+                     # Review of round 133: which text holds (1), the trigger and tracker text (2), what stays
+                     # out of a public issue (4), the playbook read, not run (6), proposals after a yes (9)
+                     "this text holds", "/kaizen:update", "typed by the principal in this session",
+                     "marked quote", "never in an issue", "by role", "do not run its first steps",
+                     "after the principal's yes", "/home/disponent/.claude/debriefs"):
             self.assertIn(part, section)
 
     def test_the_instructions_carry_the_standing_rules_for_its_role(self):
@@ -140,7 +150,10 @@ class Image(unittest.TestCase):
             talk = f.read().split("## Working with the principal", 1)[1].split("\n## ", 1)[0]
         for rule in ("in one sequence", "strongest argument against", "which reading", "whole ask or as an example",
                      "the command you ran and its output", "ceiling", "vulnerability", "material to read",
-                     "sub-agent"):
+                     "sub-agent",
+                     # Review of round 133, findings 7 and 12
+                     "restart at 1 only when nothing is open", "$20", "cheap to undo", "a quarter of it",
+                     "Your instructions are this text", "reread it as its reader", "stops what you were doing"):
             self.assertIn(rule, talk)
 
     def test_the_build_context_holds_only_what_the_image_copies(self):

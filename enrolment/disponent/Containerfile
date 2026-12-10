@@ -23,7 +23,7 @@ RUN curl -fsSL -o /tmp/install.sh https://claude.ai/install.sh \
 COPY enrolment/kaizen.pin /opt/werkstatt/src/enrolment/kaizen.pin
 RUN repo="$(sed -n 's/^repository=//p' /opt/werkstatt/src/enrolment/kaizen.pin)" \
     && commit="$(sed -n 's/^commit=//p' /opt/werkstatt/src/enrolment/kaizen.pin)" \
-    && git clone --quiet --filter=blob:none "$repo" /tmp/kaizen \
+    && git clone --quiet --filter=blob:none -- "$repo" /tmp/kaizen \
     && git -C /tmp/kaizen checkout --quiet "$commit" \
     && test "$(git -C /tmp/kaizen rev-parse HEAD)" = "$commit" \
     && install -d -m 755 /opt/kaizen \
