@@ -103,6 +103,13 @@ class Image(unittest.TestCase):
         self.assertIn("not set up yet", text)
         self.assertNotIn("sub-issue", text)
 
+    def test_the_rules_for_posts_leave_the_chat_plain(self):
+        # uellue-bot/werkstatt#103: the two-part form and the signature are for texts posted to GitHub
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            posts = f.read().split("## Posts", 1)[1]
+        self.assertIn("texts you post to GitHub", posts)
+        self.assertIn("plain chat", posts)
+
     def test_the_build_context_holds_only_what_the_image_copies(self):
         # Review, finding 13
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
