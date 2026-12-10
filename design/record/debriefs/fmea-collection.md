@@ -3700,4 +3700,36 @@ The principal merged the archive (#101 upstream as c6d6af0) and pointed to the D
 - `design/examples.md`: E73 to E75.
 - `design/README.md`: the collection holds rounds 1 to 132.
 
-The next free item number is 355.
+## Round 133, 2026-12-10: debriefs and the playbook in the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal asked to fold uellue-bot/werkstatt#103 (the Disponent's chat replies carried the marks meant for posts) into the change `board-fields`, then: "as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role". The session added a section "Working with the principal" and left out, among others, the debrief offer, since the plugin was not in the image. The principal then wrote the words below; the session put items 61 to 64 (the plugin at the pin without its standing instructions; where a debrief's report, proposals and ledger lines go; notes for the debrief; the same branch).
+
+### The principal's words
+
+> 355 Btw, you can also fold #103 into this change, which should be trivial
+> 356 ...and as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role
+> 357 Hmmm I think we do want debrief in the Disponent, and also an understanding of the playbook
+> 358 61 yes, 62 yes, 63 yes, 64 same branch
+
+(The numbers 355 to 358 are added here; 61 to 64 are the chat's items.)
+
+### Read for its form
+
+- **355, 356: #103 folded in, and the standing rules that fit the Disponent** carried into its instructions, by the session's choice of what fits; the principal has not reviewed the choice.
+- **357, 358 (61): the kaizen plugin in the image** at the commit of `enrolment/kaizen.pin`, without its standing instructions.
+- **358 (62): a debrief's private report stays on the volume;** proposals go as issues (`uellue-bot/skills` for the plugin, `uellue-bot/werkstatt` for Werkstatt); ledger lines go as comments on one standing issue, uellue-bot/werkstatt#104, opened the same hour.
+- **358 (63): "note for the debrief"** goes there too, with the principal's words.
+- **358 (64): on the branch `board-fields`,** reviewed with the rest.
+
+### Done
+
+- `enrolment/disponent/Containerfile`, `.containerignore`, `enrolment/disponent/disponent-start`: the plugin.
+- `enrolment/disponent/instructions.md`: sections "Working with the principal" and "Debriefs and the playbook"; the scope of "Posts".
+- `docs/disponent.md`: the plugin and #104.
+- `design/README.md`: the collection holds rounds 1 to 133.
+
+The next free item number is 359.

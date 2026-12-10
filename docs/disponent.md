@@ -57,6 +57,8 @@ While a login is in, a turned Disponent could reach whatever your Claude account
 
 Talk to it: it changes how it works through its memory, whose files `start` and `status` list by name and date. To read one, ask the session, or run `podman exec werkstatt-disponent cat /home/disponent/.claude/projects/-home-disponent/memory/MEMORY.md` (another file by its name). What should last, it files as an issue on the bot's Werkstatt repository; the change then goes into its instructions (`enrolment/disponent/instructions.md`) by a pull request, and the next `werkstatt disponent start` after `stop` builds the image with it.
 
+The kaizen plugin is in its session, at the commit `enrolment/kaizen.pin` names: ask it for a debrief (`/kaizen:debrief`), and say "note for the debrief: …" to have your words kept. Since it cannot commit, its notes for the ledger go as comments on the bot's Werkstatt issue "Ledger notes from the Disponent" (#104), from where an agent with push rights carries them into `design/kaizen.md`; a debrief's private report stays on its volume.
+
 The image has Debian's `gh` and the Claude Code of the stable channel at the time of its first build; neither is pinned. To update Claude Code in it, remove the image before the next start: `podman image rm werkstatt-disponent`.
 
 ## Limits

@@ -14,7 +14,8 @@ The entry point of the Disponent's container (openspec/changes/disponent, decisi
      loads or that run at its start (present or absent, with their date), and whether a full login
      ($CLAUDE_CONFIG_DIR/.credentials.json) is in.
   4. It starts claude once in the tmux session "disponent": claude --continue when a session of the home
-     folder is on the volume, else claude. No restart: when claude ends, the tmux session ends, this
+     folder is on the volume, else claude, each with --plugin-dir /opt/kaizen/kaizen (the kaizen
+     plugin, placed in the image; round 133). No restart: when claude ends, the tmux session ends, this
      command ends, and the container stops (round 126 of the decision record). Every tmux call reads no
      configuration (-f /dev/null): a ~/.tmux.conf on the volume could run commands outside the guard.
 
@@ -291,7 +292,9 @@ def main(argv):
         log.say(note)
     for line in report(config_dir, home):
         log.say(line)
-    command = ["claude", "--continue"] if has_session(config_dir, home) else ["claude"]
+    # The kaizen plugin, placed in the image outside the volume (Containerfile; round 133)
+    command = (["claude", "--continue"] if has_session(config_dir, home) else ["claude"]) + \
+        ["--plugin-dir", "/opt/kaizen/kaizen"]
     line = (f"{shlex.join(command)}; echo \"claude ended with status $?, $(date -u '+%Y-%m-%d %H:%M UTC')\" "
             f">> {shlex.quote(log.path)}")
 

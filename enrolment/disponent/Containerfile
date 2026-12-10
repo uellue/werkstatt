@@ -17,6 +17,20 @@ RUN curl -fsSL -o /tmp/install.sh https://claude.ai/install.sh \
     && install -m 755 "$(readlink -f /opt/claude-install/.local/bin/claude)" /usr/local/bin/claude \
     && rm -rf /opt/claude-install /tmp/install.sh
 
+# The kaizen plugin (its skills: debrief, playbook and the rest), at the commit enrolment/kaizen.pin names,
+# as in an agent machine; in /opt, outside the volume, loaded by the starter with --plugin-dir. Its standing
+# instructions are not placed: the Disponent's own text holds what of them fits its role (round 133).
+COPY enrolment/kaizen.pin /opt/werkstatt/src/enrolment/kaizen.pin
+RUN repo="$(sed -n 's/^repository=//p' /opt/werkstatt/src/enrolment/kaizen.pin)" \
+    && commit="$(sed -n 's/^commit=//p' /opt/werkstatt/src/enrolment/kaizen.pin)" \
+    && git clone --quiet --filter=blob:none "$repo" /tmp/kaizen \
+    && git -C /tmp/kaizen checkout --quiet "$commit" \
+    && test "$(git -C /tmp/kaizen rev-parse HEAD)" = "$commit" \
+    && install -d -m 755 /opt/kaizen \
+    && cp -r /tmp/kaizen/plugins/kaizen /opt/kaizen/kaizen \
+    && chmod -R a+rX,go-w /opt/kaizen \
+    && rm -rf /tmp/kaizen
+
 # The reading helper, its guard and werkstatt-board, placed by the enrolment's own step (decision 2)
 COPY enrolment/reading-helper /opt/werkstatt/src/enrolment/reading-helper/
 COPY enrolment/place.d/40-reading-helper /opt/werkstatt/src/enrolment/place.d/40-reading-helper

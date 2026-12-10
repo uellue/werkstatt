@@ -43,6 +43,15 @@ def containerfile():
 class Image(unittest.TestCase):
     """The image's managed settings, its instruction text and how the Containerfile places them."""
 
+    def test_the_kaizen_plugin_is_installed_at_the_pin_outside_the_home(self):
+        # Round 133, item 61: the plugin's skills (debrief, playbook) in the image, at enrolment/kaizen.pin
+        text = containerfile()
+        self.assertIn("COPY enrolment/kaizen.pin", text)
+        self.assertIn("/opt/kaizen", text)
+        self.assertIn("git -C /tmp/kaizen checkout", text)
+        with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
+            self.assertIn("!enrolment/kaizen.pin", f.read().splitlines())
+
     def test_the_drop_in_allows_managed_hooks_only(self):
         with open(os.path.join(DISPONENT, "managed-settings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"allowManagedHooksOnly": True})
@@ -115,6 +124,14 @@ class Image(unittest.TestCase):
             posts = f.read().split("## Posts", 1)[1]
         self.assertIn("texts you post to GitHub", posts)
         self.assertIn("plain chat", posts)
+
+    def test_the_instructions_say_where_a_debrief_goes(self):
+        # Round 133, items 61 to 63
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            section = f.read().split("## Debriefs and the playbook", 1)[1].split("\n## ", 1)[0]
+        for part in ("/kaizen:debrief", "/kaizen:playbook", "uellue-bot/werkstatt#104", "note for the debrief",
+                     "uellue-bot/skills", "volume", "standing instructions"):
+            self.assertIn(part, section)
 
     def test_the_instructions_carry_the_standing_rules_for_its_role(self):
         # uellue-bot/werkstatt#103, extended by the principal: what of kaizen's standing instructions and
@@ -261,7 +278,7 @@ class Starter(unittest.TestCase):
         self.assertEqual(status, 0, out)
         new = self.new_session()
         self.assertEqual(new[:4], ["new-session", "-d", "-s", "disponent"])
-        self.assertTrue(new[-1].startswith("claude;"), new[-1])
+        self.assertTrue(new[-1].startswith("claude --plugin-dir /opt/kaizen/kaizen;"), new[-1])
         self.assertIn(["has-session", "-t", "disponent"], self.tmux_calls())
 
     def test_a_session_on_the_volume_is_continued(self):
@@ -270,7 +287,8 @@ class Starter(unittest.TestCase):
             f.write("{}\n")
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        self.assertTrue(self.new_session()[-1].startswith("claude --continue;"), self.new_session()[-1])
+        self.assertTrue(self.new_session()[-1].startswith("claude --continue --plugin-dir /opt/kaizen/kaizen;"),
+                        self.new_session()[-1])
 
     def test_a_planted_tmux_conf_is_not_read_and_is_listed(self):
         # Review, finding 1: a turned session could plant run-shell or default-shell there

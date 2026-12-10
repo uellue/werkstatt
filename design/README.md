@@ -32,7 +32,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 
 - One statement, one place. Where two files would say the same, one says it and the other points.
 - A review, a research or a walk-through writes its report into `research/`, `walkthroughs/` or the record, and proposes edits to the authoritative files. It never writes a second "design as it stands".
-- A decision of the principal's is recorded as a round with their words (the collection, `record/debriefs/fmea-collection.md`, holds rounds 1 to 132), and the authoritative line changes in the same commit, with the round in its mark. Only the principal's words decide: a short "yes" to a question with two answers, a "maybe" and a "let's try" are written down as what they are.
+- A decision of the principal's is recorded as a round with their words (the collection, `record/debriefs/fmea-collection.md`, holds rounds 1 to 133), and the authoritative line changes in the same commit, with the round in its mark. Only the principal's words decide: a short "yes" to a question with two answers, a "maybe" and a "let's try" are written down as what they are.
 - Text for people comes before text for agents. Terms are those of `GLOSSARY.md` in `uellue/skills` ("principal", "working tracker", "barrier", "safeguard", "walk-through", "hallway test") and of Werkstatt's own `GLOSSARY.md` at the root of this repository (piece g, 2026-12-02).
 
 **Background, with what each was for**
