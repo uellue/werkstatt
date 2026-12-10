@@ -3425,4 +3425,73 @@ The principal placed the project token in `werkstatt-dev` by hand (as `~/.config
 - `openspec/changes/board-reading/probes.md`: the probes.
 - `design/README.md`: the collection holds rounds 1 to 123.
 
-The next free item number is 316.
+## Round 124, 2026-12-10: one session keeps the board, the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After the hand-over of `board-reading` on uellue-bot/werkstatt#95 (items 27 to 31), the principal answered and opened the question how the board runs in practice. Over five messages in the chat the session put items 32 to 41 to the principal, each with its lean; it opened uellue-bot/werkstatt#99 for item 34 and recorded the discussion on #95.
+
+### The principal's words
+
+> 316 27 whatever works! Probably good to have a single entry point for the agent
+> 28 we need to discuss a bit more how this will run in practice
+> 29 good idea, but later!
+> 30 ...that is the topic to discuss!
+> 31 not yet!
+
+> 317 So, the thing to discuss is how this will run in practice. I think it would just bload context and lead to confusion if every werkstatt VM tries to manage my schedule. Instead, I'd like one dedicated Claude session that keeps an overview and manages the cards. Here are some thoughts on that:
+> 318 It doesn't need to be a Werkstatt VM since it will not work on code, will not need root etc. Instead, technically a sandboxed Claude with its own, separate "home folder" for memory, instructions, and scratch; the project management token, and a token that will allow interacting with comments, issue tracker etc would be enough. I'll only have one of these sessions at a time. Probably I'd access it remotely with Remote Control, so a full login would be required. I think artifacts will be very useful as well, e.g. prepare sth quickly that I can interact with. The board, repos and issue trackers are its most important state, so no problem to reinitialize after a restart.
+> 319 I'd like to not only use this directly for Werkstatt, but also to help me manage other upstream repos -- e.g. a nice overview with "ready to merge" PRs that are sitting upstream, such as dependabot updates that passed CI.
+> 320 One of the next ideas will be also working on private projects in Werkstatt and outside. That means, I suppose, I'd invite uellue-bot as a collaborator, and uellue-bot uses a token that authenticates it and gives it permission to read the private upstream issue tracker, PRs etc. It also adds items to the board as appropriate.
+
+> 321 It feels like this will also be able to fill a monitoring role, i.e. keeping an eye on activities across my projects. That would fit very nicely with managing the activity board I think, and flagging anything that needs my attention -- for whatever reason.
+> 322 32 with sandbox I don't just mean bubblewrap or the Claude sandbox. Could be Apptainer, could be Docker, a lightweight MicroVM, ... Thing is, it will not run any heavy load and needs no local privileges -- just network egress, tokens, and local scratch space.
+> 323 33 yes of course!
+> 324 34 Ok, please make an Issue to investigate GitHub apps for the future. I think this fits nicely, but going ther enow would derail the rest here I fear. We can test with the token for now, and then migrate it to an app when implementing support for private projects.
+> 325 35 exactly!
+> 36 let's think. A steward carries quite a bit of authority, while this is more of an assistant / secretary / office manager role.
+> 326 37 I think this could become a part of Werkstatt. E.g. when I have Werkstatt deployed on a host, I can also bring up such a VM/container/... easily. I think the Kanban issue is the right place for follow-up?
+
+> 327 38 let's start with that! I guess that is sth I will work out within the Claude session once it exists.
+> 328 39 I think moving and tagging cards will do for now, the rest we figure out interactively! I think we can first focus on getting such a session up, the rest is then more instructions for that session. We just need to engineer a way how such updates become a permanent part of Werkstatt. Probably issues, then implementation here, then rollout as usual, then reload / rebuild as needed? The session itself can change its own behavior and file issues, but will not have push rights to any repo.
+> 36 I'd also throw aide in the mix. More proposals, also from German (fitting the Werkstatt theme)
+> 36 Disponent would be dispatcher / dispatch in English, right?
+
+> 329 36 Disponent it is! 330 40 go ahead, 331 41 yes! 332 Also, feel free to use that token and project to test whatever you are building, and also your own tokens you hold here. From there we see what we need to give the actual tool. Also, no problem to request additional tokens or permissions for testing, if they make it work better.
+
+> 333 ...ah, and we should do the double login thing: Give it a token for normal work, and I log in as needed to activate remote control. Then deactivate once I don't need it anymore
+
+(The numbers 316 to 333 are added here; the other numbers are the chat's items.)
+
+### Read for its form
+
+- **316: the stricter guard stays** (item 27, decision 3 of `board-reading`): every `gh project` call denied; `werkstatt-board` is the agent's single way to write to the board. 28 and 30 were left to this discussion, 29 and 31 later.
+- **317: one dedicated session keeps the overview and the cards;** the agent machines do not manage the principal's schedule. With 303 (agents set labels and assignees), this session is what turns them into the board.
+- **318: what it is and holds:** not an agent machine; a sandboxed Claude Code session with a home of its own (memory, instructions, scratch), the project token and a token for comments and trackers; one at a time; reached by Remote Control; artifacts wanted; its state is on GitHub, so a restart loses nothing that matters.
+- **319: beyond Werkstatt,** an overview of the principal's other upstream repositories, for example pull requests ready to merge such as dependabot's that passed CI.
+- **320: private projects later,** the bot invited as collaborator and reading with a token; the session adds their items to the board. An idea for a later stage.
+- **321: a monitoring role,** flagging whatever needs the principal's attention; not the **Watcher**, whose checks are of origin and security.
+- **322 (32): the sandbox's kind is open** (container, Apptainer, micro-VM); its needs are network egress, tokens and scratch, no local privileges, no heavy load.
+- **323 (33): the reading guard and `werkstatt-read` come along,** in front of every read.
+- **324 (34): a GitHub App for private repositories is for later** (uellue-bot/werkstatt#99); a token for the tests now.
+- **325 (35): its writes:** the board, labels, comments on the bot's trackers; upstream repositories read only, no comments, no merges.
+- **326 (37): part of Werkstatt,** brought up easily on a host where Werkstatt is deployed; the follow-up on uellue-bot/werkstatt#95.
+- **327 (38): what needs attention is worked out in the session,** starting from the agent's list (an agent's hand-over or question, a pull request of the principal's waiting, CI red on a default branch, a stranger's issue or comment, an upstream pull request ready to merge, a quiet agent machine).
+- **328 (39): flags are card moves and labels, to start.** First the session up; the rest is its instructions. A change it wants to keep goes as an issue, is implemented in Werkstatt, rolled out and reloaded; the session changes its own behaviour and files issues, and has no push right to any repository.
+- **329 (36): the name is Disponent,** the German trade word for who keeps the planning board and tells the master what waits; after "steward" (too much authority), clerk, aide, Famulus and Adlatus, and "dispatcher" as its English form (claims more than the role). A glossary term.
+- **330 (40): requirements and a change proposal,** at the agent's estimate of $10 to $15, before any build.
+- **331 (41): `board-reading` stays as it is** until this design says whether agent machines need a project token.
+- **332: for tests, the session may use the project token, the board and its own tokens,** and ask for more tokens or permissions; what the tool needs follows from the tests. The request names the token and why; the principal places it (machine's instructions: no one is asked to type or paste a token here).
+- **333: two logins,** in the line of round 15: a token for normal work; a full login by the principal only while Remote Control is wanted, then logged out.
+
+### Done
+
+- `design/requirements.md`, section 7: the topic.
+- `GLOSSARY.md`: **Disponent**.
+- `design/design.md`, section 3: the board's line.
+- `design/examples.md`: E70 to E72.
+- `design/README.md`: the collection holds rounds 1 to 124.
+
+The next free item number is 334.

@@ -14,6 +14,10 @@ _Avoid_: swarm, orchestra, agent organisation, workshop (reads as a training eve
 One strand of work with its own goal, state, open questions and approvals, running in parallel with others; tracked in one or more issues and worked by one or more sessions or agents. Chosen on 2026-11-24 over "thread" (`design/requirements.md`, head of the document of 2026-11-24).
 _Avoid_: thread (GitHub's review threads), line of work, track (too close to "tracker")
 
+**Disponent**:
+The one Claude session, in a sandbox of its own and not an **Agent machine**, that keeps the principal's board and an overview of their projects: it turns the agents' labels and assignees into cards and moves, and flags what waits for the principal; it decides nothing and pushes to no repository. The German trade word for who keeps the planning board and tells the master what is waiting; the principal's choice ("Disponent it is!", 2026-12-10, round 124 of the collection).
+_Avoid_: steward (claims authority), dispatcher (sends out work, which the principal does), assistant, monitor (the **Watcher** checks origin and security)
+
 ### Machines
 
 **Workstation**:
