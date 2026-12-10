@@ -3594,4 +3594,31 @@ After the review of the build (2 findings to fix, 14 to consider), the session t
 - `openspec/changes/disponent/design.md`: decision 10.
 - `design/README.md`: the collection holds rounds 1 to 128.
 
-The next free item number is 344.
+## Round 129, 2026-12-10: the Disponent's hand-over answered
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session handed the built change over on uellue-bot/werkstatt#95 with items 48 to 51: the Disponent's GitHub token, the hallway test, permission prompts of an unattended `/loop`, and removing the morning's Docker trial.
+
+### The principal's words
+
+> 48 does Issues read and write, plus PR read allow commenting on PRs?
+> 344 49 ok!
+> 345 50 I guess we allowlist things that we encounter and are legitimate. I think not too bad if I have to unblock things.
+> 346 51 yes, go ahead!
+
+(The numbers 344 to 346 are added here; 48 is a question, answered in the chat.)
+
+### Read for its form
+
+- **344 (49): the hallway test runs,** then the pull request draft.
+- **345 (50): an allow list grows from cases met,** each legitimate; being asked to unblock is acceptable meanwhile. No list is built ahead.
+- **346 (51): the Docker trial container, its volume and image are removed** (done the same hour).
+
+### Done
+
+- `design/README.md`: the collection holds rounds 1 to 129.
+
+The next free item number is 347.
