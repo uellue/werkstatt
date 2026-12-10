@@ -1391,6 +1391,33 @@ class BoardFields(Reading):
         self.assertIn('    labels (data): "a", "b", and 28 more the helper does not read', s)
         self.assertIn("    assigned to 25 accounts; the helper reads 0 of them", s)
 
+    def test_a_long_list_of_labels_goes_on_over_lines(self):
+        # Review, finding 2: the count must not be cut off
+        names = [f"label-{i:02d}-xxxxxxxxxx" for i in range(20)]
+        c = content(BOT, "x", labels=names)
+        c["labels"]["totalCount"] = 30
+        out = self.ok(board([card(c)]), argv=BOARD_ARGS)
+        s = "\n".join(self.card_section(out, 1))
+        for n in names:
+            self.assertIn(f'"{n}"', s)
+        self.assertIn("and 10 more the helper does not read", s)
+        self.assertNotIn("(cut)", s)
+        self.assertIn("    labels (data, cont.): ", s)
+
+    def test_a_backslash_cannot_end_a_quoted_label(self):
+        # Review, finding 3
+        out = self.ok(board([card(content(BOT, "x", labels=("ws:devvm\\", " for the principal")))]),
+                      argv=BOARD_ARGS)
+        self.assertIn('    labels (data): "ws:devvm\\\\", " for the principal"', self.card_section(out, 1))
+
+    def test_a_field_value_without_its_field(self):
+        # Review, finding 4: no traceback
+        item = card(content(BOT, "x"))
+        item["fieldValues"]["nodes"].append({"name": "x", "field": None})
+        item["fieldValues"]["totalCount"] += 1
+        out = self.ok(board([item]), argv=BOARD_ARGS)
+        self.assertIn("[data] x", out.splitlines())
+
     def test_more_field_values_than_the_helper_reads(self):
         item = card(content(BOT, "x"), fields=(("Workstream", "devvm"),))
         item["fieldValues"]["totalCount"] = 40

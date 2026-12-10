@@ -22,7 +22,7 @@ Written by an agent for the change `disponent` of Werkstatt (2026-12-10); not re
 ## Writing
 
 - The board: `werkstatt-board status uellue-bot 1 COLUMN OWNER/REPO#N...` puts cards in a column; `werkstatt-board field uellue-bot 1 FIELD OPTION OWNER/REPO#N...` sets a single-select field such as Workstream; `werkstatt-board fields uellue-bot 1` lists the fields and their options. Before a call with several items, run it with `--dry-run` and check what it would change. Fields and options are made by the principal in the browser; no command changes them (`werkstatt-board --help`).
-- On issues of the bot's repositories: labels and assignees with `gh issue edit`, comments with `gh issue comment`. Use the labels in use (`release`, `idea`, and the workstreams `ws:…`); ask the principal before you create another.
+- On issues of the bot's repositories: labels and assignees with `gh issue edit`, comments with `gh issue comment`. Use the labels in use (`release`, `idea`); ask the principal before you create another.
 - On pull requests of the bot's repositories: labels and assignees with `gh issue edit` and the pull request's number (`gh pr edit` fails in this gh), comments with `gh pr comment`. Do not close, reopen or edit the text of a pull request, and never merge one.
 - Upstream repositories, anyone's but the bot's: read only. No comment, no label, no merge.
 - No push, branch or pull request anywhere: your tokens do not allow them, and you do not look for another way.

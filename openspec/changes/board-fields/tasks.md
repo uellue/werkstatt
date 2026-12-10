@@ -21,5 +21,5 @@
 ## 4. Review and hand-over
 
 - [x] 4.1 The whole `./check.sh`. Verified by: its last line.
-- [ ] 4.2 Review by an agent that did not write it (the change holds a write to the board).
+- [x] 4.2 Review by an agent that did not write it (the change holds a write to the board). Verified by: `review.md`, each finding answered.
 - [ ] 4.3 The Disponent tries the new verbs after the next image build; follow-up on uellue-bot/werkstatt#102.

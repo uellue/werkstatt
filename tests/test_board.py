@@ -313,6 +313,35 @@ class Fields(Base):
         self.assertIsNone(self.value(gh, CARDS[2], "F_status"))
         self.assertIn(f"written: {CARDS[0]}", err)
         self.assertIn(f"not written: {CARDS[1]}, {CARDS[2]}", err)
+        self.assertIn(f"{CARDS[0]}: ", out)
+
+    def test_a_card_added_whose_field_github_refuses(self):
+        # Review, finding 1: the card is on the board then, and the message must say so
+        gh = GitHub(issues=CARDS, errors={"SetField"})
+        status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS[:2]], gh)
+        self.assertEqual(status, 1)
+        self.assertNotIn("Nothing was written", err)
+        self.assertIn(f"{CARDS[0]} was added to the board, its field not set", err)
+        self.assertIn(f"not written: {CARDS[1]}", err)
+
+    def test_only_items_written_are_counted(self):
+        # Review, finding 5
+        gh = GitHub(issues=CARDS, cards={"C_" + CARDS[0]: {"id": "PVTI_1", "values": {"F_ws": "w1"}}})
+        status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS[:2]], gh)
+        self.assertEqual(status, 0, err)
+        self.assertIn("1 item written on board 1 of uellue-bot; 1 unchanged.", out.splitlines())
+        gh = GitHub(issues=CARDS, cards={"C_" + CARDS[0]: {"id": "PVTI_1", "values": {"F_ws": "w1"}}},
+                    errors={("SetField", "PVTI_2")})
+        status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS], gh)
+        self.assertEqual(status, 1)
+        self.assertIn(f"unchanged: {CARDS[0]}", err)
+        self.assertIn(f"{CARDS[1]} was added to the board, its field not set", err)
+
+    def test_a_backslash_cannot_end_a_quoted_name(self):
+        # Review, finding 3
+        gh = GitHub(fields=fields(workstream=[{"id": "w1", "name": 'devvm\\", "guards'}]))
+        status, out, err = self.run_board(["fields", "uellue-bot", "1"], gh)
+        self.assertIn('"Workstream": "devvm\\\\\\", \\"guards"', out.splitlines())
 
     def test_a_value_already_set_is_not_written_again(self):
         gh = GitHub(cards={"C_uellue-bot/werkstatt#95": {"id": "PVTI_1", "values": {"F_status": "o1"}}})

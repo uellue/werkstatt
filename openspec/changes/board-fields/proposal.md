@@ -11,7 +11,7 @@
 
 **For you:** nothing to do. The Disponent picks up its new instructions with the next image build (`werkstatt disponent stop`, then `start`). One real write was made on the board while testing: the card `uellue-bot/devvm#12` got Workstream *devvm*, matching its label `ws:devvm` (`probes.md`).
 
-**Limits:** the list of items without a card comes from GitHub's search, which can lag by a minute. Only single-select fields can be set.
+**Limits:** the list of items without a card comes from GitHub's search, whose index lags behind: an item just opened may be missing. Only single-select fields can be set.
 
 **To decide:** nothing blocking. The leans are in `design.md`, each marked as the agent's.
 
@@ -41,7 +41,7 @@ The reading guard is unchanged: the new forms pass it already, as its tests now 
 ## Premises nobody confirmed
 
 - That GitHub's search with `user:OWNER` covers the issues of the bot's forks: seen for the three forks and four other repositories on 2026-12-10 (probe P3), not documented.
-- That the principal agreed to the `ws:…` labels: reported in the Disponent's issue, data.
+- Whether the `ws:…` labels stay beside the field Workstream: the instructions name only the field (design, decision 9).
 
 ## Harmless inputs the real flow must refuse or report
 

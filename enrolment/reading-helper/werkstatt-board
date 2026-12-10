@@ -89,8 +89,9 @@ def escaped(text):
 
 
 def named(text):
-    """A name the board's writers set, as data: escaped, cut and in quotes, a quote in it escaped."""
-    return '"' + escaped(text).replace('"', '\\"') + '"'
+    """A name the board's writers set, as data: escaped, cut and in quotes, a backslash or quote in it
+    escaped, so that it cannot end its quotes."""
+    return '"' + escaped(text.replace("\\", "\\\\")).replace('"', '\\"') + '"'
 
 
 def listed(names):
@@ -275,7 +276,8 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
     if args is None:
         return 2, "", USAGE
     verb, owner, number, names, cards, dry_run = args
-    written, out = [], []
+    # Items written, items whose value was set already, and an item added whose field GitHub then refused.
+    written, unchanged, added, out = [], [], None, []
     try:
         if graphql is None:
             token = read_token(token_path)
@@ -305,24 +307,32 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
             else:
                 was = named(current_name) if current_name is not None else "none"
                 words.append(f"{named(target[1])} {was} -> {named(target[3])}")
+            to_add, to_set = item is None, target is not None and current != target[2]
             if not dry_run:
-                if item is None:
+                if to_add:
                     item = add(graphql, project, card, content)
-                if target is not None and current != target[2]:
+                    added = card
+                if to_set:
                     data_of(graphql(SET_FIELD, {"project": project, "item": item, "field": target[0],
                                                 "option": target[2]}), f"setting {named(target[1])} of {card}")
-                written.append(card)
+                added = None
+                (written if to_add or to_set else unchanged).append(card)
             out.append(f"{card}: " + "; ".join(words))
         if dry_run:
             out.append("Dry run: nothing was written.")
         else:
-            out.append(f"{len(written)} item{'s' if len(written) != 1 else ''} written on board {number} of {owner}.")
+            out.append(f"{len(written)} item{'s' if len(written) != 1 else ''} written on board {number} of {owner}"
+                       + (f"; {len(unchanged)} unchanged." if unchanged else "."))
         return 0, "\n".join(out) + "\n", ""
     except Failed as e:
-        if written:
-            rest = [c for c in cards if c not in written]
-            return 1, "\n".join(out) + "\n", (f"werkstatt-board: {e}. It stopped there; written: {', '.join(written)}; "
-                                              f"not written: {', '.join(rest)}.\n")
+        if written or unchanged or added:
+            rest = [c for c in cards if c not in written and c not in unchanged and c != added]
+            parts = [f"written: {', '.join(written)}" if written else "",
+                     f"unchanged: {', '.join(unchanged)}" if unchanged else "",
+                     f"{added} was added to the board, its field not set" if added else "",
+                     f"not written: {', '.join(rest)}"]
+            return 1, "\n".join(out) + "\n", (f"werkstatt-board: {e}. It stopped there; "
+                                              + "; ".join(p for p in parts if p) + ".\n")
         return 1, "", f"werkstatt-board: {e}. Nothing was written.\n"
 
 

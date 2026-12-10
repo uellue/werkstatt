@@ -11,8 +11,10 @@ as  werkstatt-read --board uellue-bot 1 : per card its repository and number, st
 request so marked), Status, the values of the board's other single-select fields, labels,
 assignees, last update and title, the title marked by the rule for titles below; no text and no
 comment. A draft card's title is data. Then, apart, the open issues and pull requests of OWNER's
-repositories that have no card, as GitHub's search finds them (it can lag behind by a minute). It reads with the project token in ~/.config/werkstatt/project-token, which the
-Disponent's starter puts there from werkstatt disponent start, and keeps no first-seen copies.
+repositories that have no card, as GitHub's search finds them (an item just opened may be
+missing: the search's index lags behind). Labels, fields and their options are data, each in
+quotes and escaped. It reads with the project token in ~/.config/werkstatt/project-token, which
+the Disponent's starter puts there from werkstatt disponent start, and keeps no first-seen copies.
 
 Every line of a text starts with its mark. A line that starts without a mark is the helper's own:
 a header that says whose the next text is, or a note.
@@ -974,21 +976,35 @@ def dig_id(content):
 
 
 def named(text):
-    """A name someone else set (a label, a field, an option), as data: escaped, in quotes, a quote in it
-    escaped."""
-    return '"' + escaped(text).replace('"', '\\"') + '"'
+    """A name someone else set (a label, a field, an option), as data: escaped, in quotes, a backslash or
+    quote in it escaped, so that it cannot end its quotes."""
+    return '"' + escaped(text.replace("\\", "\\\\")).replace('"', '\\"') + '"'
+
+
+def list_notes(head, cont, parts, sep=", "):
+    """Note lines "head part, part, ...", going on in lines that start with cont, so that no line is cut
+    and a count at the end stays (only a single part longer than a line is cut, by note_line)."""
+    lines, line = [], head
+    for i, part in enumerate(parts):
+        if i and len(line) + len(sep) + len(part) > MAX_NOTE:
+            lines.append(line)
+            line = cont + part
+        else:
+            line += (sep if i else "") + part
+    return lines + [line]
 
 
 def field_notes(item):
     """The note of a card's single-select fields other than Status, or none."""
     values = need(item.get("fieldValues"), dict, "the field values of a card")
     nodes = need(values.get("nodes"), list, "the list of a card's field values")
-    pairs = [(v.get("field", {}).get("name"), v.get("name")) for v in nodes if isinstance(v, dict)]
+    pairs = [((v.get("field") if isinstance(v.get("field"), dict) else {}).get("name"), v.get("name"))
+             for v in nodes if isinstance(v, dict)]
     shown = [f"{named(f)} {named(o)}" for f, o in pairs if isinstance(f, str) and isinstance(o, str) and f != "Status"]
     more = values.get("totalCount") != len(nodes)
     if more:
         shown.append("and more values than the helper reads")
-    return ["fields (data): " + ", ".join(shown)] if shown else []
+    return list_notes("fields (data): ", "fields (data, cont.): ", shown) if shown else []
 
 
 def content_notes(c, accounts):
@@ -997,13 +1013,14 @@ def content_notes(c, accounts):
     names = [named(n["name"]) for n in labels["nodes"] if isinstance(n, dict) and isinstance(n.get("name"), str)]
     if labels["totalCount"] > len(names):
         names.append(f"and {labels['totalCount'] - len(names)} more the helper does not read")
-    notes = ["labels (data): " + ", ".join(names) if names else "labels: none"]
+    notes = list_notes("labels (data): ", "labels (data, cont.): ", names) if names else ["labels: none"]
     assignees = connection(c, "assignees", "the assignees of a card")
     if assignees["totalCount"] > len(assignees["nodes"]):
         notes.append(f"assigned to {assignees['totalCount']} accounts; the helper reads {len(assignees['nodes'])} "
                      "of them")
     elif assignees["nodes"]:
-        notes.append("assigned to " + "; ".join(account_label(a, accounts) for a in assignees["nodes"]))
+        notes += list_notes("assigned to ", "assigned to, cont.: ",
+                            [account_label(a, accounts) for a in assignees["nodes"]], sep="; ")
     else:
         notes.append("assigned to nobody")
     notes.append("last updated " + escaped(str(c.get("updatedAt"))))
