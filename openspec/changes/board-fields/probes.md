@@ -29,3 +29,10 @@ Nothing else was written: every other `werkstatt-board` call below ran with `--d
 - The first runs failed closed, each with status 1 and nothing printed: GitHub refuses the fragments on `Bot` and `Mannequin` inside a pull request's `assignees` (users only), and gh takes a GraphQL variable called `query` as the request's query. Both fixed; the stub tests cannot see either, so the variable's name is now tested.
 - Then: status 0, "90 cards and 31 open items without a card; 13 the principal's, 108 data, 0 doubtful, 0 not readable". The card of `uellue-bot/devvm#12` shows `fields (data): "Workstream" "devvm"` and `labels (data): "ws:devvm"`.
 - The search `user:uellue-bot is:open archived:false` gave all 121 open items it counted, in three requests, from seven repositories: the forks `werkstatt`, `devvm` and `skills` and `energymanager`, `modama`, `modama-formats`, `modama-formats-em`. The 31 without a card: 20 in `energymanager`, 6 in `modama`, one each in `modama-formats` and `modama-formats-em`, 3 in `werkstatt`.
+
+## The kaizen plugin in the Disponent's image (round 133)
+
+Run 2026-12-10 in `werkstatt-dev` by the directing session, rootless Podman, image built from f0659a9.
+
+- `podman build` with the pin's commit: passed; `/opt/kaizen/kaizen/skills` holds `debrief field-test hallway-test playbook requirements sync update walkthrough`, owned by root, mode 755.
+- A session in the image on this machine's Claude token, `claude -p --model claude-haiku-5-5 --plugin-dir /opt/kaizen/kaizen`, asked which kaizen skills it has: "kaizen:debrief, kaizen:field-test, kaizen:hallway-test, kaizen:playbook, kaizen:requirements, kaizen:walkthrough". `sync` and `update` were not named; whether they are hidden from the model or only invocable by the user was not checked. **Passed** for debrief and playbook.
