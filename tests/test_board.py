@@ -156,7 +156,7 @@ class Writes(Base):
         status, out, err = board.run(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
                                      token_path=os.path.join(self.tmp, "none"))
         self.assertEqual(status, 1)
-        self.assertIn("werkstatt project-token", err)
+        self.assertIn("werkstatt disponent token project", err)
 
     def test_the_token_reaches_gh_only_in_its_environment(self):
         seen = {}

@@ -10,8 +10,8 @@ Writes to the board (a GitHub Project) NUMBER of the user OWNER, such as uellue-
             the board's columns are listed
 The columns themselves are set in the browser. Read the board with  werkstatt-read --board OWNER NUMBER .
 
-It uses the project token in ~/.config/werkstatt/project-token (werkstatt project-token puts it
-there from the workstation), given to gh only as GH_TOKEN, and GitHub's GraphQL mutations: gh's
+It uses the project token in ~/.config/werkstatt/project-token (the Disponent's starter puts it
+there from werkstatt disponent start on the workstation), given to gh only as GH_TOKEN, and GitHub's GraphQL mutations: gh's
 own project commands ask for more scopes than the token has. It asks GitHub for ids and the
 board's column names only, never a title or a text. Exit status 0 when written, 1 when not, 2
 on wrong arguments.
@@ -74,10 +74,11 @@ def read_token(path):
         with os.fdopen(fd, "rb") as f:
             token = f.read(1024).decode("ascii").strip()
     except (OSError, UnicodeDecodeError):
-        raise Failed(f"there is no project token in {path}: on the workstation, run  werkstatt project-token -n "
-                     "NAME  for this machine")
+        raise Failed(f"there is no project token in {path}: the board is the Disponent's; on the workstation, "
+                     "werkstatt disponent token project  keeps its token and  werkstatt disponent start  passes it in")
     if not CLASSIC_TOKEN.fullmatch(token):
-        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt project-token -n NAME  again")
+        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt disponent token project  "
+                     "again, then restart the Disponent")
     return token
 
 

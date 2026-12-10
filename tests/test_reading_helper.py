@@ -1258,7 +1258,7 @@ class Board(Reading):
         status, out, err = helper.read(list(BOARD_ARGS), accounts_path=self.accounts, folder=self.folder,
                                        project_token=os.path.join(self.tmp, "none"))
         self.assertEqual((status, out), (1, ""))
-        self.assertIn("werkstatt project-token", err)
+        self.assertIn("werkstatt disponent token project", err)
 
     def test_the_query_within_githubs_node_limit(self):
         self.assertLessEqual(node_cost(helper.BOARD_QUERY), 500_000)

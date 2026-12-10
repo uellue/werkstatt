@@ -1,8 +1,8 @@
 #!/usr/bin/env -S python3 -I
 """werkstatt init | create -n NAME --from URL [--add-repo URL ...] | add -n NAME --add-repo URL ...
-          | project-token -n NAME
+          | disponent token claude|github|project | disponent start|stop|attach|status
 
-Sets up agent machines for Werkstatt from the workstation.
+Sets up agent machines for Werkstatt from the workstation, and the Disponent.
 
   werkstatt init      take the bot's administrative token (a classic token with the scope
                       repo, kept in ~/.config/werkstatt/bot-token) and write the settings,
@@ -10,15 +10,15 @@ Sets up agent machines for Werkstatt from the workstation.
   werkstatt create    prepare the bot's fork of each public repository, make the agent machine
                       with devvm, enrol it, put its GitHub token in, run werkstatt-done
   werkstatt add       bring one more repository into an existing agent machine
-  werkstatt project-token
-                      give an agent machine a token for the bot's board (a classic token
-                      with the scope project only)
+  werkstatt disponent keep the Disponent's three tokens on the workstation, and start, stop,
+                      attach to or check the Disponent, the one session that keeps the board,
+                      in a container of its own (rootless Podman)
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
 which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claude token's file
 at y); after a stop, run the same command again and it goes on.
 
-  werkstatt init --help, create --help, add --help: what each does.
+  werkstatt init --help, create --help, add --help, disponent --help: what each does.
   werkstatt --version: the commit it runs from, its date, and whether it is a release.
 First: werkstatt init
 """
@@ -1841,20 +1841,43 @@ def add(argv):
     return run_steps(c)
 
 
-HELP_PROJECT_TOKEN = """werkstatt project-token -n NAME
+HELP_DISPONENT = """werkstatt disponent token claude|github|project
+werkstatt disponent start|stop|attach|status
 
-Gives the agent machine NAME a token for the bot's projects (its board): a classic token of the
-bot with the scope project and nothing more, since GitHub offers no permission for a user's
-projects in fine-grained tokens. [project-token]: it prints a link to GitHub's form; open it in
-the browser profile logged in as the bot, choose an expiration, make the token and paste it (not
-shown). A token of another account, or with any other scope, is refused. [token-in] y sends it
-into the machine on standard input, to ~/.config/werkstatt/project-token there (mode 600),
-replacing an earlier one; gh's own login in the machine is not changed. One token per machine,
-so that each is deleted alone.
+The Disponent is the one Claude Code session that keeps the bot's board: in a container of its
+own, made from this checkout with rootless Podman (image werkstatt-disponent, its home in the
+volume werkstatt-disponent-home, so that its memory and sessions survive a stop). docs/disponent.md
+says how to use it.
 
-Undo: as the bot, delete the token at https://github.com/settings/tokens.
+  token claude    the Claude token it works with, made by  claude setup-token  (sk-ant-oat01-…)
+  token github    a fine-grained token of the bot for all its repositories: Issues read and write,
+                  Pull requests read, Contents read, Metadata read, nothing else; it prints the
+                  link to GitHub's form
+  token project   a classic token of the bot with the scope project and nothing more, for the
+                  board; it prints the link to GitHub's form
+Each is pasted (not shown), checked (a token of another kind or account is refused), and at
+[write] y kept in ~/.config/werkstatt/disponent/KIND-token (mode 600), replacing an earlier one.
+A new token reaches the Disponent at its next start.
+
+  start   builds the image (podman build, from this checkout) and starts the container; the
+          three tokens reach it only in its environment. Refused while a token is missing.
+  attach  attaches your terminal to its session (tmux; Ctrl-b d detaches, the session goes on)
+  status  whether it runs; its Claude credential, whether a full login is in (after /login for
+          Remote Control: /logout once you no longer need it), and its memory
+  stop    stops the container; the volume stays
+
+Undo: werkstatt disponent stop; podman volume rm werkstatt-disponent-home deletes its memory and
+sessions; rm ~/.config/werkstatt/disponent/*-token, and as the bot delete the GitHub tokens on
+GitHub.
 """
-PROJECT_TOKEN_FILE = ".config/werkstatt/project-token"
+CONTAINER = IMAGE = "werkstatt-disponent"
+VOLUME = "werkstatt-disponent-home"
+TMUX_SESSION = "disponent"
+FINE_GRAINED_NEW = TOKENS_PAGE + "/new"
+# What claude setup-token prints: a long-lived OAuth token (sk-ant-oat01-…); an API key is sk-ant-api03-…
+CLAUDE_TOKEN = re.compile(r"sk-ant-oat01-[A-Za-z0-9_-]{20,255}")
+# The variable each token reaches the container in
+TOKEN_VARIABLES = {"claude": "CLAUDE_CODE_OAUTH_TOKEN", "github": "GH_TOKEN", "project": "WERKSTATT_PROJECT_TOKEN"}
 
 
 def project_token_why(token, bot_id):
@@ -1876,55 +1899,235 @@ def project_token_why(token, bot_id):
     return None
 
 
-def project_token(argv):
-    if argv in (["-h"], ["--help"]):
-        print(HELP_PROJECT_TOKEN, end="")
-        return 0
-    given = parse("project-token", argv, ("-n",))
-    if given is None:
-        return 2
-    if len(given["-n"]) != 1 or not VM_NAME.fullmatch(given["-n"][0]):
-        print("werkstatt project-token takes -n NAME once, the name of an agent machine (see werkstatt "
-              "project-token --help). Nothing was sent.", file=sys.stderr)
-        return 2
-    name = given["-n"][0]
+def github_token_why(token, bot_id):
+    """None for a fine-grained token of the bot, else the reason. What it may do is not asked: GitHub has no
+    endpoint that lists a fine-grained token's permissions (see DANGEROUS_REPO)."""
+    if not token.startswith("github_pat_"):
+        return "This is not a fine-grained personal access token, which starts with github_pat_"
+    if not TOKEN_CHARS.fullmatch(token):
+        return "This is not a token: it holds other characters than letters, digits and _"
+    status, _, data = gh_api("token", "user", token=token)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+        return f"GitHub does not take this token (answer {status})"
+    if str(data["id"]) != bot_id:
+        return f"This is a token of {shown(data.get('login'))}, not the bot's; make it logged in as the bot"
+    return None
+
+
+def claude_token_why(token, bot_id):
+    if not CLAUDE_TOKEN.fullmatch(token):
+        return ("This is not the form claude setup-token prints (sk-ant-oat01- and letters, digits, - and _); "
+                "run claude setup-token, logged in to the Claude account the Disponent is to use")
+    return None
+
+
+def disponent_dir():
+    return os.path.join(config_dir(), "disponent")
+
+
+def disponent_token_path(kind):
+    return os.path.join(disponent_dir(), f"{kind}-token")
+
+
+def refuse_disponent_links():
+    for path in (config_dir(), disponent_dir()):
+        if os.path.islink(path):
+            raise Stop(f"{path} is a symbolic link; werkstatt does not keep the Disponent's tokens through one. "
+                       "Remove the link and run the command again.")
+
+
+def read_disponent_token(kind):
+    """The token in its file: a regular file of this user's, mode 600, never through a link, in its form."""
+    path = disponent_token_path(kind)
+    refuse_disponent_links()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError as e:
+        raise Stop(f"Cannot read {path}: {shown(e.strerror)}. Run werkstatt disponent token {kind}.")
+    with os.fdopen(fd, encoding="ascii", errors="replace") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+            raise Stop(f"{path} is not a file of yours that only you can read (mode 600). Run werkstatt disponent "
+                       f"token {kind}.")
+        token = f.read(1024).strip()
+    form = CLAUDE_TOKEN if kind == "claude" else TOKEN_CHARS
+    if not form.fullmatch(token):
+        raise Stop(f"{path} holds no token. Run werkstatt disponent token {kind}.")
+    return token
+
+
+def write_disponent_token(kind, token):
+    """KIND-token, mode 600, in a folder of mode 700, made new beside it (O_EXCL, never through a link) and
+    renamed into place."""
+    refuse_disponent_links()
+    os.makedirs(disponent_dir(), mode=0o700, exist_ok=True)
+    refuse_disponent_links()
+    os.chmod(disponent_dir(), 0o700)
+    tmp = os.path.join(disponent_dir(), f".{kind}-token-{os.getpid()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(token + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, disponent_token_path(kind))
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def disponent_token(kind):
     settings = settings_checked()
-    if devvm(["-n", name, "status"], stdin=subprocess.DEVNULL, capture_output=True,
-             timeout=API_TIMEOUT).returncode != 0:
-        raise Stop(f"devvm knows no machine {name}. Nothing was sent.")
     date = datetime.date.today().isoformat()
-    link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
-        [("scopes", "project"), ("description", f"Werkstatt board, {name}, {date}")])
-    say(f"[project-token] A token for the bot's board in {name}: open this link in the browser profile where you "
-        "are logged in as the bot:")
-    say(link)
-    say("[project-token] It asks for a classic token with the scope project and nothing more; choose an "
-        "expiration, Generate token, copy it.")
+    if kind == "claude":
+        say("[claude-token] The Claude token the Disponent works with. Make it with  claude setup-token  on any "
+            "machine with Claude Code, logged in to the Claude account the Disponent is to use, outside any "
+            "recording (it prints the token).")
+        prompt, why_of = "Paste the Claude token (sk-ant-oat01-…; it is not shown)", claude_token_why
+    elif kind == "github":
+        say("[github-token] The Disponent's GitHub token: open this link in the browser profile where you are "
+            "logged in as the bot:")
+        say(FINE_GRAINED_NEW)
+        say("[github-token] Choose: Resource owner the bot; Repository access: All repositories; Repository "
+            "permissions: Issues: read and write, Pull requests: read, Contents: read, Metadata: read; nothing "
+            "else, so that it cannot push. Choose an expiration, Generate token, copy it.")
+        prompt, why_of = "Paste the bot's fine-grained token (github_pat_…; it is not shown)", github_token_why
+    else:
+        link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
+            [("scopes", "project"), ("description", f"Werkstatt board, the Disponent, {date}")])
+        say("[project-token] The Disponent's token for the bot's board: open this link in the browser profile "
+            "where you are logged in as the bot:")
+        say(link)
+        say("[project-token] It asks for a classic token with the scope project and nothing more; choose an "
+            "expiration, Generate token, copy it.")
+        prompt, why_of = "Paste the bot's classic token (ghp_…; it is not shown)", project_token_why
+    name = f"{kind}-token"
     while True:
-        token = read_secret("project-token", "Paste the bot's classic token (ghp_…; it is not shown), or an empty "
-                            "line to stop")
+        token = read_secret(name, f"{prompt}, or an empty line to stop")
         if not token:
-            raise Stop("No token was pasted; nothing was sent.")
-        why = project_token_why(token, settings["WERKSTATT_BOT_ID"])
+            raise Stop("No token was pasted; nothing was written.")
+        why = why_of(token, settings["WERKSTATT_BOT_ID"])
         if why is None:
             break
-        say(f"[project-token] {why}; it was not kept. Paste another one.")
-    confirm("token-in", f"Send the token into {name} on standard input, to ~/{PROJECT_TOKEN_FILE} there?")
-    # rm first: a .new file left by a failed run would keep its mode
-    store = (f"umask 077 && mkdir -p ~/.config/werkstatt && rm -f ~/{PROJECT_TOKEN_FILE}.new && "
-             f"cat > ~/{PROJECT_TOKEN_FILE}.new && "
-             f"mv -f ~/{PROJECT_TOKEN_FILE}.new ~/{PROJECT_TOKEN_FILE}")
-    proc = devvm(["-n", name, "ssh", store], input=(token + "\n").encode(), capture_output=True,
-                 timeout=API_TIMEOUT * 5)
-    token = None
-    if proc.returncode != 0:
-        for line in (proc.stdout + proc.stderr)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
-            say(shown(line))
-        raise Stop(f"Storing the token in {name} ended with status {proc.returncode}; as the bot, delete the "
-                   f"token at {CLASSIC_TOKENS} and make a new one.")
-    say(f"[token-in] The token is in ~/{PROJECT_TOKEN_FILE} in {name}; the machine's later snapshots hold it. "
-        f"If it leaks, the bot deletes it at {CLASSIC_TOKENS}.")
+        say(f"[{name}] {why}; it was not kept. Paste another one.")
+    path = disponent_token_path(kind)
+    confirm("write", f"Keep the token in {path} (mode 600){', replacing the one there' if os.path.lexists(path) else ''}?")
+    write_disponent_token(kind, token)
+    say(f"[write] The token is in {path}. It reaches the Disponent at its next start: werkstatt disponent start "
+        "(after werkstatt disponent stop if it runs).")
     return 0
+
+
+def podman(args, **kw):
+    """podman with Werkstatt's environment, without gh's variables; extra variables only as given."""
+    env = kw.pop("env", None) or child_env()
+    try:
+        return subprocess.run(["podman", *args], env=env, **kw)
+    except FileNotFoundError:
+        raise Stop("podman is not installed or not on PATH; the Disponent runs in a container of rootless Podman "
+                   "(Debian: sudo apt install podman).")
+    except subprocess.TimeoutExpired:
+        raise Stop(f"podman {args[0]} did not finish in time.")
+
+
+def disponent_running():
+    proc = podman(["ps", "--filter", f"name=^{CONTAINER}$", "--format", "{{.Names}}"], stdin=subprocess.DEVNULL,
+                  capture_output=True, timeout=API_TIMEOUT)
+    if proc.returncode != 0:
+        raise Stop(f"podman ps failed: {shown(proc.stderr.decode('utf-8', 'replace')) or proc.returncode}")
+    return CONTAINER in proc.stdout.decode("utf-8", "replace").split()
+
+
+ATTACH_HINT = "werkstatt disponent attach (Ctrl-b d detaches; the session goes on)"
+
+
+def disponent_start():
+    missing = [kind for kind in TOKEN_VARIABLES if not os.path.lexists(disponent_token_path(kind))]
+    if missing:
+        raise Stop("The Disponent starts only with its three tokens. Missing: "
+                   + "; ".join(f"{disponent_token_path(k)} (werkstatt disponent token {k})" for k in missing)
+                   + ". Nothing was started.")
+    tokens = {kind: read_disponent_token(kind) for kind in TOKEN_VARIABLES}
+    settings = settings_checked()
+    if disponent_running():
+        say(f"The Disponent runs already. Attach to it: {ATTACH_HINT}")
+        return 0
+    checkout = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    say(f"Building the image {IMAGE} from {checkout} (podman build; the first build takes some minutes):")
+    proc = podman(["build", "-t", IMAGE, "-f", os.path.join(checkout, "enrolment", "disponent", "Containerfile"),
+                   "--build-arg", f"PRINCIPAL_ID={settings['WERKSTATT_PRINCIPAL_ID']}",
+                   "--build-arg", f"PRINCIPAL_LOGIN={settings['WERKSTATT_PRINCIPAL_LOGIN']}", checkout],
+                  stdin=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        raise Stop(f"podman build ended with status {proc.returncode}; nothing was started.", proc.returncode)
+    # The tokens' values only in podman's environment: -e NAME without a value takes it from there
+    env = child_env(**{TOKEN_VARIABLES[k]: tokens[k] for k in TOKEN_VARIABLES})
+    args = ["run", "--rm", "-d", "--name", CONTAINER]
+    for name in TOKEN_VARIABLES.values():
+        args += ["-e", name]
+    args += ["-e", "TERM", "-v", f"{VOLUME}:/home/disponent", IMAGE]
+    proc = podman(args, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT * 5)
+    tokens = env = None
+    if proc.returncode != 0:
+        for line in proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+            say(shown(line))
+        raise Stop(f"podman run ended with status {proc.returncode}; the Disponent did not start.", proc.returncode)
+    say(f"The Disponent runs in the container {CONTAINER}, its home in the volume {VOLUME}.")
+    say(f"Attach to it: {ATTACH_HINT}")
+    return 0
+
+
+def disponent_stop():
+    if not disponent_running():
+        say("The Disponent is not running.")
+        return 0
+    proc = podman(["stop", CONTAINER], stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+    if proc.returncode != 0:
+        raise Stop(f"podman stop failed: {shown(proc.stderr.decode('utf-8', 'replace')) or proc.returncode}")
+    say(f"The Disponent stopped; its volume {VOLUME} stays. Start it again: werkstatt disponent start")
+    return 0
+
+
+def disponent_attach():
+    if not disponent_running():
+        raise Stop("The Disponent is not running. Start it: werkstatt disponent start")
+    return podman(["exec", "-it", CONTAINER, "tmux", "attach", "-t", TMUX_SESSION]).returncode
+
+
+def disponent_status():
+    if not disponent_running():
+        say("The Disponent is not running. Start it: werkstatt disponent start")
+        return 0
+    say(f"The Disponent runs in the container {CONTAINER}.")
+    proc = podman(["exec", CONTAINER, "disponent-start", "--status"], stdin=subprocess.DEVNULL,
+                  capture_output=True, timeout=API_TIMEOUT * 2)
+    lines = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
+    for line in lines:
+        say(shown(line, 400))
+    if proc.returncode != 0:
+        raise Stop(f"Its status could not be read (podman exec ended with status {proc.returncode}: "
+                   f"{shown(proc.stderr.decode('utf-8', 'replace'))}).")
+    if any(line.startswith("Full login: yes") for line in lines):
+        say("A full login of your Claude account is in the Disponent. While it is in, a turned Disponent reaches "
+            "whatever your account reaches. When Remote Control is no longer needed: werkstatt disponent attach, "
+            "then /logout (it ends the session; werkstatt disponent start resumes it on its token).")
+    return 0
+
+
+def disponent(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_DISPONENT, end="")
+        return 0
+    if len(argv) == 2 and argv[0] == "token" and argv[1] in TOKEN_VARIABLES:
+        return disponent_token(argv[1])
+    acts = {"start": disponent_start, "stop": disponent_stop, "attach": disponent_attach,
+            "status": disponent_status}
+    if len(argv) == 1 and argv[0] in acts:
+        return acts[argv[0]]()
+    print("werkstatt disponent takes token claude|github|project, or one of start, stop, attach and status "
+          "(see werkstatt disponent --help).", file=sys.stderr)
+    return 2
 
 
 def version():
@@ -1976,15 +2179,15 @@ def main(argv):
             return create(argv[1:])
         if argv[0] == "add":
             return add(argv[1:])
-        if argv[0] == "project-token":
-            return project_token(argv[1:])
+        if argv[0] == "disponent":
+            return disponent(argv[1:])
     except Stop as e:
         print(str(e), file=sys.stderr)
         return e.status
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         return 130
-    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create, add and project-token (werkstatt --help)",
+    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create, add and disponent (werkstatt --help)",
           file=sys.stderr)
     return 2
 

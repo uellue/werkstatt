@@ -9,8 +9,8 @@ comments, with every text marked by whose it is. Read tracker text only with thi
 With --board it prints the cards of the board (a GitHub Project) NUMBER of the user OWNER, such
 as  werkstatt-read --board uellue-bot 1 : per card its repository and number, state, Status and
 title, the title marked by the rule for titles below; no text and no comment. A draft card's
-title is data. It reads with the project token in ~/.config/werkstatt/project-token, which
-werkstatt project-token puts there from the workstation, and keeps no first-seen copies.
+title is data. It reads with the project token in ~/.config/werkstatt/project-token, which the
+Disponent's starter puts there from werkstatt disponent start, and keeps no first-seen copies.
 
 Every line of a text starts with its mark. A line that starts without a mark is the helper's own:
 a header that says whose the next text is, or a note.
@@ -1024,11 +1024,11 @@ def read_project_token(path):
     try:
         token = read_regular_file(path).strip()
     except (OSError, UnicodeDecodeError):
-        raise Failed(f"there is no project token in {path}: on the workstation, run  werkstatt project-token -n "
-                     "NAME  for this machine")
+        raise Failed(f"there is no project token in {path}: the board is the Disponent's; on the workstation, "
+                     "werkstatt disponent token project  keeps its token and  werkstatt disponent start  passes it in")
     if not CLASSIC_TOKEN.fullmatch(token):
-        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt project-token -n NAME  "
-                     "again")
+        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt disponent token project  "
+                     "again, then restart the Disponent")
     return token
 
 

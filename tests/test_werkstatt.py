@@ -165,7 +165,7 @@ class Base(unittest.TestCase):
         os.makedirs(self.home)
         self.stubs = os.path.join(self.tmp, "stubs")
         os.mkdir(self.stubs)
-        for name in ("gh", "devvm", "git", "curl"):
+        for name in ("gh", "devvm", "git", "curl", "podman"):
             path = os.path.join(self.stubs, name)
             with open(path, "w") as f:
                 f.write(f'#!/bin/sh\nexec {sys.executable} -I {FAKE} {name} "$@"\n')
@@ -173,9 +173,9 @@ class Base(unittest.TestCase):
         self.state_file = os.path.join(self.tmp, "state.json")
         self.record_file = os.path.join(self.tmp, "record.jsonl")
         self.set_state(base_state())
-        # The stand-ins must be what the command finds, never the machine's own gh, nor a curl that
-        # reaches the network
-        for name in ("gh", "curl"):
+        # The stand-ins must be what the command finds, never the machine's own gh or podman, nor a curl
+        # that reaches the network
+        for name in ("gh", "curl", "podman"):
             found = shutil.which(name, path=self.env()["PATH"])
             if found != os.path.join(self.stubs, name):
                 raise RuntimeError(f"the stand-in {name} is not found first on the test's PATH, but {found}; stopping")
@@ -2288,105 +2288,301 @@ class CurrentFolder(Base):
 PROJECT_TOKEN = "ghp_PROJECTONLY0123456789abcdef"
 
 
-class ProjectToken(Base):
-    """werkstatt project-token; scenarios of openspec/changes/board-reading/specs/board/spec.md."""
+CLAUDE_TOKEN = "sk-ant-oat01-STUBCLAUDETOKEN_0123456789-abcdef"
+TOKEN_NAMES = {"claude": "CLAUDE_CODE_OAUTH_TOKEN", "github": "GH_TOKEN", "project": "WERKSTATT_PROJECT_TOKEN"}
+TOKENS = {"claude": CLAUDE_TOKEN, "github": GOOD, "project": PROJECT_TOKEN}
+
+
+class Disponent(Base):
+    """werkstatt disponent; scenarios of openspec/changes/disponent/specs/disponent/spec.md and the
+    board's token of openspec/changes/board-reading/specs/board/spec.md, which moved here (decision 8)."""
 
     def setUp(self):
         super().setUp()
         self.write_settings()
+        self.folder = os.path.join(self.conf, "disponent")
 
-        def machine(s):
-            s["vms"] = {"agent-1": {"remote": "https://github.com/egg-bot/project"}}
+        def tokens(s):
             s["tokens"][PROJECT_TOKEN] = {"login": "egg-bot", "scopes": "project"}
             s["tokens"]["ghp_PROJECTREPO0123456789abcdef"] = {"login": "egg-bot", "scopes": "project, repo"}
             s["tokens"]["ghp_READPROJECT0123456789abcdef"] = {"login": "egg-bot", "scopes": "read:project"}
             s["tokens"]["ghp_SOMEONES0123456789abcdef"] = {"login": "someone", "scopes": "project"}
-        self.change_state(machine)
+        self.change_state(tokens)
 
-    def run_it(self, answers, args=("project-token", "-n", "agent-1"), **kw):
-        return Session(self, list(args), answers, **kw)
+    def run_it(self, args, answers=None, **kw):
+        return Session(self, ["disponent", *args], answers or {}, **kw)
 
-    def check_token_only_sent_in(self):
-        """The project token reaches only gh's GH_TOKEN and the store's standard input."""
+    def token_file(self, kind):
+        return os.path.join(self.folder, f"{kind}-token")
+
+    def place_tokens(self, kinds=("claude", "github", "project"), mode=0o600):
+        os.makedirs(self.folder, mode=0o700, exist_ok=True)
+        for kind in kinds:
+            fd = os.open(self.token_file(kind), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            with os.fdopen(fd, "w") as f:
+                f.write(TOKENS[kind] + "\n")
+            os.chmod(self.token_file(kind), mode)
+
+    def check_tokens_kept_in(self, out):
+        """No token in any argument, standard input or output; in an environment only as gh's GH_TOKEN
+        (the check) and as the three variables of podman run."""
+        self.assertFalse(any(t in out for t in TOKENS.values()), out)
         for r in self.records():
-            self.assertNotIn(PROJECT_TOKEN, json.dumps(r["args"]), r["args"])
-            if PROJECT_TOKEN in r["stdin"]:
-                self.assertEqual((r["prog"], r["args"][:3]), ("devvm", ["-n", "agent-1", "ssh"]), r["args"])
-            where = [k for k, v in r["env"].items() if PROJECT_TOKEN in v]
-            if where:
-                self.assertEqual((r["prog"], where), ("gh", ["GH_TOKEN"]), r["args"])
+            text = json.dumps(r["args"]) + r["stdin"]
+            self.assertFalse(any(t in text for t in TOKENS.values()), r["args"])
+            for kind, token in TOKENS.items():
+                where = sorted(k for k, v in r["env"].items() if token in v)
+                if not where:
+                    continue
+                if r["prog"] == "podman":
+                    self.assertEqual(r["args"][0], "run", r["args"])
+                    self.assertEqual(where, [TOKEN_NAMES[kind]], r["args"])
+                else:
+                    self.assertEqual((r["prog"], where, r["args"][0]), ("gh", ["GH_TOKEN"], "api"), r["args"])
 
-    def test_a_token_with_only_project_is_sent_in(self):
-        # Scenario "A token with only `project`"
-        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"})
+    # --- werkstatt disponent token ---
+
+    def test_a_project_token_with_only_project_is_kept(self):
+        # Scenario "A token with only `project`" of board-reading, now kept for the Disponent
+        s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": "y"})
         self.assertEqual(s.status, 0, s.out)
-        vm = self.state()["vms"]["agent-1"]
-        self.assertEqual(vm["project_token"], PROJECT_TOKEN + "\n")
-        self.assertIn("umask 077", vm["project_token_command"])
-        self.assertNotIn(PROJECT_TOKEN, s.out)
+        with open(self.token_file("project")) as f:
+            self.assertEqual(f.read().strip(), PROJECT_TOKEN)
+        self.assertEqual(stat.S_IMODE(os.stat(self.token_file("project")).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
         self.assertIn("scopes=project", s.out)
-        self.assertIn("snapshots", s.last_lines(3))
-        self.assertIn("https://github.com/settings/tokens", s.last_lines(3))
-        self.check_token_only_sent_in()
+        self.assertIn("werkstatt disponent start", s.last_lines(3))
+        self.check_tokens_kept_in(s.out)
+        self.assertEqual(self.calls("podman"), [])
 
-    def test_a_token_with_more_scopes_is_refused(self):
+    def test_a_project_token_with_more_scopes_is_refused(self):
         # Scenario "A token with more scopes"
-        s = self.run_it({"project-token": ["ghp_PROJECTREPO0123456789abcdef", ""]})
+        s = self.run_it(["token", "project"], {"project-token": ["ghp_PROJECTREPO0123456789abcdef", ""]})
         self.assertNotEqual(s.status, 0, s.out)
-        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+        self.assertFalse(os.path.exists(self.token_file("project")))
         self.assertIn("the scopes project, repo", s.out)
         self.assertIn("with the scope project and nothing more", s.out)
         self.assertEqual(s.asked, ["project-token", "project-token"])
 
-    def test_read_project_alone_is_refused(self):
-        s = self.run_it({"project-token": ["ghp_READPROJECT0123456789abcdef", ""]})
-        self.assertNotEqual(s.status, 0, s.out)
-        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+    def test_project_tokens_of_other_kinds_are_refused(self):
+        why = {}
+        for token in ("ghp_READPROJECT0123456789abcdef", "ghp_SOMEONES0123456789abcdef", GOOD, CLAUDE_TOKEN):
+            s = self.run_it(["token", "project"], {"project-token": [token, ""]})
+            self.assertNotEqual(s.status, 0, (token, s.out))
+            self.assertFalse(os.path.exists(self.token_file("project")), token)
+            why[token] = s.out
+        self.assertIn("not the bot's", why["ghp_SOMEONES0123456789abcdef"])
+        self.assertIn("fine-grained", why[GOOD])
 
-    def test_another_accounts_token_is_refused(self):
-        s = self.run_it({"project-token": ["ghp_SOMEONES0123456789abcdef", ""]})
+    def test_a_github_token_of_the_bot_is_kept(self):
+        s = self.run_it(["token", "github"], {"github-token": GOOD, "write": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        with open(self.token_file("github")) as f:
+            self.assertEqual(f.read().strip(), GOOD)
+        self.assertEqual(stat.S_IMODE(os.stat(self.token_file("github")).st_mode), 0o600)
+        self.assertIn("https://github.com/settings/personal-access-tokens/new", s.out)
+        for permission in ("All repositories", "Issues: read and write", "Pull requests: read",
+                           "Contents: read", "Metadata: read"):
+            self.assertIn(permission, s.out)
+        self.check_tokens_kept_in(s.out)
+
+    def test_github_tokens_of_other_kinds_are_refused(self):
+        s = self.run_it(["token", "github"], {"github-token": ["github_pat_OTHER0123456789", ""]})
         self.assertNotEqual(s.status, 0, s.out)
         self.assertIn("not the bot's", s.out)
-        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
+        self.assertFalse(os.path.exists(self.token_file("github")))
+        before = len(self.calls("gh"))
+        for token in (PROJECT_TOKEN, CLAUDE_TOKEN):
+            s = self.run_it(["token", "github"], {"github-token": [token, ""]})
+            self.assertNotEqual(s.status, 0, (token, s.out))
+            self.assertIn("fine-grained", s.out)
+        self.assertEqual(len(self.calls("gh")), before)   # refused by its form, before GitHub is asked
+        self.assertFalse(os.path.exists(self.token_file("github")))
 
-    def test_a_fine_grained_token_is_refused(self):
-        s = self.run_it({"project-token": [GOOD, ""]})
-        self.assertNotEqual(s.status, 0, s.out)
-        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
-        self.assertEqual(self.calls("gh"), [])   # refused by its form, before GitHub is asked
+    def test_a_claude_token_is_kept(self):
+        s = self.run_it(["token", "claude"], {"claude-token": CLAUDE_TOKEN, "write": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        with open(self.token_file("claude")) as f:
+            self.assertEqual(f.read().strip(), CLAUDE_TOKEN)
+        self.assertIn("claude setup-token", s.out)
+        self.check_tokens_kept_in(s.out)
 
-    def test_the_answer_no_sends_nothing(self):
-        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "n"})
-        self.assertNotEqual(s.status, 0, s.out)
-        self.assertNotIn("project_token", self.state()["vms"]["agent-1"])
-        self.check_token_only_sent_in()
+    def test_claude_tokens_of_other_kinds_are_refused(self):
+        for token in (PROJECT_TOKEN, GOOD, "sk-ant-api03-STUBAPIKEY_0123456789abcdef"):
+            s = self.run_it(["token", "claude"], {"claude-token": [token, ""]})
+            self.assertNotEqual(s.status, 0, (token, s.out))
+            self.assertIn("claude setup-token", s.out)
+        self.assertFalse(os.path.exists(self.token_file("claude")))
+        self.assertEqual(self.calls("gh"), [])
 
-    def test_a_machine_that_does_not_exist(self):
-        s = self.run_it({}, args=("project-token", "-n", "agent-2"))
+    def test_the_answer_no_writes_nothing(self):
+        s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": "n"})
         self.assertNotEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked, [])
-        self.assertIn("agent-2", s.out)
+        self.assertFalse(os.path.exists(self.token_file("project")))
+        self.check_tokens_kept_in(s.out)
 
-    def test_the_store_fails(self):
-        self.change_state(lambda st: st.update(project_token_status=1))
-        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"})
-        self.assertNotEqual(s.status, 0, s.out)
-        self.assertNotIn(PROJECT_TOKEN, s.out)
+    def test_a_new_token_replaces_the_old_one(self):
+        self.place_tokens(("claude",))
+        other = "sk-ant-oat01-ANOTHERCLAUDETOKEN_0123456789"
+        s = self.run_it(["token", "claude"], {"claude-token": other, "write": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        with open(self.token_file("claude")) as f:
+            self.assertEqual(f.read().strip(), other)
+        self.assertEqual(os.listdir(self.folder), ["claude-token"])
 
     def test_the_token_is_not_echoed_at_a_terminal(self):
-        s = self.run_it({"project-token": PROJECT_TOKEN, "token-in": "y"}, tty=True)
+        s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": "y"}, tty=True)
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn(PROJECT_TOKEN, s.out)
 
+    def test_a_linked_token_folder_is_refused(self):
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.mkdir(elsewhere)
+        os.symlink(elsewhere, self.folder)
+        s = self.run_it(["token", "claude"], {"claude-token": CLAUDE_TOKEN, "write": "y"})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertEqual(os.listdir(elsewhere), [])
+
+    # --- werkstatt disponent start, stop, attach, status ---
+
+    def test_start_refuses_without_the_tokens(self):
+        self.place_tokens(("github",))
+        s = self.run_it(["start"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("werkstatt disponent token claude", s.out)
+        self.assertIn("werkstatt disponent token project", s.out)
+        self.assertNotIn("werkstatt disponent token github", s.out)
+        self.assertEqual(self.calls("podman"), [])
+
+    def test_start_refuses_a_token_file_others_can_read(self):
+        self.place_tokens()
+        os.chmod(self.token_file("github"), 0o644)
+        s = self.run_it(["start"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("github-token", s.out)
+        self.assertEqual(self.calls("podman"), [])
+
+    def test_start_builds_and_runs_with_the_tokens_in_the_environment_only(self):
+        self.place_tokens()
+        s = self.run_it(["start"])
+        self.assertEqual(s.status, 0, s.out)
+        calls = [r["args"] for r in self.calls("podman")]
+        build = next(a for a in calls if a[0] == "build")
+        self.assertIn("PRINCIPAL_ID=111", build)
+        self.assertIn("PRINCIPAL_LOGIN=me", build)
+        self.assertEqual(build[build.index("-f") + 1], os.path.join(REPO, "enrolment", "disponent", "Containerfile"))
+        self.assertEqual(build[build.index("-t") + 1], "werkstatt-disponent")
+        self.assertEqual(build[-1], REPO)
+        run = next(r for r in self.calls("podman") if r["args"][0] == "run")
+        self.assertEqual(run["args"], ["run", "--rm", "-d", "--name", "werkstatt-disponent",
+                                       "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "GH_TOKEN",
+                                       "-e", "WERKSTATT_PROJECT_TOKEN", "-e", "TERM",
+                                       "-v", "werkstatt-disponent-home:/home/disponent", "werkstatt-disponent"])
+        for kind, name in TOKEN_NAMES.items():
+            self.assertEqual(run["env"][name], TOKENS[kind])
+        self.assertLess(calls.index(build), calls.index(run["args"]))
+        self.assertTrue(self.state()["podman"]["running"])
+        self.assertIn("werkstatt disponent attach", s.last_lines(3))
+        self.check_tokens_kept_in(s.out)
+
+    def test_start_when_it_runs_already(self):
+        self.place_tokens()
+        self.change_state(lambda st: st.update(podman={"running": True}))
+        s = self.run_it(["start"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("runs already", s.out)
+        self.assertIn("werkstatt disponent attach", s.out)
+        self.assertEqual([r["args"][0] for r in self.calls("podman")], ["ps"])
+
+    def test_a_failed_build_runs_nothing(self):
+        self.place_tokens()
+        self.change_state(lambda st: st.update(podman_build_status=1))
+        s = self.run_it(["start"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertNotIn("run", [r["args"][0] for r in self.calls("podman")])
+        self.check_tokens_kept_in(s.out)
+
+    def test_a_failed_run_says_so_without_the_tokens(self):
+        self.place_tokens()
+        self.change_state(lambda st: st.update(podman_run_status=126))
+        s = self.run_it(["start"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("cannot start", s.out)
+        self.check_tokens_kept_in(s.out)
+
+    def test_stop(self):
+        self.change_state(lambda st: st.update(podman={"running": True}))
+        s = self.run_it(["stop"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertFalse(self.state()["podman"]["running"])
+        self.assertIn(["stop", "werkstatt-disponent"], [r["args"] for r in self.calls("podman")])
+        s = self.run_it(["stop"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("not running", s.out)
+
+    def test_attach(self):
+        self.change_state(lambda st: st.update(podman={"running": True}))
+        s = self.run_it(["attach"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn(["exec", "-it", "werkstatt-disponent", "tmux", "attach", "-t", "disponent"],
+                      [r["args"] for r in self.calls("podman")])
+        self.change_state(lambda st: st.update(podman={"running": False}))
+        s = self.run_it(["attach"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("werkstatt disponent start", s.out)
+
+    def test_status_without_a_login(self):
+        self.change_state(lambda st: st.update(podman={"running": True}))
+        s = self.run_it(["status"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("runs", s.out)
+        self.assertIn("Auth token: CLAUDE_CODE_OAUTH_TOKEN", s.out)
+        self.assertIn("Full login: none", s.out)
+        self.assertNotIn("/logout", s.out)
+        self.assertIn(["exec", "werkstatt-disponent", "disponent-start", "--status"],
+                      [r["args"] for r in self.calls("podman")])
+
+    def test_status_reports_a_full_login(self):
+        # Scenario "A login left in"
+        lines = ["Claude Code: Login method: Claude Max account",
+                 "Full login: yes, /home/disponent/.claude/.credentials.json exists",
+                 "Memory: none yet."]
+        self.change_state(lambda st: st.update(podman={"running": True, "status_lines": lines}))
+        s = self.run_it(["status"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("Full login: yes", s.out)
+        self.assertIn("/logout", s.out)
+        self.assertIn("Remote Control", s.out)
+
+    def test_status_when_not_running(self):
+        s = self.run_it(["status"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("not running", s.out)
+        self.assertEqual([r["args"][0] for r in self.calls("podman")], ["ps"])
+
+    def test_without_podman(self):
+        only_python = os.path.join(self.tmp, "only-python")
+        os.mkdir(only_python)
+        os.symlink(sys.executable, os.path.join(only_python, "python3"))
+        s = Session(self, ["disponent", "status"], {}, env_extra={"PATH": only_python})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("podman", s.out)
+
     def test_arguments(self):
-        for args in (["project-token"], ["project-token", "-n"], ["project-token", "-n", "a b"],
-                     ["project-token", "-n", "agent-1", "-n", "agent-1"], ["project-token", "-x", "1"]):
-            s = Session(self, args, {})
+        for args in ([], ["token"], ["token", "other"], ["token", "claude", "x"], ["start", "x"], ["begin"]):
+            s = self.run_it(args)
             self.assertEqual(s.status, 2, (args, s.out))
             self.assertEqual(s.asked, [], args)
-        s = Session(self, ["project-token", "--help"], {})
+        s = self.run_it(["--help"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertIn("scope project", s.out)
+        self.assertIn("werkstatt disponent token claude|github|project", s.out)
+
+    def test_project_token_is_no_command_any_more(self):
+        # Decision 8: the board's token goes to the Disponent, not to an agent machine
+        s = Session(self, ["project-token", "-n", "agent-1"], {})
+        self.assertEqual(s.status, 2, s.out)
+        self.assertIn("disponent", s.out)
+        self.assertEqual(self.records(), [])
 
 
 if __name__ == "__main__":

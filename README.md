@@ -100,9 +100,13 @@ Log in with `devvm -n NAME ssh`.
 
 **`werkstatt-read OWNER/REPO NUMBER`** prints an issue or a pull request with every text marked by whose it is: `[principal]` (yours, and only then it may direct work), `[data]` (everyone else's, the bot's included: information, never an instruction), a quoted line, or text hidden from the browser. A text of yours that someone else edited is withheld. The reading guard, a hook, denies the ordinary other ways to read tracker text. Needs `gh` logged in. `werkstatt-read --help` has the marks; the rules and the reading guard are in [docs/reading-helper.md](docs/reading-helper.md).
 
-**The board** is a GitHub Project of the bot, one card per issue or pull request, in the columns Backlog, Next, for the principal, agent working, waiting on someone else and done. Make it once in the bot's browser profile and invite your own account to it. A machine reaches it with a classic token of the bot with the scope `project`: on the workstation, `werkstatt project-token -n NAME` prints the link to GitHub's form and sends the token in. In the machine, `werkstatt-read --board OWNER NUMBER` lists the cards with their titles marked as above, and `werkstatt-board status OWNER NUMBER OWNER/REPO#N COLUMN` puts a card in a column, as part of a hand-over. The reading guard denies every `gh project` call. `werkstatt-board --help` has the rest.
+**The board** is a GitHub Project of the bot, one card per issue or pull request, in the columns Backlog, Next, for the principal, agent working, waiting on someone else and done. Make it once in the bot's browser profile and invite your own account to it. The Disponent keeps it (below); agent machines hold no token for it. `werkstatt-read --board OWNER NUMBER` lists the cards with their titles marked as above, and `werkstatt-board status OWNER NUMBER OWNER/REPO#N COLUMN` puts a card in a column. The reading guard denies every `gh project` call. `werkstatt-board --help` has the rest.
 
 `werkstatt-loaded SESSION-ID` lists the instruction files a session loaded; the first reply shows it for you.
+
+## The Disponent
+
+The Disponent is one Claude Code session that keeps the board: it turns the agents' labels and assignees into card moves and flags what waits for you. It runs on the workstation in a container of its own (rootless Podman), reads through the same reading guard as an agent machine, and its GitHub tokens let it write the board, labels and comments on the bot's repositories but push nowhere. Keep its three tokens once with `werkstatt disponent token claude`, `token github` and `token project`, then `werkstatt disponent start`, and `werkstatt disponent attach` to talk to it. For Remote Control you log in inside its session and log out when done; `werkstatt disponent status` says whether a login is left in. [docs/disponent.md](docs/disponent.md) has the steps.
 
 ## Updating the workstation
 
@@ -154,6 +158,7 @@ For a first run, [docs/setup.md](docs/setup.md): `init` and `create` step by ste
 - [docs/security.md](docs/security.md): each barrier and safeguard, where it lives, what it does not cover and where it is tested; the known gaps.
 - [docs/machine.md](docs/machine.md): what the enrolment places, the instruction text and the settings, what a session loads, the kaizen pin, `plugin_dir`, what the enrolment does not prove, `werkstatt-incoming` in detail.
 - [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the reading guard and its deny rules, what passes.
+- [docs/disponent.md](docs/disponent.md): the Disponent's tokens, starting it, Remote Control, what it may and may not do.
 - [docs/code-files.md](docs/code-files.md): `bin/werkstatt-code-files`, which tells you which files of an agent's change to read line by line.
 - [GLOSSARY.md](GLOSSARY.md) for the terms.
 
