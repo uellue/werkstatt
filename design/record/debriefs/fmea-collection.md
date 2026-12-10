@@ -3732,4 +3732,28 @@ The principal asked to fold uellue-bot/werkstatt#103 (the Disponent's chat repli
 - `docs/disponent.md`: the plugin and #104.
 - `design/README.md`: the collection holds rounds 1 to 133.
 
-The next free item number is 359.
+## Round 134, 2026-12-10: the workstream's place left to the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session asked (item 65) whether a card's workstream should stand only in the board's field Workstream, as the builder of `board-fields` had written into the Disponent's instructions, or in the field and the `ws:*` labels; lean: the field only.
+
+### The principal's words
+
+> 359 65 Let's leave that to the Disponent to figure out. We just give it the tools it needs :-)
+
+(The number 359 is added here.)
+
+### Read for its form
+
+- **359: tools, not a rule.** The instructions say that the field, labels or both are the Disponent's to work out with the principal; the tools allow each. A principle the principal states for the Disponent in general: Werkstatt gives it tools, it works out how to use them.
+
+### Done
+
+- `enrolment/disponent/instructions.md`: "The board's columns".
+- `openspec/changes/board-fields/design.md`: decision 9.
+- `design/README.md`: the collection holds rounds 1 to 134.
+
+The next free item number is 360.

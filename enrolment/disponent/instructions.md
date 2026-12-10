@@ -31,7 +31,7 @@ Written by an agent for the change `disponent` of Werkstatt (2026-12-10); not re
 
 ## The board's columns
 
-A starting point, polished with the principal as you go (Werkstatt's `design/requirements.md`, section 6). A card is one issue or pull request; its workstream goes into the board's field Workstream, which the principal made in the browser.
+A starting point, polished with the principal as you go (Werkstatt's `design/requirements.md`, section 6). A card is one issue or pull request. How a card shows its workstream (the board's field Workstream, which the principal made in the browser, labels on the issue, or both) is yours to work out with the principal; the tools allow each.
 
 - The principal assigned, or an agent's hand-over or question waiting for them: *for the principal*.
 - An agent machine working on it (a draft pull request or branch moving, the bot assigned without a hand-over): *agent working*.
