@@ -457,6 +457,10 @@ def podman(state, args):
         if p.get("running"):
             print(name)
         return 0
+    if args[:1] == ["run"] and "--entrypoint" in args:   # the start log read from the volume
+        for line in p.get("start_log", []):
+            print(line)
+        return 0
     if args[:1] == ["run"]:
         if p.get("running"):
             print(f'Error: the container name "{name}" is already in use', file=sys.stderr)
@@ -464,7 +468,7 @@ def podman(state, args):
         if state.get("podman_run_status"):
             print("Error: crun: cannot start", file=sys.stderr)
             return state["podman_run_status"]
-        p["running"] = True
+        p["running"] = not p.get("stops_at_once")
         save(state)
         print("0123456789abcdef" * 4)
         return 0
@@ -485,7 +489,7 @@ def podman(state, args):
                                                "Full login: none (no /home/disponent/.claude/.credentials.json)"]):
                 print(line)
             return 0
-        if args[-3:] == ["attach", "-t", "disponent"]:
+        if args[-5:] == ["-f", "/dev/null", "attach", "-t", "disponent"]:
             print("[detached (from session disponent)]")
             return 0
     print(f"fake podman: not handled: {args}", file=sys.stderr)

@@ -4,19 +4,26 @@
 The entry point of the Disponent's container (openspec/changes/disponent, decisions 3 and 5). In order:
 
   1. WERKSTATT_PROJECT_TOKEN, the bot's token for its board, goes to ~/.config/werkstatt/project-token
-     (mode 600), where werkstatt-read and werkstatt-board read it, and out of the environment before
-     anything else starts. Without the variable an earlier file stays.
+     (mode 600), where werkstatt-read and werkstatt-board read it, and out of the environment of what
+     this command starts. The container's first environment (/proc/1/environ) and podman exec keep it.
+     Without the variable an earlier file stays.
   2. In $CLAUDE_CONFIG_DIR/.claude.json, onboarding is marked done and the home folder trusted, so that
-     claude starts without its first-run questions, also after a /logout reset them.
-  3. It lists the auto memory (name and date of each file) and whether a full login
+     claude starts without its first-run questions, also after a /logout reset them. A .claude.json
+     that is a symbolic link or no JSON object is left as it is.
+  3. It lists the auto memory (name and date of each file), the other files of the home that a session
+     loads or that run at its start (present or absent, with their date), and whether a full login
      ($CLAUDE_CONFIG_DIR/.credentials.json) is in.
   4. It starts claude once in the tmux session "disponent": claude --continue when a session of the home
      folder is on the volume, else claude. No restart: when claude ends, the tmux session ends, this
-     command ends, and the container stops (round 126 of the decision record).
+     command ends, and the container stops (round 126 of the decision record). Every tmux call reads no
+     configuration (-f /dev/null): a ~/.tmux.conf on the volume could run commands outside the guard.
 
---status prints the first line of claude auth status --text, then the lines of 3, and starts nothing;
-werkstatt disponent status runs it through podman exec. Exit status 0, 1 when tmux fails, 2 on wrong
-arguments.
+The lines of 1 to 4, and claude's exit status when it ends, also go to ~/.local/state/disponent/start.log,
+the last start only, so that werkstatt disponent start can show why a container stopped at once.
+
+--status prints the Claude credential (the first line of claude auth status --text, or that the running
+session uses a full login), then the lines of 3, and starts nothing; werkstatt disponent status and
+start run it through podman exec. Exit status 0, 1 when tmux fails, 2 on wrong arguments.
 """
 import json
 import os
@@ -31,13 +38,43 @@ import time
 SESSION = "disponent"
 TOKEN_VARIABLE = "WERKSTATT_PROJECT_TOKEN"
 TOKEN_FILE = os.path.join(".config", "werkstatt", "project-token")
+LOG_FILE = os.path.join(".local", "state", "disponent", "start.log")
 TOKEN_CHARS = re.compile(r"[A-Za-z0-9_]{20,255}")
+FULL_LOGIN = "Full login: yes"   # bin/werkstatt looks for this start of a line (FULL_LOGIN there)
 MAX_ENTRIES = 50
 POLL = 5
+# Files of the home, other than the auto memory, that a session loads or that run at its start, relative to
+# $CLAUDE_CONFIG_DIR (claude) or the home (home); a turned session can write each (review, finding 3)
+LOADED = (("claude", "CLAUDE.md"), ("claude", "rules/"), ("claude", "settings.json"), ("claude", "skills/"),
+          ("claude", "agents/"), ("claude", "commands/"), ("home", ".bashrc"), ("home", ".profile"),
+          ("home", ".tmux.conf"), ("home", ".config/tmux/"))
 
 
 def printable(text):
     return "".join(c if " " <= c <= "~" else "?" for c in str(text))
+
+
+class Log:
+    """Lines printed and written to the start log, which each start begins anew."""
+
+    def __init__(self, home):
+        self.path = os.path.join(home, LOG_FILE)
+        try:
+            os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+            self.file = open(self.path, "w", encoding="utf-8")
+        except OSError as e:
+            self.file = None
+            print(f"The start log {self.path} could not be written: {printable(e)}", flush=True)
+
+    def say(self, line, err=False):
+        print(line, file=sys.stderr if err else sys.stdout, flush=True)
+        if self.file:
+            self.file.write(line + "\n")
+            self.file.flush()
+
+    def close(self):
+        if self.file:
+            self.file.close()
 
 
 def store_project_token(home):
@@ -69,32 +106,41 @@ def store_project_token(home):
     return f"The board's token is in {path} (mode 600)."
 
 
-def preseed(config_dir, home):
-    """Marks onboarding done and the home folder trusted; other keys stay. Returns a line when it could not."""
+def read_claude_json(config_dir):
+    """(the object of .claude.json or None, a line why not or None); never through a link."""
     path = os.path.join(config_dir, ".claude.json")
-    os.makedirs(config_dir, mode=0o700, exist_ok=True)
+    if os.path.islink(path):
+        return None, f"{path} is a symbolic link; left as it is, so claude may ask its first-run questions."
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
     except FileNotFoundError:
-        state = {}
+        return {}, None
     except (OSError, ValueError) as e:
-        return f"{path} could not be read ({printable(e)}); left as it is, so claude may ask its first-run questions."
+        return None, f"{path} could not be read ({printable(e)}); left as it is, so claude may ask its first-run questions."
     if not isinstance(state, dict):
-        return f"{path} holds no JSON object; left as it is, so claude may ask its first-run questions."
+        return None, f"{path} holds no JSON object; left as it is, so claude may ask its first-run questions."
+    return state, None
+
+
+def preseed(config_dir, home):
+    """Marks onboarding done and the home folder trusted; other keys stay. Returns a line when it could not."""
+    os.makedirs(config_dir, mode=0o700, exist_ok=True)
+    state, why = read_claude_json(config_dir)
+    if state is None:
+        return why
     state["hasCompletedOnboarding"] = True
-    projects = state.setdefault("projects", {})
-    if not isinstance(projects, dict):
-        projects = state["projects"] = {}
-    entry = projects.setdefault(home, {})
-    if isinstance(entry, dict):
-        entry["hasTrustDialogAccepted"] = True
+    if not isinstance(state.get("projects"), dict):
+        state["projects"] = {}
+    if not isinstance(state["projects"].get(home), dict):
+        state["projects"][home] = {}
+    state["projects"][home]["hasTrustDialogAccepted"] = True
     fd, tmp = tempfile.mkstemp(dir=config_dir, prefix=".claude.json-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2)
         os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        os.replace(tmp, os.path.join(config_dir, ".claude.json"))
     except BaseException:
         if os.path.lexists(tmp):
             os.unlink(tmp)
@@ -114,8 +160,15 @@ def has_session(config_dir, home):
         return False
 
 
+def date_of(path):
+    try:
+        return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(os.lstat(path).st_mtime))
+    except OSError:
+        return "?"
+
+
 def report(config_dir, home):
-    """The lines on the auto memory and a full login."""
+    """The lines on the auto memory, the other files a session loads, and a full login."""
     folder = os.path.join(project_folder(config_dir, home), "memory")
     out = [f"Memory of the Disponent, {printable(folder)} (every session loads it; review it, and what should "
            "last goes as an issue to Werkstatt):"]
@@ -124,25 +177,39 @@ def report(config_dir, home):
     except OSError:
         names = []
     for name in names[:MAX_ENTRIES]:
-        try:
-            when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(os.lstat(os.path.join(folder, name)).st_mtime))
-        except OSError:
-            when = "?"
-        out.append(f"  {printable(name)[:80]}  {when}")
+        out.append(f"  {printable(name)[:80]}  {date_of(os.path.join(folder, name))}")
     if len(names) > MAX_ENTRIES:
         out.append(f"  and {len(names) - MAX_ENTRIES} more")
     if not names:
         out.append("  none yet.")
+    out.append("Other files a session loads or runs at its start (a turned session could have written them; "
+               ".tmux.conf is not read):")
+    for base, rel in LOADED:
+        path = os.path.join(config_dir if base == "claude" else home, rel)
+        shown = path.replace(home, "~", 1) if path.startswith(home + "/") else path
+        if os.path.lexists(path):
+            out.append(f"  {printable(shown):40}  present, {date_of(path)}")
+        else:
+            out.append(f"  {printable(shown):40}  absent")
+    state, _ = read_claude_json(config_dir)
+    servers = state.get("mcpServers") if isinstance(state, dict) else None
+    if isinstance(servers, dict) and servers:
+        out.append("  MCP servers in .claude.json: " + ", ".join(printable(k)[:40] for k in list(servers)[:MAX_ENTRIES]))
+    else:
+        out.append("  MCP servers in .claude.json: none")
     credentials = os.path.join(config_dir, ".credentials.json")
     if os.path.lexists(credentials):
-        out.append(f"Full login: yes, {credentials} exists. Run /logout in the session when Remote Control is no "
+        out.append(f"{FULL_LOGIN}, {credentials} exists. Run /logout in the session when Remote Control is no "
                    "longer needed.")
     else:
         out.append(f"Full login: none (no {credentials}); the session works with its Claude token.")
     return out
 
 
-def auth_line():
+def auth_line(config_dir):
+    if os.path.lexists(os.path.join(config_dir, ".credentials.json")):
+        # claude auth status speaks for a new process, which would take the token first
+        return "Claude Code: a full login is in; the running session uses it"
     try:
         proc = subprocess.run(["claude", "auth", "status", "--text"], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=60)
@@ -153,36 +220,41 @@ def auth_line():
 
 
 def tmux(*args):
-    return subprocess.run(["tmux", *args], stdin=subprocess.DEVNULL).returncode
+    return subprocess.run(["tmux", "-f", "/dev/null", *args], stdin=subprocess.DEVNULL).returncode
 
 
 def main(argv):
     home = os.path.expanduser("~")
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     if argv == ["--status"]:
-        print(auth_line())
+        print(auth_line(config_dir))
         print("\n".join(report(config_dir, home)))
         return 0
     if argv:
         print("disponent-start takes no arguments but --status (see the head of the file).", file=sys.stderr)
         return 2
-    print(store_project_token(home), flush=True)
+    log = Log(home)
+    log.say(store_project_token(home))
     note = preseed(config_dir, home)
     if note:
-        print(note)
-    print("\n".join(report(config_dir, home)), flush=True)
+        log.say(note)
+    for line in report(config_dir, home):
+        log.say(line)
     command = ["claude", "--continue"] if has_session(config_dir, home) else ["claude"]
-    if tmux("new-session", "-d", "-s", SESSION, "-x", "200", "-y", "50", "-c", home, shlex.join(command)) != 0:
-        print("tmux could not start the session; the container stops.", file=sys.stderr)
-        return 1
-    print(f"Started {shlex.join(command)} in tmux session {SESSION}; on the host: werkstatt disponent attach.",
-          flush=True)
+    line = (f"{shlex.join(command)}; echo \"claude ended with status $?, $(date -u '+%Y-%m-%d %H:%M UTC')\" "
+            f">> {shlex.quote(log.path)}")
 
     # podman stop sends SIGTERM to this process, the container's first: end the session with it
     def stop(signum, frame):
         tmux("kill-server")
         sys.exit(0)
     signal.signal(signal.SIGTERM, stop)
+    if tmux("new-session", "-d", "-s", SESSION, "-x", "200", "-y", "50", "-c", home, line) != 0:
+        log.say("tmux could not start the session; the container stops.", err=True)
+        log.close()
+        return 1
+    log.say(f"Started {shlex.join(command)} in tmux session {SESSION}; on the host: werkstatt disponent attach.")
+    log.close()
     while tmux("has-session", "-t", SESSION) == 0:
         time.sleep(POLL)
     print("claude ended; the container stops. On the host: werkstatt disponent start.", flush=True)

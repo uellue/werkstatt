@@ -34,6 +34,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 
 HELP_INIT = """werkstatt init
@@ -1859,11 +1860,16 @@ Each is pasted (not shown), checked (a token of another kind or account is refus
 [write] y kept in ~/.config/werkstatt/disponent/KIND-token (mode 600), replacing an earlier one.
 A new token reaches the Disponent at its next start.
 
-  start   builds the image (podman build, from this checkout) and starts the container; the
-          three tokens reach it only in its environment. Refused while a token is missing.
+  start   builds the image (podman build, from this checkout) and starts the container, without
+          capabilities. The tokens go in as its environment variables, never in an argument or
+          on the screen; Podman keeps them in the container's configuration (podman inspect)
+          until the container is removed at its stop. After a few seconds it prints what status
+          prints, or, when the container stopped at once, the end of its start log. Refused
+          while a token is missing.
   attach  attaches your terminal to its session (tmux; Ctrl-b d detaches, the session goes on)
   status  whether it runs; its Claude credential, whether a full login is in (after /login for
-          Remote Control: /logout once you no longer need it), and its memory
+          Remote Control: /logout once you no longer need it), its memory and the other files
+          of its home that a session loads
   stop    stops the container; the volume stays
 
 Undo: werkstatt disponent stop; podman volume rm werkstatt-disponent-home deletes its memory and
@@ -1873,6 +1879,9 @@ GitHub.
 CONTAINER = IMAGE = "werkstatt-disponent"
 VOLUME = "werkstatt-disponent-home"
 TMUX_SESSION = "disponent"
+START_LOG = "/home/disponent/.local/state/disponent/start.log"
+START_WAIT = 5    # seconds after podman run in which a container that cannot start has stopped
+FULL_LOGIN = "Full login: yes"   # the start of disponent-start's line (FULL_LOGIN there)
 FINE_GRAINED_NEW = TOKENS_PAGE + "/new"
 # What claude setup-token prints: a long-lived OAuth token (sk-ant-oat01-…); an API key is sk-ant-api03-…
 CLAUDE_TOKEN = re.compile(r"sk-ant-oat01-[A-Za-z0-9_-]{20,255}")
@@ -2061,19 +2070,38 @@ def disponent_start():
                   stdin=subprocess.DEVNULL)
     if proc.returncode != 0:
         raise Stop(f"podman build ended with status {proc.returncode}; nothing was started.", proc.returncode)
-    # The tokens' values only in podman's environment: -e NAME without a value takes it from there
+    # The tokens' values only in podman's environment, not in its arguments: -e NAME without a value takes
+    # it from there. Podman then keeps them in the container's configuration until --rm removes it.
     env = child_env(**{TOKEN_VARIABLES[k]: tokens[k] for k in TOKEN_VARIABLES})
     args = ["run", "--rm", "-d", "--name", CONTAINER]
     for name in TOKEN_VARIABLES.values():
         args += ["-e", name]
-    args += ["-e", "TERM", "-v", f"{VOLUME}:/home/disponent", IMAGE]
+    # Without capabilities and without gaining privileges (review, finding 14): it needs neither
+    args += ["-e", "TERM", "--cap-drop=all", "--security-opt", "no-new-privileges",
+             "-v", f"{VOLUME}:/home/disponent", IMAGE]
     proc = podman(args, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT * 5)
     tokens = env = None
     if proc.returncode != 0:
         for line in proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
             say(shown(line))
         raise Stop(f"podman run ended with status {proc.returncode}; the Disponent did not start.", proc.returncode)
+    # A claude that cannot start (an expired token, a broken session) ends at once, and --rm removes the
+    # container with its output; the starter's log on the volume keeps the reason (review, finding 5)
+    for _ in range(START_WAIT):
+        time.sleep(1)
+        if not disponent_running():
+            break
+    if not disponent_running():
+        proc = podman(["run", "--rm", "--network", "none", "--cap-drop=all", "--security-opt", "no-new-privileges",
+                       "--entrypoint", "tail", "-v", f"{VOLUME}:/home/disponent", IMAGE, "-n", "40", START_LOG],
+                      stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+        say(f"The container stopped at once. The end of its start log ({START_LOG} in the volume {VOLUME}):")
+        for line in proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+            say("  " + shown(line, 400))
+        raise Stop("The Disponent did not stay up. When the log does not say why, start it again and attach at once: "
+                   "werkstatt disponent start, then werkstatt disponent attach.")
     say(f"The Disponent runs in the container {CONTAINER}, its home in the volume {VOLUME}.")
+    status_report()
     say(f"Attach to it: {ATTACH_HINT}")
     return 0
 
@@ -2092,7 +2120,13 @@ def disponent_stop():
 def disponent_attach():
     if not disponent_running():
         raise Stop("The Disponent is not running. Start it: werkstatt disponent start")
-    return podman(["exec", "-it", CONTAINER, "tmux", "attach", "-t", TMUX_SESSION]).returncode
+    # The terminal of this attach (review, finding 10); TERM=dumb or none cannot run tmux. tmux reads no
+    # configuration: a ~/.tmux.conf on the volume could run commands (review, finding 1)
+    term = os.environ.get("TERM", "")
+    if term in ("", "dumb") or not re.fullmatch(r"[A-Za-z0-9._+-]{1,64}", term):
+        term = "xterm-256color"
+    return podman(["exec", "-it", "-e", f"TERM={term}", CONTAINER, "tmux", "-f", "/dev/null", "attach", "-t",
+                   TMUX_SESSION]).returncode
 
 
 def disponent_status():
@@ -2100,6 +2134,12 @@ def disponent_status():
         say("The Disponent is not running. Start it: werkstatt disponent start")
         return 0
     say(f"The Disponent runs in the container {CONTAINER}.")
+    status_report()
+    return 0
+
+
+def status_report():
+    """What disponent-start --status prints in the container, and a warning while a full login is in."""
     proc = podman(["exec", CONTAINER, "disponent-start", "--status"], stdin=subprocess.DEVNULL,
                   capture_output=True, timeout=API_TIMEOUT * 2)
     lines = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
@@ -2108,11 +2148,10 @@ def disponent_status():
     if proc.returncode != 0:
         raise Stop(f"Its status could not be read (podman exec ended with status {proc.returncode}: "
                    f"{shown(proc.stderr.decode('utf-8', 'replace'))}).")
-    if any(line.startswith("Full login: yes") for line in lines):
+    if any(line.startswith(FULL_LOGIN) for line in lines):
         say("A full login of your Claude account is in the Disponent. While it is in, a turned Disponent reaches "
             "whatever your account reaches. When Remote Control is no longer needed: werkstatt disponent attach, "
             "then /logout (it ends the session; werkstatt disponent start resumes it on its token).")
-    return 0
 
 
 def disponent(argv):
@@ -2181,6 +2220,11 @@ def main(argv):
             return add(argv[1:])
         if argv[0] == "disponent":
             return disponent(argv[1:])
+        if argv[0] == "project-token":   # gone with the change disponent, decision 8
+            print("werkstatt project-token is gone: agent machines hold no token for the board any more; the "
+                  "Disponent keeps it. Use werkstatt disponent token project (werkstatt disponent --help).",
+                  file=sys.stderr)
+            return 2
     except Stop as e:
         print(str(e), file=sys.stderr)
         return e.status

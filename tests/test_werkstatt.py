@@ -2477,12 +2477,31 @@ class Disponent(Base):
         self.assertEqual(run["args"], ["run", "--rm", "-d", "--name", "werkstatt-disponent",
                                        "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "GH_TOKEN",
                                        "-e", "WERKSTATT_PROJECT_TOKEN", "-e", "TERM",
+                                       "--cap-drop=all", "--security-opt", "no-new-privileges",
                                        "-v", "werkstatt-disponent-home:/home/disponent", "werkstatt-disponent"])
         for kind, name in TOKEN_NAMES.items():
             self.assertEqual(run["env"][name], TOKENS[kind])
         self.assertLess(calls.index(build), calls.index(run["args"]))
         self.assertTrue(self.state()["podman"]["running"])
+        # Review, finding 2: the start report reaches the principal, as status prints it
+        self.assertIn(["exec", "werkstatt-disponent", "disponent-start", "--status"], calls)
+        self.assertIn("Full login: none", s.out)
         self.assertIn("werkstatt disponent attach", s.last_lines(3))
+        self.check_tokens_kept_in(s.out)
+
+    def test_a_container_that_stops_at_once_shows_its_log(self):
+        # Review, finding 5
+        self.place_tokens()
+        self.change_state(lambda st: st.update(podman={"stops_at_once": True,
+                                                       "start_log": ["Full login: none", "claude ended with status 1"]}))
+        s = self.run_it(["start"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("claude ended with status 1", s.out)
+        self.assertIn("stopped", s.out)
+        reader = [r for r in self.calls("podman") if "--entrypoint" in r["args"]]
+        self.assertEqual(len(reader), 1)
+        self.assertIn("werkstatt-disponent-home:/home/disponent", reader[0]["args"])
+        self.assertFalse(any(name in reader[0]["env"] for name in TOKEN_NAMES.values()))
         self.check_tokens_kept_in(s.out)
 
     def test_start_when_it_runs_already(self):
@@ -2524,8 +2543,12 @@ class Disponent(Base):
         self.change_state(lambda st: st.update(podman={"running": True}))
         s = self.run_it(["attach"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertIn(["exec", "-it", "werkstatt-disponent", "tmux", "attach", "-t", "disponent"],
-                      [r["args"] for r in self.calls("podman")])
+        # Review, finding 10: the terminal of the attach, not of the start; TERM=dumb cannot attach
+        self.assertIn(["exec", "-it", "-e", "TERM=xterm-256color", "werkstatt-disponent", "tmux", "-f", "/dev/null",
+                       "attach", "-t", "disponent"], [r["args"] for r in self.calls("podman")])
+        s = Session(self, ["disponent", "attach"], {}, env_extra={"TERM": "screen-256color"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("TERM=screen-256color", self.calls("podman")[-1]["args"])
         self.change_state(lambda st: st.update(podman={"running": False}))
         s = self.run_it(["attach"])
         self.assertNotEqual(s.status, 0, s.out)
@@ -2544,7 +2567,8 @@ class Disponent(Base):
 
     def test_status_reports_a_full_login(self):
         # Scenario "A login left in"
-        lines = ["Claude Code: Login method: Claude Max account",
+        # The starter's own wording is tested against FULL_LOGIN in tests/test_disponent.py
+        lines = ["Claude Code: a full login is in; the running session uses it",
                  "Full login: yes, /home/disponent/.claude/.credentials.json exists",
                  "Memory: none yet."]
         self.change_state(lambda st: st.update(podman={"running": True, "status_lines": lines}))
@@ -2581,7 +2605,7 @@ class Disponent(Base):
         # Decision 8: the board's token goes to the Disponent, not to an agent machine
         s = Session(self, ["project-token", "-n", "agent-1"], {})
         self.assertEqual(s.status, 2, s.out)
-        self.assertIn("disponent", s.out)
+        self.assertIn("werkstatt disponent token project", s.out)
         self.assertEqual(self.records(), [])
 
 

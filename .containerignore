@@ -1,0 +1,8 @@
+# The build context of the Disponent's image (enrolment/disponent/Containerfile): only what it copies
+*
+!enrolment/reading-helper
+!enrolment/place.d/40-reading-helper
+!enrolment/disponent/managed-settings.json
+!enrolment/disponent/instructions.md
+!enrolment/disponent/disponent-start
+**/__pycache__

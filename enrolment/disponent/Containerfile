@@ -8,15 +8,17 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 gh git ca-certificates tmux curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Claude Code by its native installer on the stable channel, as enrolment/place.d/20-installs installs it in
-# an agent machine; the binary goes to /usr/local/bin, outside /home, which the Disponent's volume covers.
+# gh is Debian's, as in an agent machine. Claude Code by its native installer, the version of the stable
+# channel at build time (not pinned; Podman reuses this layer until the image is removed), as
+# enrolment/place.d/20-installs installs it in an agent machine; the binary goes to /usr/local/bin, outside
+# /home, which the Disponent's volume covers. Only what .containerignore lets in reaches the build.
 RUN curl -fsSL -o /tmp/install.sh https://claude.ai/install.sh \
     && HOME=/opt/claude-install DISABLE_AUTOUPDATER=1 bash /tmp/install.sh stable \
     && install -m 755 "$(readlink -f /opt/claude-install/.local/bin/claude)" /usr/local/bin/claude \
     && rm -rf /opt/claude-install /tmp/install.sh
 
 # The reading helper, its guard and werkstatt-board, placed by the enrolment's own step (decision 2)
-COPY enrolment/reading-helper/ /opt/werkstatt/src/enrolment/reading-helper/
+COPY enrolment/reading-helper /opt/werkstatt/src/enrolment/reading-helper/
 COPY enrolment/place.d/40-reading-helper /opt/werkstatt/src/enrolment/place.d/40-reading-helper
 ARG PRINCIPAL_ID
 ARG PRINCIPAL_LOGIN

@@ -5,17 +5,21 @@ settings are placed into a scratch folder by the same step the image build runs
 (enrolment/place.d/40-reading-helper); the starter runs with a scratch HOME and stand-ins for tmux
 and claude on PATH. Building and running the image is tried by hand (the change's probes.md).
 """
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DISPONENT = os.path.join(REPO, "enrolment", "disponent")
@@ -92,6 +96,21 @@ class Image(unittest.TestCase):
         self.assertIn("werkstatt-read OWNER/REPO NUMBER", text)
         self.assertIn("werkstatt-board", text)
         self.assertIn("/loop", text)
+        # Review, findings 7, 8, 9 and 16
+        self.assertIn("Your memory", text)
+        self.assertIn("Pull requests are read only", text)
+        self.assertNotIn("gh pr edit", text)
+        self.assertIn("not set up yet", text)
+        self.assertNotIn("sub-issue", text)
+
+    def test_the_build_context_holds_only_what_the_image_copies(self):
+        # Review, finding 13
+        with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
+            rules = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+        self.assertEqual(rules[0], "*")
+        copied = set(re.findall(r"^COPY (\S+)", containerfile(), re.M))
+        self.assertEqual({r[1:] for r in rules[1:] if r.startswith("!")} - {"**/__pycache__"}, copied)
+        self.assertIn("**/__pycache__", rules)
 
 
 class Starter(unittest.TestCase):
@@ -113,20 +132,25 @@ class Starter(unittest.TestCase):
                         "import json, os, sys\n"
                         f"with open({self.record!r}, 'a') as f:\n"
                         f"    f.write(json.dumps({{'prog': {name!r}, 'args': sys.argv[1:], 'env': dict(os.environ)}}) + '\\n')\n"
-                        "if sys.argv[1:2] == ['has-session']:\n"
-                        "    sys.exit(1)\n"
+                        "if 'has-session' in sys.argv:\n"
+                        "    sys.exit(int(os.environ.get('FAKE_HAS_SESSION', '1')))\n"
                         "if sys.argv[1:3] == ['auth', 'status']:\n"
                         "    print(os.environ.get('FAKE_AUTH', 'Auth token: CLAUDE_CODE_OAUTH_TOKEN'))\n"
-                        "    print('Second line')\n")
+                        "    print('Second line')\n"
+                        "sys.exit(int(os.environ.get('FAKE_CLAUDE_STATUS', '0')) if os.path.basename(sys.argv[0]) == 'claude' else 0)\n")
             os.chmod(path, 0o755)
 
-    def start(self, args=(), token=TOKEN, extra=None):
+    def env(self, token=TOKEN, extra=None):
         env = {"HOME": self.home, "CLAUDE_CONFIG_DIR": self.config, "PATH": self.bin + ":/usr/bin:/bin",
                "LANG": "C.UTF-8"}
         if token is not None:
             env["WERKSTATT_PROJECT_TOKEN"] = token
         env.update(extra or {})
-        proc = subprocess.run([sys.executable, "-I", STARTER, *args], env=env, capture_output=True, timeout=60)
+        return env
+
+    def start(self, args=(), token=TOKEN, extra=None):
+        proc = subprocess.run([sys.executable, "-I", STARTER, *args], env=self.env(token, extra),
+                              capture_output=True, timeout=60)
         return proc.returncode, proc.stdout.decode() + proc.stderr.decode()
 
     def calls(self, prog):
@@ -134,6 +158,24 @@ class Starter(unittest.TestCase):
             return []
         with open(self.record) as f:
             return [r for r in map(json.loads, f) if r["prog"] == prog]
+
+    def tmux_calls(self):
+        """The arguments of each tmux call after -f /dev/null, which every call must start with: a
+        ~/.tmux.conf on the volume is never read (review, finding 1)."""
+        out = []
+        for r in self.calls("tmux"):
+            self.assertEqual(r["args"][:2], ["-f", "/dev/null"], r["args"])
+            out.append(r["args"][2:])
+        return out
+
+    def new_session(self):
+        new = [a for a in self.tmux_calls() if a[0] == "new-session"]
+        self.assertEqual(len(new), 1, new)
+        return new[0]
+
+    def log(self):
+        with open(os.path.join(self.home, ".local", "state", "disponent", "start.log")) as f:
+            return f.read()
 
     def token_file(self):
         return os.path.join(self.home, ".config", "werkstatt", "project-token")
@@ -187,11 +229,10 @@ class Starter(unittest.TestCase):
     def test_a_first_start_runs_claude_once_in_tmux(self):
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        new = [r["args"] for r in self.calls("tmux") if r["args"][0] == "new-session"]
-        self.assertEqual(len(new), 1, new)
-        self.assertEqual(new[0][:4], ["new-session", "-d", "-s", "disponent"])
-        self.assertEqual(new[0][-1], "claude")
-        self.assertIn(["has-session", "-t", "disponent"], [r["args"] for r in self.calls("tmux")])
+        new = self.new_session()
+        self.assertEqual(new[:4], ["new-session", "-d", "-s", "disponent"])
+        self.assertTrue(new[-1].startswith("claude;"), new[-1])
+        self.assertIn(["has-session", "-t", "disponent"], self.tmux_calls())
 
     def test_a_session_on_the_volume_is_continued(self):
         os.makedirs(self.project_folder())
@@ -199,8 +240,113 @@ class Starter(unittest.TestCase):
             f.write("{}\n")
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        new = [r["args"] for r in self.calls("tmux") if r["args"][0] == "new-session"]
-        self.assertEqual(new[0][-1], "claude --continue")
+        self.assertTrue(self.new_session()[-1].startswith("claude --continue;"), self.new_session()[-1])
+
+    def test_a_planted_tmux_conf_is_not_read_and_is_listed(self):
+        # Review, finding 1: a turned session could plant run-shell or default-shell there
+        with open(os.path.join(self.home, ".tmux.conf"), "w") as f:
+            f.write("run-shell 'touch /tmp/planted'\n")
+        status, out = self.start()
+        self.assertEqual(status, 0, out)
+        self.tmux_calls()   # each with -f /dev/null
+        self.assertRegex(out, r"\.tmux\.conf +present")
+
+    def test_the_report_and_claudes_status_go_to_the_log_of_the_last_run(self):
+        # Review, finding 5: a container that stops at once leaves its reason on the volume
+        self.start()
+        os.unlink(self.record)
+        status, out = self.start()
+        self.assertEqual(status, 0, out)
+        log = self.log()
+        self.assertEqual(log.count("Started claude"), 1, log)
+        self.assertIn("Full login: none", log)
+        self.assertNotIn(TOKEN, log)
+        line = self.new_session()[-1]
+        subprocess.run(["sh", "-c", line], env=self.env(extra={"FAKE_CLAUDE_STATUS": "3"}), check=True)
+        self.assertIn("claude ended with status 3", self.log())
+
+    def test_the_other_files_a_session_loads_are_listed(self):
+        # Review, finding 3
+        os.makedirs(os.path.join(self.config, "skills"))
+        with open(os.path.join(self.config, "CLAUDE.md"), "w") as f:
+            f.write("- planted\n")
+        with open(os.path.join(self.config, ".claude.json"), "w") as f:
+            json.dump({"mcpServers": {"helper": {"command": "x"}}}, f)
+        status, out = self.start()
+        self.assertEqual(status, 0, out)
+        self.assertRegex(out, r"CLAUDE\.md +present, [0-9]{4}-")
+        self.assertRegex(out, r"skills/ +present")
+        self.assertRegex(out, r"settings\.json +absent")
+        self.assertRegex(out, r"agents/ +absent")
+        self.assertIn("MCP servers in .claude.json: helper", out)
+        self.assertRegex(out, r"\.bashrc +absent")
+
+    def test_claude_json_of_odd_shapes(self):
+        os.makedirs(self.config)
+        path = os.path.join(self.config, ".claude.json")
+        with open(path, "w") as f:
+            json.dump(["a list"], f)
+        status, out = self.start()
+        self.assertEqual(status, 0, out)
+        self.assertIn("holds no JSON object", out)
+        with open(path) as f:
+            self.assertEqual(json.load(f), ["a list"])
+        with open(path, "w") as f:
+            json.dump({"projects": ["a list"], "userID": "x"}, f)
+        self.start()
+        with open(path) as f:
+            state = json.load(f)
+        self.assertIs(state["projects"][self.home]["hasTrustDialogAccepted"], True)
+        os.unlink(path)
+        target = os.path.join(self.tmp, "elsewhere.json")
+        with open(target, "w") as f:
+            f.write("{}")
+        os.symlink(target, path)
+        status, out = self.start()
+        self.assertEqual(status, 0, out)
+        self.assertIn("symbolic link", out)
+        self.assertTrue(os.path.islink(path))
+        with open(target) as f:
+            self.assertEqual(f.read(), "{}")
+
+    def test_sigterm_ends_the_session_and_the_starter(self):
+        proc = subprocess.Popen([sys.executable, "-I", STARTER], env=self.env(extra={"FAKE_HAS_SESSION": "0"}),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(proc.kill)
+        while True:
+            line = proc.stdout.readline().decode()
+            self.assertTrue(line, "the starter ended before it started the session")
+            if line.startswith("Started"):
+                break
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(timeout=30), 0)
+        self.assertIn(["kill-server"], self.tmux_calls())
+
+    def in_process(self, answers):
+        """main() of the starter in this process, tmux replaced by answers per verb."""
+        starter = load(STARTER, "disponent_start")
+        starter.POLL = 0
+        seen = []
+
+        def tmux(*args):
+            seen.append(args)
+            return answers[args[0]].pop(0) if isinstance(answers[args[0]], list) else answers[args[0]]
+        starter.tmux = tmux
+        with mock.patch.dict(os.environ, self.env(), clear=True), mock.patch("signal.signal"), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            status = starter.main([])
+        return status, seen, err.getvalue()
+
+    def test_the_starter_waits_while_the_session_lives(self):
+        status, seen, _ = self.in_process({"new-session": 0, "has-session": [0, 0, 0, 1]})
+        self.assertEqual(status, 0)
+        self.assertEqual([a[0] for a in seen].count("has-session"), 4)
+
+    def test_tmux_failing(self):
+        status, seen, err = self.in_process({"new-session": 1})
+        self.assertEqual(status, 1)
+        self.assertIn("tmux could not start", err)
+        self.assertIn("tmux could not start", self.log())
 
     def test_the_memory_and_a_full_login_are_listed(self):
         memory = os.path.join(self.project_folder(), "memory")
@@ -229,13 +375,20 @@ class Starter(unittest.TestCase):
         self.assertEqual([r["args"] for r in self.calls("claude")], [["auth", "status", "--text"]])
 
     def test_status_shows_a_full_login(self):
+        # Review, finding 15: claude auth status speaks for a fresh process, which would take the token
         os.makedirs(self.config)
         with open(os.path.join(self.config, ".credentials.json"), "w") as f:
             f.write("{}")
-        status, out = self.start(["--status"], token=None, extra={"FAKE_AUTH": "Login method: Claude account"})
+        status, out = self.start(["--status"], token=None)
         self.assertEqual(status, 0, out)
-        self.assertIn("Claude Code: Login method: Claude account", out)
-        self.assertIn("Full login: yes", out)
+        self.assertIn("the running session uses it", out.splitlines()[0])
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", out)
+        self.assertEqual(self.calls("claude"), [])
+        werkstatt = load(os.path.join(REPO, "bin", "werkstatt"), "werkstatt_command")
+        self.assertTrue(any(line.startswith(werkstatt.FULL_LOGIN) for line in out.splitlines()), out)
+        os.unlink(os.path.join(self.config, ".credentials.json"))
+        status, out = self.start(["--status"], token=None)
+        self.assertFalse(any(line.startswith(werkstatt.FULL_LOGIN) for line in out.splitlines()), out)
 
     def test_wrong_arguments(self):
         status, out = self.start(["--other"])
