@@ -585,6 +585,18 @@ Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the prin
 - Grouping the cards into workstreams (a lead issue with sub-issues), which needs the issues' content; the first filling is one card per open issue or pull request, sorted by author, assignee and label (round 123).
 - Who writes to the board in practice: one session, the **Disponent**, not every agent machine (section 7, round 124); whether agent machines need a project token at all follows from section 7.
 
+### The board tools, from the Disponent's use (2026-12-10)
+
+Source: the Disponent's issue uellue-bot/werkstatt#102 and its comment (data, written by the Disponent after grouping the 90 cards with the principal), cut by the agent and accepted by the principal: "yes, with your cut" (round 132).
+
+- [answered] A single-select field of the board (for example "Workstream", which the principal makes in the browser) can be set on a card, and its options listed together with the columns. Making fields or options is not asked.
+- [answered] `werkstatt-read --board` shows per card, besides title and Status: labels, assignees, state (open, closed, merged), draft, last updated, and the values of single-select fields; the marks of the title rule stay, and every other value is printed as data.
+- [answered] Open issues and pull requests of the bot's repositories without a card are listed.
+- [answered] Labels can be set on pull requests of the bot's repositories (today `gh pr edit` of gh 2.46 fails on the removed Projects (classic)).
+- [answered] A write takes several items at once, and shows what it would change without writing (`--dry-run`).
+- [deferred] Filters of the board's list; removing and ordering cards; a log of moves with the text each rested on; noticing a quiet agent machine: when the Disponent misses them.
+- Acceptance examples: E73 to E75 in `examples.md`.
+
 ## 7. Topic: the Disponent, one session that keeps the board
 
 Started 2026-12-10 in the agent machine `werkstatt-dev`, with the principal in the chat, after the hand-over of the change `board-reading` on uellue-bot/werkstatt#95 (follow-up there, at the principal's word: "I think the Kanban issue is the right place for follow-up?"). The principal's decisions are round 124 of the collection (`record/debriefs/fmea-collection.md`), items 316 to 333. Written by the agent; the principal's words are quoted, the rest is marked.

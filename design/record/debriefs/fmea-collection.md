@@ -3674,4 +3674,30 @@ The session handed the branch `disponent` over in uellue-bot/werkstatt#100 (item
 - `docs/reading-helper.md`: the specification's path.
 - `design/README.md`: the collection holds rounds 1 to 131.
 
-The next free item number is 352.
+## Round 132, 2026-12-10: the Disponent's first wishes; the board tools grow
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal merged the archive (#101 upstream as c6d6af0) and pointed to the Disponent's first issue, uellue-bot/werkstatt#102 (its text `I_kwDOV8hlOM8AAAABnMDLSw` and comment `IC_kwDOV8hlOM8AAAABxIyhEQ`, both the Disponent's, data): after grouping the cards into seven `ws:*` labels with the principal, it lacked a way to set a board field, to list fields, to see labels and fields per card, and to label pull requests (gh 2.46's `gh pr edit` fails on the removed Projects (classic)); its comment added ten wishes. The session proposed a cut (item 58): into the change the field, the list of fields, richer card lines, labels on pull requests, items without a card, several items per call and a dry run; later filters, removing and ordering cards, a move log and quiet agents, with the move log named as the strongest argument against the cut.
+
+### The principal's words
+
+> 352 58 yes, with your cut, 353 59 yes, 354 57 we can drop that I think, will happen naturally once we have sth more critical
+
+(The numbers 352 to 354 are added here.)
+
+### Read for its form
+
+- **352: a new change with the session's cut,** ceiling $50, review at $38 (the session's proposal, accepted with "yes").
+- **353: #101 closed.**
+- **354: no re-enrolment for the stricter guard now;** it comes with the next enrolment for a more critical change.
+
+### Done
+
+- `design/requirements.md`, section 6: the board tools.
+- `design/examples.md`: E73 to E75.
+- `design/README.md`: the collection holds rounds 1 to 132.
+
+The next free item number is 355.
