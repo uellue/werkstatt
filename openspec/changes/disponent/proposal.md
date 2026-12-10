@@ -6,7 +6,7 @@
 
 **For you:**
 - You start it once with `werkstatt disponent start`.
-- For Remote Control, you log in fully inside it and turn Remote Control on (`werkstatt disponent login`), and log out when you're done.
+- For Remote Control, you attach to its session (`werkstatt disponent attach`), run `/login` and `/remote-control`, and `/logout` when you're done. It stays one session.
 - You change what it does by talking to it. What should last becomes an issue, then a change to its instruction text in Werkstatt, then a rebuilt container.
 
 **Limits:**
@@ -29,7 +29,7 @@ Not reviewed by a person. `Refs uellue-bot/werkstatt#95`. Requirements: `design/
 
 - `enrolment/disponent/`: new. A container definition (`Containerfile`), the Disponent's instruction text, its managed settings (the reading guard's hook, `allowManagedHooksOnly`), and its starter script.
 - `enrolment/place.d/40-reading-helper`: reused unchanged inside the image build, so the guard, `werkstatt-read` and `werkstatt-board` are the same files as in an agent machine.
-- `bin/werkstatt`: subcommand `disponent` with `start`, `stop`, `login`, `status`. It builds the image from the checkout, keeps the tokens in files on the host and gives them to the container as mounted secrets, and keeps one volume for the Disponent's home.
+- `bin/werkstatt`: subcommand `disponent` with `start`, `stop`, `attach`, `status`. It builds the image from the checkout, keeps the tokens in files on the host and gives them to the container as mounted secrets, and keeps one volume for the Disponent's home.
 - `werkstatt project-token`: sends the token to the Disponent and no longer to an agent machine (answers items 28 and 30). Agent machines keep the guard's rule and no board token.
 - README, `docs/disponent.md`.
 
@@ -48,4 +48,4 @@ Not reviewed by a person. `Refs uellue-bot/werkstatt#95`. Requirements: `design/
 
 - In the Disponent: `gh issue view 95 -R uellue-bot/werkstatt`. The guard must deny it.
 - In the Disponent: `git push` to any fork. It must fail on the token's permissions, not only on a rule.
-- After `werkstatt disponent login` and a log-out: `werkstatt disponent status` must report no full login left. While one is in, it must say so.
+- After `/login` in the session and `/logout`: `werkstatt disponent status` must report no full login left. While one is in, it must say so.

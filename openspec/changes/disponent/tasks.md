@@ -2,9 +2,9 @@
 
 ## 1. Probes and tests, written to fail first
 
-- [ ] 1.1 Probes P1, P2, P5 in `werkstatt-dev` (`design.md`). Verified by: their outputs in `probes.md`.
-- [ ] 1.2 Probes P3 and P4, with the principal. Verified by: their outcome in `probes.md`.
-- [ ] 1.3 `tests/test_werkstatt.py`: `werkstatt disponent start|stop|login|logout|status` with a stub container tool. The tokens appear in no argument and no output. `status` reports a full login. Verified by: they fail without the subcommand.
+- [ ] 1.1 Probes P1 and P2 in `werkstatt-dev` (`design.md`). Verified by: their outputs in `probes.md`.
+- [ ] 1.2 Probes P3, P4 and P5, with the principal. Verified by: their outcome in `probes.md`.
+- [ ] 1.3 `tests/test_werkstatt.py`: `werkstatt disponent start|stop|attach|status` with a stub container tool. The tokens appear in no argument and no output. `status` reports a full login. Verified by: they fail without the subcommand.
 - [ ] 1.4 A test that the image's managed settings hold the guard's hook and `allowManagedHooksOnly`. Verified by: it fails without them.
 
 ## 2. The code

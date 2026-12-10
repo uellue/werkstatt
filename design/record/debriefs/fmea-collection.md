@@ -3494,4 +3494,33 @@ After the hand-over of `board-reading` on uellue-bot/werkstatt#95 (items 27 to 3
 - `design/examples.md`: E70 to E72.
 - `design/README.md`: the collection holds rounds 1 to 124.
 
-The next free item number is 334.
+## Round 125, 2026-12-10: one session, promoted by a login; the Disponent's ceiling and probes
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session put the change `disponent` to the principal with items 42 to 47: the sandbox, the GitHub token, a second session for the full login, the ceiling, publishing one test artifact, and a log-in inside the trial container. The principal answered four of them; 42 and 43 stand unanswered.
+
+### The principal's words
+
+> 334 44 nah, I'd promote a session with /login (that is confirmed to work) and then /logout (not sure if the token stays then), and resume if that's needed. I'll test it, but I surely don't want two Claude sessions in parallel.
+> 335 45 sounds sensible!
+> 336 46 yes please go ahead!
+> 337 47 ok! We can also test the token vs /login bit there. Feel free to implant your token from here for this test.
+
+(The numbers 334 to 337 are added here; the other numbers are the chat's items.)
+
+### Read for its form
+
+- **334 (44): no second session.** The one Disponent session is promoted with `/login` and brought back with `/logout`, resumed if needed; the agent's lean of a second session is declined. "Confirmed to work" is the principal's experience; whether the token takes over again after `/logout`, and whether `/login` wins over a token in the environment (the docs' precedence says the token comes first), are open and tested in probe P4.
+- **335 (45): a ceiling of $60 for the build,** with a review at $45.
+- **336 (46): one private test artifact may be published** for probe P3.
+- **337 (47): the principal logs in once inside the trial container;** the token-against-login question is tested there. The session may put this machine's Claude token into the trial container for that test.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decisions 5 and 10.
+- `design/README.md`: the collection holds rounds 1 to 125.
+
+The next free item number is 338.
