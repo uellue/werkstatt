@@ -23,4 +23,4 @@
 - [x] 4.1 The whole `./check.sh`.
 - [ ] 4.2 Review by an agent that did not write it.
 - [ ] 4.3 The harmless inputs of the proposal, on the trial container.
-- [ ] 4.4 Hallway test, then the pull request draft for the principal.
+- [x] 4.4 Hallway test (`hallway-test.md`); the pull request draft for the principal follows.
