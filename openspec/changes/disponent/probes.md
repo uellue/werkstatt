@@ -60,3 +60,12 @@ Run 2026-12-10 in `werkstatt-dev`, Podman 5.4.2, same tokens placed the same way
 - **Attach** through a pseudo-terminal (`script -qec 'bin/werkstatt disponent attach' /dev/null`, Ctrl-b d sent after 4 s): the session's screen with the earlier turns, then `[detached (from session disponent)]`, exit 0.
 - **Status, stop, start:** `status` as above; `stop`; `start` again chose `claude --continue`, and the screen showed the earlier turns. `~/.local/state/disponent/start.log` held the report of that start only, ending with the `Started` line. Stopped afterwards; image and volume left.
 - **Not tried by hand:** a container that stops at once (its log shown by `start`); tested with the stand-in only.
+
+## After the hallway test
+
+Run 2026-12-10 in `werkstatt-dev`, Podman 5.4.2, with the hallway test's configuration and, for the wrong token, a copy of it whose Claude token was a made-up `sk-ant-oat01-` value (the copy deleted afterwards). Not reviewed by a person.
+
+- **A wrong Claude token does not show at start.** The session came up at its prompt; `start` printed `Session screen: at its prompt, no error seen.` and exited 0. After one message sent with `tmux send-keys`, its answer was the error ("Please run /login · API Error: 401 OAuth access token is invalid."), and `status` printed the authentication line. So an expired token shows at the first answer, not before.
+- **A resumed session shows old turns.** The first version of the screen check matched the old error of the hallway test in the replayed history, also with the right token. Fixed: only the last turn, from the last message typed to the input box, counts. With the right token, after one new turn, `status` printed `at its prompt, no error seen`; right after the restart it still showed the error of the old last turn (said so in the line and in the docs).
+- **focus-events:** `tmux show-options -g focus-events` in the container: `on`; Claude Code's notice was no longer on the screen.
+- **attach** with standard input from `/dev/null`: refused, exit 2, before podman. `stop --force`: exit 2.

@@ -132,6 +132,9 @@ class Starter(unittest.TestCase):
                         "import json, os, sys\n"
                         f"with open({self.record!r}, 'a') as f:\n"
                         f"    f.write(json.dumps({{'prog': {name!r}, 'args': sys.argv[1:], 'env': dict(os.environ)}}) + '\\n')\n"
+                        "if 'capture-pane' in sys.argv:\n"
+                        "    sys.stdout.write(os.environ.get('FAKE_PANE', ''))\n"
+                        "    sys.exit(0)\n"
                         "if 'has-session' in sys.argv:\n"
                         "    sys.exit(int(os.environ.get('FAKE_HAS_SESSION', '1')))\n"
                         "if sys.argv[1:3] == ['auth', 'status']:\n"
@@ -169,9 +172,13 @@ class Starter(unittest.TestCase):
         return out
 
     def new_session(self):
+        """The arguments of new-session, up to the ; after which focus-events is switched on (hallway test,
+        finding 4: Claude Code's notice "tmux focus-events off")."""
         new = [a for a in self.tmux_calls() if a[0] == "new-session"]
         self.assertEqual(len(new), 1, new)
-        return new[0]
+        cut = new[0].index(";")
+        self.assertEqual(new[0][cut:], [";", "set-option", "-g", "focus-events", "on"])
+        return new[0][:cut]
 
     def log(self):
         with open(os.path.join(self.home, ".local", "state", "disponent", "start.log")) as f:
@@ -362,16 +369,16 @@ class Starter(unittest.TestCase):
             f.write("{}")
         status, out = self.start()
         self.assertIn("Full login: yes", out)
-        self.assertIn("/logout", out)
 
     def test_status_reports_the_credential_without_starting(self):
         status, out = self.start(["--status"], token=None)
         self.assertEqual(status, 0, out)
-        self.assertEqual(out.splitlines()[0], "Claude Code: Auth token: CLAUDE_CODE_OAUTH_TOKEN")
+        self.assertEqual(out.splitlines()[0], "Claude credential: the Claude token")
         self.assertNotIn("Second line", out)
         self.assertIn("Full login: none", out)
         self.assertIn("Memory", out)
-        self.assertEqual(self.calls("tmux"), [])
+        self.assertIn("Session screen: ", out)
+        self.assertEqual([a[0] for a in self.tmux_calls()], ["capture-pane"])   # starts nothing
         self.assertEqual([r["args"] for r in self.calls("claude")], [["auth", "status", "--text"]])
 
     def test_status_shows_a_full_login(self):
@@ -381,14 +388,47 @@ class Starter(unittest.TestCase):
             f.write("{}")
         status, out = self.start(["--status"], token=None)
         self.assertEqual(status, 0, out)
-        self.assertIn("the running session uses it", out.splitlines()[0])
+        self.assertEqual("Claude credential: a full login; the running session uses it", out.splitlines()[0])
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", out)
+        self.assertNotIn("/logout", out)   # bin/werkstatt says it once (hallway test, finding 5)
         self.assertEqual(self.calls("claude"), [])
         werkstatt = load(os.path.join(REPO, "bin", "werkstatt"), "werkstatt_command")
         self.assertTrue(any(line.startswith(werkstatt.FULL_LOGIN) for line in out.splitlines()), out)
+        starter = load(STARTER, "disponent_start_lines")
+        self.assertTrue(starter.STARTING.startswith(werkstatt.SCREEN_STARTING))
+        self.assertFalse(starter.READY.startswith(werkstatt.SCREEN_STARTING))
         os.unlink(os.path.join(self.config, ".credentials.json"))
         status, out = self.start(["--status"], token=None)
         self.assertFalse(any(line.startswith(werkstatt.FULL_LOGIN) for line in out.splitlines()), out)
+
+    def test_the_screen_is_judged_by_fixed_patterns_and_never_printed(self):
+        # Hallway test, finding 1: an expired token shows only on the session's screen
+        cases = {
+            "x\nAPI Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}} PANE-TEXT\n"
+            "Please run /login\n": "an authentication error",
+            "Settings Error\n PANE-TEXT\n": "a settings error",
+            "Do you trust the files in this folder?\n PANE-TEXT\n": "waits on a dialog",
+            "Choose the text style that looks best with your terminal PANE-TEXT\n": "waits on a dialog",
+            "╭─\n❯ PANE-TEXT\n": "at its prompt",
+            "": "still starting",
+            # A resumed session shows an old error among its old turns: only the last turn counts (trial)
+            "❯ say ready\n● Please run /login · API Error: 401 PANE-TEXT\n❯ say ready again\n"
+            "● ready\n──\n❯ \n──\n": "at its prompt",
+            "❯ say ready\n● ready\n❯ say ready again\n● Please run /login · API Error: 401 "
+            "PANE-TEXT\n──\n❯ \n": "an authentication error",
+            "Do you trust the files in this folder?\n❯ 1. Yes, proceed PANE-TEXT\n  2. No\n": "waits on a dialog",
+        }
+        for pane, expected in cases.items():
+            status, out = self.start(["--screen"], token=None, extra={"FAKE_PANE": pane})
+            self.assertEqual(status, 0, out)
+            self.assertIn(expected, out, pane)
+            self.assertNotIn("PANE-TEXT", out)
+            self.assertTrue(all(line.startswith("Session screen: ") for line in out.splitlines()), out)
+        self.assertEqual(self.calls("claude"), [])
+        self.assertIn(["capture-pane", "-p", "-t", "disponent"], self.tmux_calls())
+        status, out = self.start(["--status"], token=None, extra={"FAKE_PANE": "Please run /login\n"})
+        self.assertIn("werkstatt disponent token claude", out)
+        self.assertIn("/login is not the fix", out)
 
     def test_wrong_arguments(self):
         status, out = self.start(["--other"])

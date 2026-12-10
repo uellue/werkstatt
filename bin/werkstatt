@@ -1856,31 +1856,39 @@ says how to use it.
                   link to GitHub's form
   token project   a classic token of the bot with the scope project and nothing more, for the
                   board; it prints the link to GitHub's form
-Each is pasted (not shown), checked (a token of another kind or account is refused), and at
-[write] y kept in ~/.config/werkstatt/disponent/KIND-token (mode 600), replacing an earlier one.
-A new token reaches the Disponent at its next start.
+Each is pasted (not shown; an empty line stops) and checked: the GitHub tokens with GitHub (one
+of another kind or of another account than the bot is refused, and the project token with any
+scope but project); the Claude token by its form only, since its account cannot be checked
+without using it. At [write] y it is kept in ~/.config/werkstatt/disponent/KIND-token (mode
+600), replacing an earlier one. A new token reaches the Disponent at its next start.
 
-  start   builds the image (podman build, from this checkout) and starts the container, without
-          capabilities. The tokens go in as its environment variables, never in an argument or
-          on the screen; Podman keeps them in the container's configuration (podman inspect)
-          until the container is removed at its stop. After a few seconds it prints what status
-          prints, or, when the container stopped at once, the end of its start log. Refused
-          while a token is missing.
-  attach  attaches your terminal to its session (tmux; Ctrl-b d detaches, the session goes on)
-  status  whether it runs; its Claude credential, whether a full login is in (after /login for
-          Remote Control: /logout once you no longer need it), its memory and the other files
-          of its home that a session loads
+  start   builds the image (podman build, from this checkout; the first build downloads Debian
+          packages and Claude Code) and starts the container, without capabilities. The tokens
+          go in as its environment variables, never in an argument or on the screen; Podman
+          keeps them in the container's configuration (podman inspect) until the container is
+          removed at its stop. Within about 15 seconds it prints what status prints, or, when
+          the container stopped at once, the end of its start log. Refused while a token is
+          missing.
+  attach  attaches your terminal to its session (tmux; Ctrl-b d detaches, the session goes on);
+          needs a terminal
+  status  whether it runs; its Claude credential, what its screen shows (an authentication
+          error in its last turn, as an expired Claude token gives; a dialog waiting), whether a full login is in (after /login for Remote
+          Control: /logout once you no longer need it), its memory and the other files of its
+          home that a session loads
   stop    stops the container; the volume stays
 
-Undo: werkstatt disponent stop; podman volume rm werkstatt-disponent-home deletes its memory and
-sessions; rm ~/.config/werkstatt/disponent/*-token, and as the bot delete the GitHub tokens on
-GitHub.
+Exit status: 0 done or nothing to do, 1 refused or failed, 2 wrong usage, 130 interrupted.
+
+Undo: werkstatt disponent stop; podman volume rm werkstatt-disponent-home deletes its memory, its
+sessions and the copy of the board's token in it; rm ~/.config/werkstatt/disponent/*-token, and as
+the bot delete the GitHub tokens on GitHub.
 """
 CONTAINER = IMAGE = "werkstatt-disponent"
 VOLUME = "werkstatt-disponent-home"
 TMUX_SESSION = "disponent"
 START_LOG = "/home/disponent/.local/state/disponent/start.log"
-START_WAIT = 5    # seconds after podman run in which a container that cannot start has stopped
+START_WAIT = 15   # seconds after podman run for the session's screen to show its prompt or an error
+SCREEN_STARTING = "Session screen: still starting"   # the start of disponent-start's line (STARTING there)
 FULL_LOGIN = "Full login: yes"   # the start of disponent-start's line (FULL_LOGIN there)
 FINE_GRAINED_NEW = TOKENS_PAGE + "/new"
 # What claude setup-token prints: a long-lived OAuth token (sk-ant-oat01-…); an API key is sk-ant-api03-…
@@ -1898,7 +1906,7 @@ def project_token_why(token, bot_id):
         return "This is not a token: it holds other characters than letters, digits and _"
     status, headers, data = gh_api("token", "user", token=token)
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
-        return f"GitHub does not take this token (answer {status})"
+        return f"GitHub rejects the token (HTTP {status})"
     if str(data["id"]) != bot_id:
         return f"This is a token of {shown(data.get('login'))}, not the bot's; make it logged in as the bot"
     scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
@@ -1917,7 +1925,7 @@ def github_token_why(token, bot_id):
         return "This is not a token: it holds other characters than letters, digits and _"
     status, _, data = gh_api("token", "user", token=token)
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
-        return f"GitHub does not take this token (answer {status})"
+        return f"GitHub rejects the token (HTTP {status})"
     if str(data["id"]) != bot_id:
         return f"This is a token of {shown(data.get('login'))}, not the bot's; make it logged in as the bot"
     return None
@@ -2060,10 +2068,11 @@ def disponent_start():
     tokens = {kind: read_disponent_token(kind) for kind in TOKEN_VARIABLES}
     settings = settings_checked()
     if disponent_running():
-        say(f"The Disponent runs already. Attach to it: {ATTACH_HINT}")
+        say(f"The Disponent is already running. Attach to it: {ATTACH_HINT}")
         return 0
     checkout = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    say(f"Building the image {IMAGE} from {checkout} (podman build; the first build takes some minutes):")
+    say(f"Building the image {IMAGE} from {checkout} (podman build; the first build downloads Debian packages "
+        "and Claude Code, which takes some minutes):")
     proc = podman(["build", "-t", IMAGE, "-f", os.path.join(checkout, "enrolment", "disponent", "Containerfile"),
                    "--build-arg", f"PRINCIPAL_ID={settings['WERKSTATT_PRINCIPAL_ID']}",
                    "--build-arg", f"PRINCIPAL_LOGIN={settings['WERKSTATT_PRINCIPAL_LOGIN']}", checkout],
@@ -2085,13 +2094,20 @@ def disponent_start():
         for line in proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
             say(shown(line))
         raise Stop(f"podman run ended with status {proc.returncode}; the Disponent did not start.", proc.returncode)
-    # A claude that cannot start (an expired token, a broken session) ends at once, and --rm removes the
-    # container with its output; the starter's log on the volume keeps the reason (review, finding 5)
+    # A claude that cannot start (a broken session) ends at once, and --rm removes the container with its
+    # output; the starter's log on the volume keeps the reason (review, finding 5). One that starts shows its
+    # prompt, or an error such as an expired token's, on its screen (hallway test, finding 1)
+    running = True
     for _ in range(START_WAIT):
         time.sleep(1)
-        if not disponent_running():
+        running = disponent_running()
+        if not running:
             break
-    if not disponent_running():
+        screen = podman(["exec", CONTAINER, "disponent-start", "--screen"], stdin=subprocess.DEVNULL,
+                        capture_output=True, timeout=API_TIMEOUT)
+        if screen.returncode == 0 and not screen.stdout.decode("utf-8", "replace").startswith(SCREEN_STARTING):
+            break
+    if not running:
         proc = podman(["run", "--rm", "--network", "none", "--cap-drop=all", "--security-opt", "no-new-privileges",
                        "--entrypoint", "tail", "-v", f"{VOLUME}:/home/disponent", IMAGE, "-n", "40", START_LOG],
                       stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
@@ -2118,6 +2134,10 @@ def disponent_stop():
 
 
 def disponent_attach():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):   # hallway test, finding 2
+        print("werkstatt disponent attach needs a terminal for its input and output; run it in one, not in a "
+              "pipe or a script. Nothing was attached.", file=sys.stderr)
+        return 2
     if not disponent_running():
         raise Stop("The Disponent is not running. Start it: werkstatt disponent start")
     # The terminal of this attach (review, finding 10); TERM=dumb or none cannot run tmux. tmux reads no
@@ -2155,7 +2175,7 @@ def status_report():
 
 
 def disponent(argv):
-    if argv in (["-h"], ["--help"]):
+    if "-h" in argv or "--help" in argv:   # also after a subcommand (hallway test, finding 3)
         print(HELP_DISPONENT, end="")
         return 0
     if len(argv) == 2 and argv[0] == "token" and argv[1] in TOKEN_VARIABLES:

@@ -21,9 +21,11 @@ The entry point of the Disponent's container (openspec/changes/disponent, decisi
 The lines of 1 to 4, and claude's exit status when it ends, also go to ~/.local/state/disponent/start.log,
 the last start only, so that werkstatt disponent start can show why a container stopped at once.
 
---status prints the Claude credential (the first line of claude auth status --text, or that the running
-session uses a full login), then the lines of 3, and starts nothing; werkstatt disponent status and
-start run it through podman exec. Exit status 0, 1 when tmux fails, 2 on wrong arguments.
+--status prints the Claude credential (from claude auth status --text, or that the running session uses a
+full login), what the session's screen shows (--screen alone prints only that), then the lines of 3, and
+starts nothing; werkstatt disponent status and start run it through podman exec. The screen is judged by
+fixed patterns (an authentication error, a settings error, a dialog, the prompt) and each gives a fixed
+line; its text is never printed. Exit status 0, 1 when tmux fails, 2 on wrong arguments.
 """
 import json
 import os
@@ -170,8 +172,7 @@ def date_of(path):
 def report(config_dir, home):
     """The lines on the auto memory, the other files a session loads, and a full login."""
     folder = os.path.join(project_folder(config_dir, home), "memory")
-    out = [f"Memory of the Disponent, {printable(folder)} (every session loads it; review it, and what should "
-           "last goes as an issue to Werkstatt):"]
+    out = [f"Memory of the Disponent, which every session loads, in {printable(folder)}:"]
     try:
         names = sorted(os.listdir(folder))
     except OSError:
@@ -199,24 +200,70 @@ def report(config_dir, home):
         out.append("  MCP servers in .claude.json: none")
     credentials = os.path.join(config_dir, ".credentials.json")
     if os.path.lexists(credentials):
-        out.append(f"{FULL_LOGIN}, {credentials} exists. Run /logout in the session when Remote Control is no "
-                   "longer needed.")
+        out.append(f"{FULL_LOGIN}, {credentials} exists.")
     else:
-        out.append(f"Full login: none (no {credentials}); the session works with its Claude token.")
+        out.append(f"Full login: none (no {credentials}).")
     return out
 
 
 def auth_line(config_dir):
     if os.path.lexists(os.path.join(config_dir, ".credentials.json")):
         # claude auth status speaks for a new process, which would take the token first
-        return "Claude Code: a full login is in; the running session uses it"
+        return "Claude credential: a full login; the running session uses it"
     try:
         proc = subprocess.run(["claude", "auth", "status", "--text"], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=60)
         lines = proc.stdout.decode("utf-8", "replace").strip().splitlines()
     except (OSError, subprocess.TimeoutExpired) as e:
         lines = [f"claude auth status failed: {printable(e)}"]
-    return "Claude Code: " + (printable(lines[0])[:200] if lines else "claude auth status printed nothing")
+    if lines and "CLAUDE_CODE_OAUTH_TOKEN" in lines[0]:
+        return "Claude credential: the Claude token"
+    return "Claude credential: " + (printable(lines[0])[:200] if lines else "claude auth status printed nothing")
+
+
+# What the session's screen can show that the principal must act on (hallway test, finding 1): fixed
+# patterns, each with a fixed line; the screen's own text is never printed, since it can hold anyone's text
+SCREEN = (
+    (re.compile(r"API Error: 401|authentication_error|OAuth token has expired|Please run /login"),
+     "Session screen: an authentication error in its last turn. Its Claude token may be expired or revoked: "
+     "make a new one with werkstatt disponent token claude, then werkstatt disponent stop and start (after a "
+     "resume the old turn stays on screen until the next answer). /login is not the fix."),
+    (re.compile(r"Settings Error"),
+     "Session screen: a settings error of Claude Code waits for an answer: werkstatt disponent attach."),
+    (re.compile(r"Do you trust the files in this folder|Choose the text style"),
+     "Session screen: the session waits on a dialog (trust or theme): werkstatt disponent attach and answer it."),
+)
+PROMPT = "❯"   # Claude Code's input prompt
+READY = "Session screen: at its prompt, no error seen."
+STARTING = "Session screen: still starting, or something else is shown: werkstatt disponent attach to look."
+
+
+def screen_lines():
+    """Fixed lines on what the session's screen shows."""
+    try:
+        proc = subprocess.run(["tmux", "-f", "/dev/null", "capture-pane", "-p", "-t", SESSION],
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        text = proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        text = ""
+    return judge_screen(text)
+
+
+def judge_screen(text):
+    """Only what is live counts: a resumed session shows its old turns, an old error among them. The last line
+    with the prompt sign is the input box (or a dialog's choice); before it, the last turn, from the last
+    message typed at the prompt."""
+    lines = text.splitlines()
+    marks = [i for i, line in enumerate(lines) if line.lstrip().startswith(PROMPT)]
+    if marks:
+        typed = [i for i in marks[:-1] if lines[i].strip() != PROMPT]
+        live = "\n".join(lines[(typed[-1] + 1 if typed else 0):marks[-1]])
+    else:
+        live = text
+    found = [line for pattern, line in SCREEN if pattern.search(live)]
+    if found:
+        return found
+    return [READY if marks else STARTING]
 
 
 def tmux(*args):
@@ -228,10 +275,14 @@ def main(argv):
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     if argv == ["--status"]:
         print(auth_line(config_dir))
-        print("\n".join(report(config_dir, home)))
+        print("\n".join(screen_lines() + report(config_dir, home)))
+        return 0
+    if argv == ["--screen"]:
+        print("\n".join(screen_lines()))
         return 0
     if argv:
-        print("disponent-start takes no arguments but --status (see the head of the file).", file=sys.stderr)
+        print("disponent-start takes no arguments but --status or --screen (see the head of the file).",
+              file=sys.stderr)
         return 2
     log = Log(home)
     log.say(store_project_token(home))
@@ -249,7 +300,9 @@ def main(argv):
         tmux("kill-server")
         sys.exit(0)
     signal.signal(signal.SIGTERM, stop)
-    if tmux("new-session", "-d", "-s", SESSION, "-x", "200", "-y", "50", "-c", home, line) != 0:
+    # focus-events on, as Claude Code asks; on the command line, since no configuration is read
+    if tmux("new-session", "-d", "-s", SESSION, "-x", "200", "-y", "50", "-c", home, line,
+            ";", "set-option", "-g", "focus-events", "on") != 0:
         log.say("tmux could not start the session; the container stops.", err=True)
         log.close()
         return 1

@@ -484,8 +484,14 @@ def podman(state, args):
         if not p.get("running"):
             print(f"Error: no container with name or ID \"{name}\" found", file=sys.stderr)
             return 125
+        if args[-1] == "--screen":   # one answer per call; the last one stays
+            screens = p.get("screen", ["Session screen: at its prompt, no error seen."])
+            print(screens.pop(0) if len(screens) > 1 else screens[0])
+            p["screen"] = screens
+            save(state)
+            return 0
         if args[-1] == "--status":
-            for line in p.get("status_lines", ["Claude Code: Auth token: CLAUDE_CODE_OAUTH_TOKEN",
+            for line in p.get("status_lines", ["Claude credential: the Claude token",
                                                "Full login: none (no /home/disponent/.claude/.credentials.json)"]):
                 print(line)
             return 0

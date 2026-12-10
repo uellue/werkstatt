@@ -2509,7 +2509,7 @@ class Disponent(Base):
         self.change_state(lambda st: st.update(podman={"running": True}))
         s = self.run_it(["start"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertIn("runs already", s.out)
+        self.assertIn("is already running", s.out)
         self.assertIn("werkstatt disponent attach", s.out)
         self.assertEqual([r["args"][0] for r in self.calls("podman")], ["ps"])
 
@@ -2541,25 +2541,33 @@ class Disponent(Base):
 
     def test_attach(self):
         self.change_state(lambda st: st.update(podman={"running": True}))
-        s = self.run_it(["attach"])
+        s = self.run_it(["attach"], tty=True)
         self.assertEqual(s.status, 0, s.out)
         # Review, finding 10: the terminal of the attach, not of the start; TERM=dumb cannot attach
         self.assertIn(["exec", "-it", "-e", "TERM=xterm-256color", "werkstatt-disponent", "tmux", "-f", "/dev/null",
                        "attach", "-t", "disponent"], [r["args"] for r in self.calls("podman")])
-        s = Session(self, ["disponent", "attach"], {}, env_extra={"TERM": "screen-256color"})
+        s = Session(self, ["disponent", "attach"], {}, env_extra={"TERM": "screen-256color"}, tty=True)
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("TERM=screen-256color", self.calls("podman")[-1]["args"])
         self.change_state(lambda st: st.update(podman={"running": False}))
-        s = self.run_it(["attach"])
+        s = self.run_it(["attach"], tty=True)
         self.assertNotEqual(s.status, 0, s.out)
         self.assertIn("werkstatt disponent start", s.out)
+
+    def test_attach_without_a_terminal_is_refused(self):
+        # Hallway test, finding 2
+        self.change_state(lambda st: st.update(podman={"running": True}))
+        s = self.run_it(["attach"])
+        self.assertEqual(s.status, 2, s.out)
+        self.assertIn("terminal", s.out)
+        self.assertEqual(self.calls("podman"), [])
 
     def test_status_without_a_login(self):
         self.change_state(lambda st: st.update(podman={"running": True}))
         s = self.run_it(["status"])
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("runs", s.out)
-        self.assertIn("Auth token: CLAUDE_CODE_OAUTH_TOKEN", s.out)
+        self.assertIn("Claude credential: the Claude token", s.out)
         self.assertIn("Full login: none", s.out)
         self.assertNotIn("/logout", s.out)
         self.assertIn(["exec", "werkstatt-disponent", "disponent-start", "--status"],
@@ -2568,14 +2576,14 @@ class Disponent(Base):
     def test_status_reports_a_full_login(self):
         # Scenario "A login left in"
         # The starter's own wording is tested against FULL_LOGIN in tests/test_disponent.py
-        lines = ["Claude Code: a full login is in; the running session uses it",
-                 "Full login: yes, /home/disponent/.claude/.credentials.json exists",
+        lines = ["Claude credential: a full login; the running session uses it",
+                 "Full login: yes, /home/disponent/.claude/.credentials.json exists.",
                  "Memory: none yet."]
         self.change_state(lambda st: st.update(podman={"running": True, "status_lines": lines}))
         s = self.run_it(["status"])
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("Full login: yes", s.out)
-        self.assertIn("/logout", s.out)
+        self.assertEqual(s.out.count("/logout"), 1, s.out)   # hallway test, finding 5: said once
         self.assertIn("Remote Control", s.out)
 
     def test_status_when_not_running(self):
@@ -2593,13 +2601,37 @@ class Disponent(Base):
         self.assertIn("podman", s.out)
 
     def test_arguments(self):
-        for args in ([], ["token"], ["token", "other"], ["token", "claude", "x"], ["start", "x"], ["begin"]):
+        for args in ([], ["token"], ["token", "other"], ["token", "claude", "x"], ["start", "x"], ["begin"],
+                     ["stop", "--force"], ["status", "x"], ["attach", "x"]):
             s = self.run_it(args)
             self.assertEqual(s.status, 2, (args, s.out))
             self.assertEqual(s.asked, [], args)
-        s = self.run_it(["--help"])
+        # Hallway test, finding 3: --help after any subcommand prints the help
+        for args in (["--help"], ["-h"], ["start", "--help"], ["token", "--help"], ["token", "claude", "--help"],
+                     ["status", "-h"]):
+            s = self.run_it(args)
+            self.assertEqual(s.status, 0, (args, s.out))
+            self.assertIn("werkstatt disponent token claude|github|project", s.out)
+            self.assertIn("Exit status", s.out)
+        self.assertEqual(self.records(), [])
+
+    def test_a_github_token_github_rejects(self):
+        s = self.run_it(["token", "github"], {"github-token": ["github_pat_UNKNOWN0123456789", ""]})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("GitHub rejects the token (HTTP 401)", s.out)
+
+    def test_start_shows_an_authentication_error_on_the_screen(self):
+        # Hallway test, finding 1
+        self.place_tokens()
+        line = "Session screen: an authentication error. Its Claude token may be expired"
+        self.change_state(lambda st: st.update(podman={"screen": ["Session screen: still starting", line],
+                                                       "status_lines": [line]}))
+        s = self.run_it(["start"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertIn("werkstatt disponent token claude|github|project", s.out)
+        self.assertIn(line, s.out)
+        screens = [r for r in self.calls("podman") if r["args"][-1:] == ["--screen"]]
+        self.assertEqual(len(screens), 2)
+        self.check_tokens_kept_in(s.out)
 
     def test_project_token_is_no_command_any_more(self):
         # Decision 8: the board's token goes to the Disponent, not to an agent machine
