@@ -3523,4 +3523,28 @@ The session put the change `disponent` to the principal with items 42 to 47: the
 - `openspec/changes/disponent/design.md`: decisions 5 and 10.
 - `design/README.md`: the collection holds rounds 1 to 125.
 
-The next free item number is 338.
+## Round 126, 2026-12-10: no restart loop; the principal restarts and resumes
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After probe P4 (`/logout` ended the session), the session put the Disponent's `claude --continue` into a loop inside tmux, so that it came back on the token after a log-out, and told the principal the trial ran so. The principal tried it.
+
+### The principal's words
+
+> 338 It worked, but it is actually hard to leave! Ctrl-d,d just restarts again. I didn't like it, I'd rather restart / resume myself
+
+(The number 338 is added here.)
+
+### Read for its form
+
+- **338: no automatic restart.** When `claude` ends (a log-out, Ctrl-D), the Disponent stops; the principal starts it again, resumed (`werkstatt disponent start` runs `claude --continue`). What the probe showed stays: before each start, onboarding is marked done and the home trusted, since `/logout` resets them. A consequence the agent notes: while it is stopped, the Disponent watches nothing.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 5.
+- `openspec/changes/disponent/probes.md`: the note.
+- `design/README.md`: the collection holds rounds 1 to 126.
+
+The next free item number is 339.

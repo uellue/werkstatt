@@ -35,4 +35,6 @@ The principal then attached through tmux, about 11:50 to 12:00 UTC:
 
 A second trial container on the same volume ran `claude --continue || claude` in a loop inside tmux, and set `hasCompletedOnboarding` and the home folder's `hasTrustDialogAccepted` before each start (`preseed.py` in the scratchpad). After `claude` was stopped from outside, the loop started it again, resumed, on the token: asked to repeat the earlier question, it did so word for word. (A first try left a new session instead, because the stop hit `claude --continue` while it showed the theme choice, so the `|| claude` fallback started fresh.) `claude auth status --text` afterwards: `Auth token: CLAUDE_CODE_OAUTH_TOKEN`.
 
-**P4 passed; P5 answered:** `/login` promotes the running session; `/logout` ends it and removes the login; the starter's loop brings the session back, resumed, on the token, provided it marks onboarding as done first.
+The principal tried the loop: "It worked, but it is actually hard to leave! Ctrl-d,d just restarts again. I didn't like it, I'd rather restart / resume myself" (round 126). The trial container now runs `claude --continue` once, after the same preparation, and stops when `claude` ends.
+
+**P4 passed; P5 answered:** `/login` promotes the running session; `/logout` ends it and removes the login; `claude --continue` brings the session back, resumed, on the token, provided onboarding is marked done first.
