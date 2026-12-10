@@ -3547,4 +3547,28 @@ After probe P4 (`/logout` ended the session), the session put the Disponent's `c
 - `openspec/changes/disponent/probes.md`: the note.
 - `design/README.md`: the collection holds rounds 1 to 126.
 
-The next free item number is 339.
+## Round 127, 2026-12-10: the Disponent's sandbox and token; the build starts
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### The principal's words
+
+> 339 This worked better, let's go with that!
+> 340 42 yes, 341 43 yes, go ahead
+> 342 btw feel free to install podman plus dependencies etc here to try it out properly
+
+(The numbers 339 to 342 are added here.)
+
+### Read for its form
+
+- **339: the trial without a loop is accepted** (round 126).
+- **340 (42): a rootless container,** Podman on the host, built from Werkstatt with the agent machines' guard files.
+- **341 (43): the GitHub tokens:** a fine-grained token of the bot that cannot push, and the project token. "go ahead": the build starts, within the ceiling of round 125.
+- **342: Podman may be installed in `werkstatt-dev` for the trials;** installed the same hour from Debian (`podman uidmap passt fuse-overlayfs`, Podman 5.4.2), rootless.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decisions 1 and 4.
+- `design/README.md`: the collection holds rounds 1 to 127.
+
+The next free item number is 343.
