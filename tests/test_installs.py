@@ -34,8 +34,10 @@ class Installs(unittest.TestCase):
     def test_the_list_of_the_tree(self):
         plan = self.step.read_installs(REPO)
         self.assertEqual(plan["claude"], "stable")
-        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick"])
-        self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick"])
+        # xz: tar unpacks Node.js's .tar.xz with it, which a distribution's container image may lack
+        # (change containers, the trial of task 4.3: "tar (child): xz: Cannot exec")
+        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "xz-utils"])
+        self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick", "xz"])
         self.assertEqual(plan["gh"], "cli.github.com")
         with open(os.path.join(REPO, "enrolment", "kaizen.pin")) as f:
             pin = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
@@ -105,7 +107,7 @@ class Installs(unittest.TestCase):
         self.step.Installs = Stand
         plan = self.step.read_installs(REPO)
         self.step.install(plan, "egg", self.tmp, said.append, tool="dnf")
-        self.assertIn("Installing the packages xorg-x11-server-Xvfb xterm xdotool ImageMagick with dnf ...", said)
+        self.assertIn("Installing the packages xorg-x11-server-Xvfb xterm xdotool ImageMagick xz with dnf ...", said)
         self.assertIn("Installing gh from GitHub's repository cli.github.com ...", said)
         self.assertIn("gh dnf done.", said)
         self.assertFalse([line for line in said if "apt" in line], said)
@@ -131,7 +133,7 @@ class Installs(unittest.TestCase):
         # devvm#13's review: ~/.local/bin on the PATH of every shell, first, as the tools below go there
         self.assertEqual(said[:3], ["Installing the PATH line at the top of ~/.bashrc ...", "(doing path_line)",
                                     "path_line done."])
-        self.assertEqual(said[3:6], ["Installing the packages xvfb xterm xdotool imagemagick with apt ...",
+        self.assertEqual(said[3:6], ["Installing the packages xvfb xterm xdotool imagemagick xz-utils with apt ...",
                                      "(doing apt)", "apt done."])
         self.assertEqual(said[6:9], ["Installing gh from GitHub's repository cli.github.com ...", "(doing gh)",
                                      "gh done."])

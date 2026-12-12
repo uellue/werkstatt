@@ -65,19 +65,20 @@ Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 
 HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO [--add-repo URL ...]
     [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE] [--image SPEC]
+    [--backend libvirt|podman|docker]
 
 --from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
-public repository (upstream), cloned only; --image the guest, such as ubuntu:24.04, as devvm create
-takes it (default Debian 13). Asks [name] [from] [werkstatt] [claude-token] where no option gives
-the value, shows them all, then [rules OWNER/REPO] per repository: its CLAUDE.md as rules of the
-sessions (default yes for your own repositories, no for others'). Each step asked [y/N], per
-repository: as the bot [fork] it to BOT/REPO, [issues] on, [invite] you, as you [accept], as the
-bot [limit] comments and make the [label] idea. [token]: a link to GitHub's form for the machine's
-one token (open it as the bot, choose "All repositories": the token then reaches every repository
-of the bot, so a turned machine can push to every fork of the bot), then paste it (not shown);
-[machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
-setup-dev, then [delete-claude-token] offers to delete the Claude token's file (y deletes),
-[token-in] the token into the machine; then werkstatt-done runs there.
+public repository (upstream), cloned only; --image the guest, such as ubuntu:24.04, and --backend
+podman or docker a container for it, as devvm create takes them. Asks [name] [from] [werkstatt]
+[claude-token] where no option gives the value, shows them all, then [rules OWNER/REPO] per
+repository: its CLAUDE.md as rules of the sessions (default yes for your own repositories, no for
+others'). Each step asked [y/N], per repository: as the bot [fork] it to BOT/REPO, [issues] on,
+[invite] you, as you [accept], as the bot [limit] comments and make the [label] idea. [token]: a
+link to GitHub's form for the machine's one token (open it as the bot, choose "All repositories":
+the token then reaches every repository of the bot, so a turned machine can push to every fork of
+the bot), then paste it (not shown); [machine] devvm create --agent --from, [add-work] per added
+repository, [enrol] devvm setup-dev, then [delete-claude-token] offers to delete the Claude token's
+file (y deletes), [token-in] the token into the machine; then werkstatt-done runs there.
 Without your own gh login, [accept] prints the invitation's link for your browser; after y the
 bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
@@ -741,6 +742,8 @@ def check_dependencies():
     uellue-bot/werkstatt#38: "Generally, `werkstatt init` should check for all dependencies being in place,
     first"). devvm's own prerequisites (libvirt, the group libvirt, devvm setup) are what devvm reports:
     devvm ls -a checks them before it lists anything, and it runs in / so that no project's .devvm/ is read.
+    A devvm with container backends does not stop there for libvirt on a host with Podman or Docker (change
+    containers, E99); create --backend checks the tool it names (check_backend).
     A missing Claude Code is only named: "some Claude somewhere will be needed to create the token --
     doesn't have to be on that machine." (the principal, the same day)."""
     missing = []
@@ -1013,11 +1016,14 @@ class Create:
         self.source_given = False  # --werkstatt was given, so [werkstatt] is not asked
         self.claude_token_id = None   # (device, inode) of the Claude token's file chosen
         self.image = None             # --image SPEC of create, for devvm create
+        self.backend = None    # --backend, passed to devvm create; None: devvm's default
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
         for url in self.added:
             cmd += ["--add-repo", url]
+        if self.backend:
+            cmd += ["--backend", self.backend]
         if self.source != self.s["WERKSTATT_ENROL_SOURCE"]:
             cmd += ["--werkstatt", self.source]
         if self.claude_token:
@@ -1102,6 +1108,8 @@ class Create:
         for url in self.added:
             say(f"Added:        {url}")
         say(f"Werkstatt:    {self.source} = {self.remote} at {self.commit}")
+        backend = self.backend or "devvm's default (DEVVM_BACKEND, else libvirt)"
+        say(f"Backend:      {backend}")
         say(f"Claude token: {self.claude_token or 'none'}")
         say()
 
@@ -1547,10 +1555,13 @@ class Create:
         if self.vm_exists:
             say(f"[machine] going on with the agent machine {self.name}.")
             return
-        image = ["--image", self.image] if self.image else []
-        confirm("machine", f"Make the agent machine: {shlex.join(['devvm', '-n', self.name, 'create', '--agent', '--from', self.upstream, *image])}, "
-                "on this workstation?")
-        devvm_or_stop(["-n", self.name, "create", "--agent", "--from", self.upstream, *image], "create")
+        args = ["-n", self.name, "create", "--agent", "--from", self.upstream]
+        if self.image:
+            args += ["--image", self.image]
+        if self.backend:
+            args += ["--backend", self.backend]
+        confirm("machine", f"Make the agent machine: devvm {shlex.join(args)}, on this workstation?")
+        devvm_or_stop(args, "create")
         self.made = True
         self.exists.append(f"the agent machine {self.name}")
 
@@ -1656,6 +1667,7 @@ class Create:
             raise Stop(same_name_why(*both))
 
     def steps(self):
+        check_backend(self.backend)
         self.check_accounts()
         self.parameters(*self.given)
         self.check_names()
@@ -1733,6 +1745,38 @@ def settings_checked():
     return settings
 
 
+BACKENDS = ("libvirt", "podman", "docker")
+# Debian's package of each container tool, as devvm's own message names it
+TOOL_PACKAGES = {"podman": ("Podman", "podman"), "docker": ("Docker", "docker.io")}
+
+
+def check_backend(backend):
+    """For --backend podman or docker, before any step (change containers, decision 13): the tool installed and
+    answering, and a devvm that makes containers (its ls -a has the column BACKEND). libvirt's prerequisites
+    stay devvm's to check, as before."""
+    if backend not in TOOL_PACKAGES:
+        return
+    word, package = TOOL_PACKAGES[backend]
+    if not shutil.which(backend):
+        raise Stop(f"{word} is not installed, which --backend {backend} needs: sudo apt install {package}")
+    proc = run([backend, "ps", "-q"], child_env_without_git(), cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+               timeout=API_TIMEOUT)
+    if proc.returncode != 0:
+        said = (proc.stderr + proc.stdout)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
+        lines = [f"{word} does not answer, which --backend {backend} needs. It said:"]
+        lines += ["    " + shown(line, 300) for line in said[:3]]
+        if backend == "docker":
+            lines.append("Docker's daemon answers root and the members of the group docker, which is as good as root "
+                         "on this host: sudo usermod -aG docker $USER, then log in again.")
+        raise Stop("\n".join(lines))
+    proc = run(["devvm", "ls", "-a"], child_env_without_git(), cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+               timeout=API_TIMEOUT)
+    header = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").partition("\n")[0]
+    if proc.returncode != 0 or "BACKEND" not in header.split():
+        raise Stop(f"--backend {backend}: this devvm makes no containers (devvm ls -a shows no column BACKEND, or "
+                   "fails); update devvm to a version that has devvm create --backend.")
+
+
 def run_steps(c):
     try:
         return c.steps()
@@ -1762,17 +1806,22 @@ def create(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_CREATE, end="")
         return 0
-    given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file", "--image"))
+    given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file", "--image",
+                                   "--backend"))
     if given is None:
         return 2
     if len(given["--from"]) > 1:
         print("werkstatt create takes one --from: it names the primary repository, whose .devvm/ defines the "
               "machine; name each further repository with --add-repo. Nothing was made.", file=sys.stderr)
         return 2
-    for option in ("-n", "--werkstatt", "--claude-token-file", "--image"):
+    for option in ("-n", "--werkstatt", "--claude-token-file", "--image", "--backend"):
         if len(given[option]) > 1:
             print(f"werkstatt create takes {option} once. Nothing was made.", file=sys.stderr)
             return 2
+    backend = given["--backend"][0] if given["--backend"] else None
+    if backend is not None and backend not in BACKENDS:
+        print(f"--backend takes libvirt, podman or docker, not {shown(backend)}. Nothing was made.", file=sys.stderr)
+        return 2
     name, source, token_file = (given[o][0] if given[o] else None for o in ("-n", "--werkstatt", "--claude-token-file"))
     upstream = given["--from"][0] if given["--from"] else None
     if upstream is not None and upstream_why(upstream):
@@ -1790,6 +1839,7 @@ def create(argv):
     settings = settings_checked()
     c = Create(settings)
     c.added = given["--add-repo"]
+    c.backend = backend
     c.name, c.upstream, c.claude_token = name or "", upstream or "", token_file
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]

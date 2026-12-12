@@ -7,9 +7,10 @@
 # The tools of the kaizen hallway test for judging a terminal by eye, by the machine's package
 # tool (its /etc/os-release; change distros, decision 10): apt on Debian and Ubuntu, dnf with EPEL
 # and CRB on Rocky. A package the machine's repositories lack (Xvfb and xdotool on Rocky 10) is
-# named, and the rest installed.
-apt=xvfb xterm xdotool imagemagick
-dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick
+# named, and the rest installed. And xz, with which tar unpacks Node.js below (the cloud images
+# have it, the distributions' container images not all: change containers).
+apt=xvfb xterm xdotool imagemagick xz-utils
+dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick xz
 
 # gh from GitHub's own apt or rpm repository (change distros, decision 14): the distributions'
 # gh is 2.45 or 2.46, which GitHub's install page calls broken, older, or missing

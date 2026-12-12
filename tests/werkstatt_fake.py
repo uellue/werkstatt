@@ -1,7 +1,7 @@
-"""Stand-ins for gh, devvm, git, curl and podman in the tests of bin/werkstatt (tests/test_werkstatt.py).
+"""Stand-ins for gh, devvm, git, curl, podman and docker in the tests of bin/werkstatt (tests/test_werkstatt.py).
 
-Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm, git, curl and
-podman that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
+Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm, git, curl,
+podman and docker that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
 JSON file $FAKE_STATE; every call is appended to the JSON lines file $FAKE_RECORD with its
 arguments, its whole environment and its standard input, so that a test can search them.
 
@@ -328,7 +328,10 @@ def devvm(state, args, stdin):
             for line in state["devvm_missing"]:
                 print(line, file=sys.stderr)
             return 1
-        print("  VM                           STATE      IP               USED  SNAPSHOTS")
+        if state.get("devvm_without_backends"):   # a devvm before Werkstatt's change containers
+            print("  VM                           STATE      IP               USED  SNAPSHOTS")
+        else:
+            print("  VM                           BACKEND  STATE      IP               USED  SNAPSHOTS")
         return 0
     if args[:1] == ["images"] and len(args) == 2:   # devvm's check of a SPEC (change distros), as it answers
         if args[1] in ("debian:13", "ubuntu:24.04", "rocky:9") or "://" in args[1]:
@@ -361,7 +364,7 @@ def devvm(state, args, stdin):
     if cmd == "create":
         if state.get("devvm_create_status"):
             return state["devvm_create_status"]
-        vms[vm] = {"remote": rest[rest.index("--from") + 1]}
+        vms[vm] = {"remote": rest[rest.index("--from") + 1], "create_args": rest}
         save(state)
         print(f"{vm} is ready")
         return 0
@@ -457,6 +460,8 @@ def podman(state, args):
     """The container tool of werkstatt disponent: state["podman"] holds whether the Disponent's container
     runs and what its status report says; state["podman_build_status"] and ["podman_run_status"] make a
     build or a run fail."""
+    if args == ["ps", "-q"]:   # werkstatt create's check of --backend podman
+        return container_tool(state, "podman")
     p = state.setdefault("podman", {})
     name = "werkstatt-disponent"
     if args[:1] == ["build"]:
@@ -516,6 +521,22 @@ def podman(state, args):
     return 2
 
 
+def container_tool(state, tool):
+    """podman or docker ps -q: state["tool_fails"][tool] = [status, words] makes it fail with those."""
+    fails = state.get("tool_fails", {}).get(tool)
+    if fails:
+        print(fails[1], file=sys.stderr)
+        return fails[0]
+    return 0
+
+
+def docker(state, args):
+    if args == ["ps", "-q"]:
+        return container_tool(state, "docker")
+    print(f"fake docker: not handled: {args}", file=sys.stderr)
+    return 2
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     # Standard input is read only where the command takes it: the token sent into a machine
@@ -524,7 +545,7 @@ def main():
     state = load()
     status = {"gh": lambda: gh(state, args), "devvm": lambda: devvm(state, args, stdin),
               "git": lambda: git(state, args), "curl": lambda: curl(state, args),
-              "podman": lambda: podman(state, args)}[name]()
+              "podman": lambda: podman(state, args), "docker": lambda: docker(state, args)}[name]()
     sys.exit(status)
 
 
