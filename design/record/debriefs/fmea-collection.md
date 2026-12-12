@@ -3821,3 +3821,46 @@ The session's leans, accepted that way: 70, "supported stable" is the distributo
 - **365: the other leans confirmed in words,** after the session had read the silence as acceptance.
 
 The next free item number is 366.
+
+## Round 137, 2026-12-12: answers during the weekend's work
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+While the two missions of round 136 ran, the principal answered questions in the session: Mission B's question Q1 (Docker needed added privileges to run systemd in a container) and the session's item 83 (drop systemd in containers for both backends; lean yes); item 90 (review 1 of Mission B, finding 2: Docker's own firewall rules let other hosts and VMs reach a Docker machine's ports although devvm publishes on 127.0.0.1; lean: say it in the README and probe a network per machine with inter-container traffic off, building it in if it closes the gap); and items 84 to 89, Mission A's questions 1 to 6 on uellue-bot/werkstatt#107 (Rocky 8 left out; Rocky 10 guests without Xvfb and xdotool; gh from GitHub's repository in agent machines; Python 3.9 as Werkstatt's minimum; the `@docker` placeholder; the two new dependencies), each with a lean.
+
+### The principal's words
+
+> 366 Q1 is it necessary to run systemd? What about e.g. containerd?
+>
+> 367 Ah sry I mixed it up, I meant supervisord not containerd
+>
+> 83 yes I'd say so
+
+> 368–373 84-89 yes, go with your leans, sounds sensible. In particular the dependencies, sounds good like this.
+
+> 374 90 yes, go with your lean
+
+(The numbers 366 to 374 are added here; 368 to 373 stand for questions 1 to 6 of Mission A in this order, as `openspec/changes/distros/design.md` cites them. 374 was said before 368 to 373 and is numbered after them because those numbers were already cited. 83, 84 to 90 are the chat's items.)
+
+### Read for its form
+
+- **366, 367 (83): no systemd in container machines,** for Podman and Docker alike; the runtime's init (tini, or catatonit where tini is not packaged) runs sshd, and cloud-init's stages run once from a start script; no added capabilities. supervisord is the option for when a machine needs a second long-running service. Docker agent machines no longer wait for Q1.
+- **368: Rocky 8 is not in the supported set;** its image URL still works with `--image`.
+- **369: Rocky 10 guests go without Xvfb and xdotool,** said in one line.
+- **370: agent machines get gh from GitHub's package repository** on every family.
+- **371: Werkstatt's minimum Python is 3.9,** tested in CI.
+- **372: the `@docker` placeholder** in devvm's default package list, translated per family.
+- **373: the two new dependencies are accepted:** Docker's repository in Rocky guests and GitHub's gh repository in agent machines (the session read "the dependencies, sounds good like this" as accepting both into `main`, and said so in the session).
+- **374 (90): Docker's direct reachability** is said plainly in devvm's README, and a network per Docker machine with inter-container traffic off is built in where a probe shows it closes the gap; what it does not close is recorded (review 2 of Mission B: libvirt VMs and rootless Podman still reach a Docker machine with Docker 26; Docker 29 blocks them).
+
+### Done
+
+- Mission A: `openspec/changes/distros/design.md`, decisions marked [D 137: 368] to [D 137: 373]; devvm's README and requirements; Werkstatt's enrolment.
+- Mission B (branch `containers`): `openspec/changes/containers/design.md` decisions 4 to 6, the review files, devvm's README.
+- `design/README.md`: the collection holds rounds 1 to 137.
+
+Open with the principal from the session when this was written: items 91 to 101 (the workflow scope, the GPU runbook's host steps, Docker machines beside agent machines, gh's minimum, `act` and `uv`, shipped keys, a tool that does not answer, tini from EPEL, libvirt outside its group, Ubuntu 24.04 with the share).
+
+The next free item number is 375.
