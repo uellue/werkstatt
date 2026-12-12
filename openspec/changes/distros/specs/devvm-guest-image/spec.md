@@ -38,7 +38,11 @@ A URL SHALL be `https://` and SHALL carry a fragment of `&`-separated `key=value
 - **THEN** create stops before any download and shows `https://…qcow2#sha256=HEX&family=debian|ubuntu|el[&osinfo=ID]`
 
 ### Requirement: Base images are stored by checksum
-devvm SHALL store a downloaded base image as `<pool>/base/sha256-HEX.qcow2` and SHALL reuse it for every SPEC with that checksum. `prune` SHALL keep every image that backs a VM disk and the image of the current setting. Source: design, decision 6.
+devvm SHALL store a downloaded base image as `<pool>/base/sha256-HEX.qcow2` and SHALL reuse it for every SPEC with that checksum. `prune` SHALL keep every image that backs a VM disk, the image of the current setting, and every image changed (the later of mtime and ctime) in the last 7 days. Source: design, decision 6.
+
+#### Scenario: A pool shared with another devvm (2026-12-12)
+- **WHEN** another checkout's devvm, of an older version, has just downloaded `base/debian-13-genericcloud-amd64-20261026-2643.qcow2` for a create, and `devvm prune` of this version runs before that disk exists
+- **THEN** prune says "keep … (changed in the last 7 days)" for it and deletes it only once it has been unused for 7 days
 
 #### Scenario: Two names for one file (assumed)
 - **WHEN** a user creates a VM with a short name and another with the URL and checksum of the same entry
