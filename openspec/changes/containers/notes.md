@@ -9,6 +9,7 @@ The brief of this phase is `brief-phase1.md` beside this file, with `brief-commo
 - 2026-12-12, phase 1. Sub-agents could not be started in this run (the permission classifier denied the Agent tool), so the web research was done in this session with WebFetch and WebSearch. `curl` to api.github.com was denied the same way; GitHub pages and raw files were read with WebFetch.
 - Probes in `werkstatt-dev` (rootless Podman 5.4.2, Docker 26.1.5, cgroup v2), all `wk-b-` containers and images removed afterwards. Results in the research file, section 1 (P-B1 to P-B6).
 - I read the mission's `rm` as devvm's `destroy`: devvm has no `rm` command.
+- Phase 1 posted to #108: https://github.com/uellue-bot/werkstatt/issues/108#issuecomment-7646995816 (plan, decisions on the leans, Q1 to Q4). Next: probes 1.2 to 1.4, then devvm's code.
 
 ## Inventory: where devvm assumes libvirt
 
