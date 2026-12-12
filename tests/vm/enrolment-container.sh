@@ -10,9 +10,10 @@
 #      pushes cannot pass; every other line must
 # Afterwards the machine is destroyed and the folder removed.
 #
-# Usage: tests/vm/enrolment-container.sh podman|docker COMMIT NAME
+# Usage: tests/vm/enrolment-container.sh podman|docker COMMIT NAME [IMAGE]
 #   COMMIT  the full id of a Werkstatt commit on https://github.com/uellue-bot/werkstatt
 #   NAME    the machine's name; a machine of that name must not exist
+#   IMAGE   devvm's --image, e.g. rocky:9; without it devvm's DEVVM_IMAGE
 # devvm's own settings (~/.config/devvm/site.env) are used and not changed; HOME stays the user's,
 # since rootless Podman keeps its storage there.
 # Exit status 0 when steps 1 to 4 passed and werkstatt-done failed on nothing but the pushes.
@@ -21,6 +22,8 @@ set -euo pipefail
 backend=${1:?usage: enrolment-container.sh podman|docker COMMIT NAME}
 commit=${2:?usage: enrolment-container.sh podman|docker COMMIT NAME}
 vm=${3:?usage: enrolment-container.sh podman|docker COMMIT NAME}
+image=()
+[ -z "${4:-}" ] || image=(--image "$4")
 devvm=${DEVVM:-/home/dev/devvm/devvm}
 upstream=https://github.com/werkstatt-sandbox/sandbox
 case $backend in podman|docker) ;; *) echo "BACKEND is podman or docker" >&2; exit 2 ;; esac
@@ -60,10 +63,11 @@ fi
 
 step "1. create the agent machine"
 # --trust-unread-definition: no terminal to answer the question about the sandbox's .devvm/
-check "devvm create --agent --from $upstream --backend $backend" -- \
-    "$devvm" -n "$vm" create --agent --from "$upstream" --backend "$backend" --trust-unread-definition
+check "devvm create --agent --from $upstream --backend $backend ${image[*]}" -- \
+    "$devvm" -n "$vm" create --agent --from "$upstream" --backend "$backend" "${image[@]}" --trust-unread-definition
 made_vm=yes
 "$devvm" -n "$vm" status
+"$devvm" -n "$vm" ssh 'grep ^PRETTY_NAME= /etc/os-release' < /dev/null
 step "2. setup-dev: the enrolment"
 check "devvm setup-dev --enrol-*" -- "$devvm" -n "$vm" setup-dev \
     --enrol-remote https://github.com/uellue-bot/werkstatt --enrol-commit "$commit" \
