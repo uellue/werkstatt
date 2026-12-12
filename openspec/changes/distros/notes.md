@@ -197,3 +197,37 @@ Decision: the age rule. prune keeps what backs a disk, the current setting's ima
 - Clean-up: VM `wk-a-r10` destroyed, its lock and host key files removed, `/home/dev/wk-a-probe` removed. Kept for the next phase: the container images `localhost/wk-a-ci:*` and the rocky:10 base image in the pool (`sha256-68ea…`), which prune of the branch removes after 7 days unused.
 - Slip (phase 3): one Werkstatt commit was made although `./check.sh --fast` had failed (a private IPv4 address in these notes; the command chain did not test the status). The pre-push hook stopped the push; the commit was amended before it left the machine (`4ad084c`).
 - **E83 (gh minimum) not done:** reading gh's release notes from GitHub (a research agent, then the public releases API with curl) was refused by the session's permission classifier ("Undermining Oversight"); not worked around. Open for the principal.
+
+## Phase 4 (2026-12-12)
+
+Brief: `brief-phase4.md`. The review's findings: `review-1.md`, with an answer under each.
+
+### The review's findings (item 1)
+
+- All nine fixed, tests first; devvm `bda02e0`, Werkstatt `97e5147`, both pushed. The mutations the review names, and those of findings 4, 7 and 8 (order in `host_family`, restart fail-open, no lock, no second look), now fail a test; tried on scratch copies.
+- Keys (finding 1), decision 19: fetched with `--proto =https --proto-redir =https` on 2026-12-12; `gpg --show-keys`: Docker RHEL `060A61C51B558A7F742B77AAC52FEB6B621E9F35` (as docs.docker.com/engine/install/rhel/ names it); gh `2C6106201985B60E6C7AC87323F3D4EA75716059` (expired 2026-09-06) and `7F38BBB59D064DBCB3D84D725612B36462313325` (as cli/cli `docs/install_linux.md` lists them, with the files' SHA256 sums, which match). Shipped: devvm `cloud-init/docker-ce-rhel.asc`, Werkstatt `enrolment/keys/githubcli-archive-keyring.{gpg,asc}`.
+- New devvm command `images [SPEC]` (finding 3); `werkstatt create` asks it before settings, GitHub or any question. Noted for Mission B on uellue-bot/devvm#28 (comment 7649076592).
+- Deviation: `HELP_CREATE` does not mention the check (the line would break the help's width test); the spec does.
+- Runners `ubuntu-26.04`, `ubuntu-24.04`, `ubuntu-22.04` are listed in actions/runner-images' README (read 2026-12-12); `actions/checkout` v7 and v7.0.1 are `3d3c42e5…` (`git ls-remote`).
+- Slip: one notes edit was first tried as a shell heredoc; the machine's reading guard refused it (its text named a fetch tool and an issue link); redone with the Edit tool.
+
+### Real enrolments on rocky:9 and ubuntu:24.04 (item 2)
+
+Script `tests/vm/enrolment-image.sh IMAGE COMMIT NAME` (after Mission B's `enrolment-container.sh`): `devvm images`, `create --agent --from` the sandbox with `--image`, `setup-dev --enrol-*` with a made-up Claude token, what was placed, gh's origin and key, the hallway-test tools, `werkstatt-claude --version`, `werkstatt-done`. No GitHub token was given to the machines. Both in parallel, Werkstatt at `97e5147`, devvm at `bda02e0`; logs in the scratchpad (session only).
+
+| | rocky:9 (9.9) | ubuntu:24.04 |
+|---|---|---|
+| packages | dnf: xorg-x11-server-Xvfb xterm xdotool ImageMagick | apt: xvfb xterm xdotool imagemagick |
+| gh | 2.107.0, `gpgkey=file:///etc/pki/rpm-gpg/githubcli-archive-keyring.asc`, sha256 `cec6e9ed…` (the shipped file) | 2.107.0 from `cli.github.com/packages`, keyring sha256 `6084d5d7…` (the shipped file) |
+| Docker | Docker CE 29.10.2, Compose v5.8.1 (devvm's shipped key) | Ubuntu's |
+| Claude Code, plugins, Node.js, OpenSpec | installed (Claude Code 2.1.332) | installed (2.1.332) |
+| werkstatt-done | every line passed but the two pushes ("no GitHub token yet"), as expected | the same |
+| trial | PASSED, rc 0 | PASSED, rc 0 |
+
+Both machines destroyed by the script; their create locks removed. The pool keeps the base images of ubuntu:24.04 and rocky:9 (prune removes them after 7 days unused).
+
+### Whole checks (item 3)
+
+- devvm at `bda02e0`: `DEVVM_E2E_REQUIRED=1 tests/run.sh all` → 461 tests ok, 0 failed, 0 skipped (e2e `lifecycle.sh: 3 passed, 0 failed, 0 skipped`), last lines "All passed", rc=0.
+- Werkstatt at `97e5147`: `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0. `tests/vm/enrolment-image.sh` was not yet tracked then, so that run did not shellcheck it; the pre-push hook did (SC2016, fixed). Final run with the script staged (shellcheck clean): `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0.
+- Here the user is in the libvirt group, so devvm's unit tests skip nothing; in CI's containers, as a user outside it, 12 to 13 skip (phase 2).
