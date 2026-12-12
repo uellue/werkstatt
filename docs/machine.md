@@ -25,7 +25,7 @@ devvm runs it in the machine at `setup-dev`; it is `enrolment/enrol` of this rep
 **What is different from a VM.**
 
 - The image is devvm's: Debian 13 with `tini`, `openssh-server`, `sudo` and `cloud-init`. There is no systemd: `tini` is the first process and runs sshd, and cloud-init provisions the machine once, at its first start, from the same user data as a VM. The container gets no capability and no security option beyond the tool's defaults.
-- sshd is published on `127.0.0.1` with a port the tool picks; `devvm ip` prints `127.0.0.1:PORT`. Host key, `known_hosts` and the refusals of forwarding are as for a VM.
+- devvm reaches sshd from the workstation only: Podman publishes it on `127.0.0.1` with a port it picks (`devvm ip` prints `127.0.0.1:PORT`); a Docker machine gets a network of its own and no published port, since Docker opens a published port to every network that routes to its bridge, and devvm connects to its address there. Host key, `known_hosts` and the refusals of forwarding are as for a VM.
 - The agent mark is the container's label `devvm.agent=1`, set at create; a container's labels cannot be changed afterwards.
 - No snapshots: `devvm reset`, `snapshot` and `save` are refused. To run the enrolment again, run `setup-dev`; to start over, `devvm -n NAME destroy`, then `werkstatt create` again.
 - No Docker inside the machine: devvm leaves Docker's packages out of a container.

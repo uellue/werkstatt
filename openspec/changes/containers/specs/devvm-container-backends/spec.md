@@ -30,7 +30,11 @@ devvm SHALL run a container machine without systemd and without any capability o
 - **THEN** the container is made without `--privileged`, `--cap-add`, `--security-opt` or `--cgroupns`, its first process is `tini`, and `devvm wait` reports cloud-init done
 
 ### Requirement: The same commands over ssh
-devvm SHALL reach a container machine through its sshd on a port published on `127.0.0.1`, with the same host key checks and forwarding refusals as for a VM. Source: [D 136: 365 (lean 76)]; design, decision 3.
+devvm SHALL reach a container machine through its sshd, from the workstation only: for Podman on a port published on `127.0.0.1`, for Docker at the container's address on a network of its own with nothing published; with the same host key checks and forwarding refusals as for a VM. Source: [D 136: 365 (lean 76)]; the principal, 2026-12-12, item 90; design, decision 3.
+
+#### Scenario: A Docker machine from the LAN (review 1, finding 2)
+- **WHEN** a host on the LAN, or a libvirt VM, routes a connection to a Docker machine's address, port 22
+- **THEN** the workstation does not forward it, and `docker port` of the machine lists nothing
 
 #### Scenario: Agent forwarding into a container (assumed)
 - **WHEN** the user runs `devvm ssh -A` on a container machine without `DEVVM_SSH_FORWARD_AGENT=1`

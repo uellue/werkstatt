@@ -24,15 +24,15 @@ Tasks 2.1 to 2.7 are covered by `tests/unit/containers.sh` (31 tests) of devvm's
 
 ## 3. GPU on the principal's host (Monday)
 
-- [ ] 3.1 The runbook `design/runbooks/gpu-monday.md`, followed by the principal. Verified by: their pasted outputs in the issue (E97).
+- [ ] 3.1 The runbook `design/runbooks/gpu-monday.md`, followed by the principal. Verified by: their pasted outputs in the issue (E97). Ready in phase 3: part B with exact commands; the refusals of B4 checked here word for word without a GPU.
 
 ## 4. Werkstatt
 
-- [ ] 4.1 `werkstatt create --backend`; the prerequisite check (decision 13). Tests in `tests/test_werkstatt.py` first.
-- [ ] 4.2 `docs/machine.md`, `README.md`: container agent machines, the shared kernel, Docker's root daemon [D 136: 362].
-- [ ] 4.3 A full enrolment in a Podman agent machine in `werkstatt-dev` (E96).
+- [x] 4.1 `werkstatt create --backend`; the prerequisite check (decision 13). Verified by: `tests/test_werkstatt.py`, class `Backend` (7 tests, written first: 10 failures before the code, all pass after).
+- [x] 4.2 `docs/machine.md`, `README.md`: container agent machines, the shared kernel, Docker's root daemon [D 136: 362]; also `docs/security.md`. Done.
+- [x] 4.3 A full enrolment in a Podman agent machine in `werkstatt-dev` (E96), then in a Docker one. Verified by: `tests/vm/enrolment-container.sh`, logs and outputs in `notes.md`. The first run found that the container's image had no `xz-utils` (Node.js's unpacking failed): added to `enrolment/installs` and to devvm's image. `werkstatt-done` passes all but the two pushes, which need the machine's GitHub token (not given in this machine).
 
 ## 5. Hand-over
 
-- [ ] 5.1 Review by an agent that did not write the code (beyond a few hundred lines).
+- [x] 5.1 Review by an agent that did not write the code (beyond a few hundred lines). Verified by: `review-1-devvm.md` (devvm 3e4ecac..119d586), each finding answered there.
 - [ ] 5.2 devvm's branch rebased onto Mission A's `distros`; `tests/run.sh all` and Werkstatt's `./check.sh` with their outputs.

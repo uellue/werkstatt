@@ -80,7 +80,7 @@ rc=0
 "$devvm" -n "$vm" ssh werkstatt-done < /dev/null > "$TMP/done" 2>&1 || rc=$?
 cat "$TMP/done"
 echo "werkstatt-done ended with status $rc"
-other=$(grep FAILED "$TMP/done" | grep -v -i 'push' || true)
+other=$(grep '^FAILED ' "$TMP/done" | grep -v '^FAILED  a push to ' || true)
 if [ -n "$other" ]; then
     echo "FAILED: werkstatt-done failed on more than the pushes:"
     echo "$other"
