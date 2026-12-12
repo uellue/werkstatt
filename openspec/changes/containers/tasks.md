@@ -35,4 +35,5 @@ Tasks 2.1 to 2.7 are covered by `tests/unit/containers.sh` (31 tests) of devvm's
 ## 5. Hand-over
 
 - [x] 5.1 Review by an agent that did not write the code (beyond a few hundred lines). Verified by: `review-1-devvm.md` (devvm 3e4ecac..119d586), each finding answered there.
-- [ ] 5.2 devvm's branch rebased onto Mission A's `distros`; `tests/run.sh all` and Werkstatt's `./check.sh` with their outputs.
+- [x] 5.2 devvm's branch rebased onto Mission A's `distros`; `tests/run.sh all` and Werkstatt's `./check.sh` with their outputs. Verified by: `notes.md`, phase 6 (devvm 03abd3f on `distros` fc4821d; Werkstatt on `distros` 1b126cd).
+- [x] 5.3 The hand-over: an issue on uellue-bot/werkstatt assigned to the principal with both pull requests' titles and descriptions, linked from #108.
