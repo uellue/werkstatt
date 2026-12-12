@@ -1,0 +1,59 @@
+## ADDED Requirements
+
+### Requirement: A backend chosen at create
+devvm SHALL make a machine with libvirt, Podman or Docker as `create --backend` or `DEVVM_BACKEND` says, libvirt by default, and SHALL keep that backend for the machine's life. Source: [D 136: 361, 365 (lean 77)]; design, decision 1.
+
+#### Scenario: A Podman machine beside VMs (E90)
+- **WHEN** the user runs `devvm create --backend podman` in a checkout on a host that also has libvirt VMs
+- **THEN** `devvm ls -a` lists the container and the VMs in one table with the column BACKEND, and `devvm ssh`, `cp`, `push`, `fetch` and `setup-dev` work on the container as on a VM
+
+#### Scenario: The default stays libvirt (assumed)
+- **WHEN** the user runs `devvm create` with no backend set anywhere
+- **THEN** a libvirt VM is made, as before this change
+
+### Requirement: One name space across backends
+A machine name SHALL be unique across libvirt, Podman and Docker, and devvm SHALL act only on containers it labelled as its own. Source: design, decision 2.
+
+#### Scenario: A name already taken (E94)
+- **WHEN** a libvirt VM `p-x` exists and the user runs `devvm -n p-x create --backend docker`
+- **THEN** devvm refuses, naming libvirt as the place that holds `p-x`, and nothing is made
+
+#### Scenario: A host without libvirt (E99)
+- **WHEN** a host has Podman but no libvirt and the user runs `devvm ls -a`
+- **THEN** devvm lists the Podman machines and does not stop for libvirt's missing prerequisites
+
+### Requirement: The same commands over ssh
+devvm SHALL reach a container machine through its sshd on a port published on `127.0.0.1`, with the same host key checks and forwarding refusals as for a VM. Source: [D 136: 365 (lean 76)]; design, decision 3.
+
+#### Scenario: Agent forwarding into a container (assumed)
+- **WHEN** the user runs `devvm ssh -A` on a container machine without `DEVVM_SSH_FORWARD_AGENT=1`
+- **THEN** devvm refuses as it does for a VM
+
+### Requirement: The checkout shared with the user's uid
+devvm SHALL share the checkout and bind mounts into a container so that files written on either side belong to the host user on both. Source: [D 136: 365 (lean 76)]; design, decisions 4 and 7; probes P-B1, P-B5.
+
+#### Scenario: A file written in the machine (E91)
+- **WHEN** the machine's user creates a file in the shared workspace of a Podman or Docker machine
+- **THEN** on the host the file belongs to the host user and the host user's group
+
+### Requirement: What containers do not offer is said
+devvm SHALL refuse `snapshot`, `reset`, `save`, and `test` without `--no-reset` on a container machine with one message that names the machine, its backend and what to do instead, and SHALL leave Docker's packages out of a container's packages, saying so. Source: [D 136: 365 (lean 76)]; design, decisions 9 and 10.
+
+#### Scenario: A snapshot asked of a container (E92)
+- **WHEN** the user runs `devvm snapshot` on a Podman machine
+- **THEN** devvm says that snapshots are not offered for containers and how to make a VM instead, and exits with a non-zero status
+
+#### Scenario: Tests in a container (E93)
+- **WHEN** the user runs `devvm test` on a container machine
+- **THEN** devvm refuses the reset and names `devvm test --no-reset`, and `devvm test --no-reset` runs the project's tests in the machine
+
+### Requirement: An agent machine in a container
+devvm SHALL make an agent machine as a Podman or Docker container on `create --agent --from … --backend`, mark it with a label set at create, and treat it as it treats an agent machine VM. The README and Werkstatt's docs SHALL say that a container shares the host's kernel and that Docker's daemon runs as root. Source: [D 136: 362]; design, decision 11.
+
+#### Scenario: An agent machine with Podman (E95)
+- **WHEN** the user runs `devvm -n a-x create --agent --from REMOTE --backend podman`
+- **THEN** the container shares no folder of the host, `devvm ssh -A` into it is refused, and `devvm status` names it an agent machine
+
+#### Scenario: Werkstatt makes a container agent machine (E96)
+- **WHEN** the principal runs `werkstatt create --from REMOTE --backend podman NAME`
+- **THEN** the machine is a Podman container, the enrolment completes in it, and `werkstatt-done` runs there as in a VM

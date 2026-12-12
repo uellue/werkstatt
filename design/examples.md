@@ -52,3 +52,16 @@ From the principal's Mission A of round 136, item 361 (other distributions as ho
 - **E82** (must; round 136: 361, Werkstatt): when the principal runs `werkstatt create --image ubuntu:24.04 …`, then the agent machine runs Ubuntu 24.04 and its enrolment ends with `werkstatt-done` reporting every step done.
 - **E83** (must; round 136: 361, upstream dependencies): when Werkstatt runs on a host with Python 3.9 or the newest Python, and gh from GitHub's packages or from the distribution where it is recent enough, then its checks pass; when gh is older than the minimum, `init` names the minimum and where to get it.
 - **E84** (must; round 136: 361, CI): when a pull request is opened on devvm or Werkstatt, then CI runs the tests in a Debian, an Ubuntu and a Rocky environment and with the oldest and newest Python of the set, and e2e makes one guest of each family.
+
+From Mission B of round 136 (containers as devvm machines, a host GPU; `openspec/changes/containers/`, 2026-12-12). E76 to E89 are left to Mission A. Priorities are the agent's lean.
+
+- **E90** (must; [D 136: 361]): when the user runs `devvm create --backend podman` in a checkout on a host that also has libvirt VMs, then `devvm ls -a` lists the container and the VMs in one table with their backend, and `devvm ssh`, `cp`, `push`, `fetch` and `setup-dev` work on the container as on a VM.
+- **E91** (must; [D 136: 365], lean 76): when the machine's user creates a file in the shared workspace of a Podman or Docker machine, then on the host the file belongs to the host user and their group.
+- **E92** (must; lean 76): when the user runs `devvm snapshot` on a container machine, then devvm says that snapshots are not offered for containers and how to make a VM instead, and exits with a non-zero status.
+- **E93** (should; lean 76): when the user runs `devvm test` on a container machine, then devvm refuses the reset and names `devvm test --no-reset`, which runs the project's tests in the machine.
+- **E94** (must): when a libvirt VM `p-x` exists and the user runs `devvm -n p-x create --backend docker`, then devvm refuses, naming libvirt as the place that holds `p-x`, and makes nothing.
+- **E95** (must; [D 136: 362]): when the user makes an agent machine with `--backend podman`, then it shares no folder of the host, `devvm ssh -A` into it is refused, and `devvm status` names it an agent machine.
+- **E96** (must; [D 136: 361, 362]): when the principal runs `werkstatt create` with `--backend podman`, then the machine is a Podman container, the enrolment completes in it, and `werkstatt-done` runs there as in a VM.
+- **E97** (must; [D 136: 361, 363]): when the principal makes a Podman machine and a Docker machine with `--gpu` on the host with the RTX 3090, then `nvidia-smi -L` in each lists the card, and a CUDA computation from a pip wheel runs on it.
+- **E98** (should): when the user runs `devvm create --backend docker --gpu` and Docker's daemon has no runtime `nvidia`, then devvm stops before making anything and names the command that configures the runtime.
+- **E99** (must): when a host has Podman but no libvirt and the user runs `devvm ls -a`, then devvm lists the Podman machines and does not stop for libvirt's missing prerequisites.
