@@ -45,5 +45,5 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 
 - [x] 7.1 (phase 4: `notes.md`, "Whole checks") The whole `DEVVM_E2E_REQUIRED=1 tests/run.sh all` in devvm and `./check.sh` in Werkstatt, with their output.
 - [x] 7.2 Review by an agent that did not write it (more than a few hundred lines): `review-1.md`, each finding answered and fixed in phase 4; real agent-machine enrolments on rocky:9 and ubuntu:24.04 (`tests/vm/enrolment-image.sh`, `notes.md`).
-- [ ] 7.3 Hallway test: a fresh agent follows devvm's README on an Ubuntu 24.04 and a Rocky 9 nested host.
+- [x] 7.3 Hallway test: a fresh agent follows devvm's README on an Ubuntu 24.04 and a Rocky 9 nested host. Record `design/hallway/2026-12-12-distros.md`; its eight bugs fixed in devvm `cb7f016` (phase 5) and checked on nested Ubuntu 24.04 and Rocky 9 workstations.
 - [ ] 7.4 Hand-over on uellue-bot/werkstatt#107: the leans taken, the principal's answers and where they went, the new dependencies flagged.

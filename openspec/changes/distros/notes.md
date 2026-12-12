@@ -231,3 +231,15 @@ Both machines destroyed by the script; their create locks removed. The pool keep
 - devvm at `bda02e0`: `DEVVM_E2E_REQUIRED=1 tests/run.sh all` → 461 tests ok, 0 failed, 0 skipped (e2e `lifecycle.sh: 3 passed, 0 failed, 0 skipped`), last lines "All passed", rc=0.
 - Werkstatt at `97e5147`: `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0. `tests/vm/enrolment-image.sh` was not yet tracked then, so that run did not shellcheck it; the pre-push hook did (SC2016, fixed). Final run with the script staged (shellcheck clean): `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0.
 - Here the user is in the libvirt group, so devvm's unit tests skip nothing; in CI's containers, as a user outside it, 12 to 13 skip (phase 2).
+
+## Phase 5 (2026-12-12): the hallway test's findings
+
+Brief: `brief-phase5.md`; the record `design/hallway/2026-12-12-distros.md` (each bug gets its fix, test and "what would have caught this" there). Workstations for the real trials: `wk-a-u24` (ubuntu:24.04, 6 vCPUs, 12 GB, 60 GB) and `wk-a-r9` (rocky:9, 6 vCPUs, 8 GB, 60 GB: less RAM than the tester's 12 GB, to leave room for Mission B), made by the branch's devvm from the scratch repository `a5/ws` in the scratchpad.
+
+- devvm `cb7f016` (pushed): all eight bugs and the surprises the brief names, each test failed against `bda02e0` (tried on a copy of `bda02e0` with the new tests). Details per bug in the hallway record.
+- Real hosts: Rocky 9 (`wk-a-r9`): bug 5 (setup stops before its questions, the dnf line) and bug 4 (sockets stopped: setup, `ls -a`, `status`, `ssh` name the systemctl line; `ls -a` rc 1) verified. Ubuntu 24.04 (`wk-a-u24`, libvirt 10.0.0, QEMU 8.2.2): bug 2 verified (status, push, fetch, reset on an unshared guest); `install.sh` printed no "Already up to date.".
+- The first two parallel creates on the fresh `wk-a-u24` hit virt-install's "pool 'boot-scratch' already exists" (as the tester's); proposed next step: a lock around virt-install.
+- Ubuntu 24.04 with the share (`wk-a-u24`): create rc 0 with the one line, snapshot "clean" `shutoff`; `reset -y` rc 0 in 52 s, ssh at once; stop 5 s, start; `snapshot dev` the same way; a changed file in the shared checkout not listed by reset (bug 8; also on `wk-a-r9`, where the snapshot stays live). ssh and cp to a stopped VM name `start`; prune's reasons.
+- Clean-up: guests `wk-a-g1`, `wk-a-g2`, `wk-a-g3` and workstations `wk-a-u24`, `wk-a-r9` destroyed, their host keys and lock files removed; `virsh list --all` empty.
+- Whole checks: devvm at `cb7f016`, `DEVVM_E2E_REQUIRED=1 tests/run.sh all` → 475 passed, 0 failed, 0 skipped (e2e `lifecycle.sh: 3 passed`), "All passed", rc=0. Werkstatt `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0. Here the user is in the libvirt group (no unit test skips).
+- Slip: one edit of `devvm` (two lines in `image_entry`) was made with `sed` instead of the Edit tool; the diff was checked by `git diff` and the unit tests.

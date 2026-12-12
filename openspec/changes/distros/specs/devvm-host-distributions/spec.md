@@ -1,7 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: devvm runs on every supported Debian, Ubuntu and Rocky host
-devvm SHALL work on the hosts of the supported set of design decision 1 (on 2026-12-12: Debian 13, Ubuntu 22.04, 24.04 and 26.04, Rocky 9 and 10), with the distribution's QEMU, libvirt, virt-install and virtiofsd. Where a host's versions lack a feature (live snapshots of a VM with shared folders on Ubuntu 22.04 and 24.04), devvm SHALL say so where the feature is used, and the README SHALL list it. Source: round 136, item 361; lean 70; design, decision 1.
+devvm SHALL work on the hosts of the supported set of design decision 1 (on 2026-12-12: Debian 13, Ubuntu 22.04, 24.04 and 26.04, Rocky 9 and 10), with the distribution's QEMU, libvirt, virt-install and virtiofsd. Where a host's QEMU refuses the live snapshot of a VM with a shared folder (Ubuntu 24.04), devvm SHALL take the snapshot while the VM is off, say so in one line, and start the VM again; `reset` to such a snapshot SHALL wait for SSH as `start` does; the README's prerequisites SHALL say so. Source: round 136, item 361; lean 70; design, decision 1; the hallway test of 2026-12-12 (bugs 1 and 3) and the lean of its record.
+
+#### Scenario: A VM with the shared checkout on an Ubuntu 24.04 host
+- **WHEN** a user on an Ubuntu 24.04 host runs `devvm create` with the default shared checkout, later `devvm reset -y`
+- **THEN** create ends with status 0 and the snapshot "clean", having said in one line that it took it while the VM was off; reset ends when SSH answers, without a clock error
+
+#### Scenario: libvirt installed but not running (E80)
+- **WHEN** a user on a Rocky 9 host has installed the dnf packages and not started libvirt's sockets, and runs `devvm setup`, `devvm ls -a` or a command on a VM
+- **THEN** devvm says that libvirt is installed but not running and prints `sudo systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket`; `ls -a` exits with a status other than 0
 
 #### Scenario: A Rocky host (assumed; probe P3)
 - **WHEN** a user on a Rocky 9 host with SELinux enforcing installs the dnf packages devvm names, runs `devvm setup` with the default pool and `devvm create`
