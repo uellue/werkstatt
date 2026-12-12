@@ -1875,6 +1875,19 @@ class Backend(Base):
         self.assertEqual(probe[0]["cwd"], "/")
         self.assertEqual([k for k in probe[0]["env"] if k.startswith("GIT_")], [])
 
+    def test_a_devvm_whose_ls_fails_is_quoted(self):
+        """devvm's ls -a lists what answered and fails while libvirt does not answer (rebase onto distros): its
+        words, not "makes no containers", as devvm create would refuse with them too."""
+        said = ["libvirt is installed but not running: qemu:///system does not answer. Start it:",
+                "    sudo systemctl start libvirtd"]
+        self.change_state(lambda st: st.update(devvm_ls_fails=said))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("makes no containers", s.out)
+        self.assertIn("devvm ls -a failed", s.out)
+        self.assertIn("    sudo systemctl start libvirtd", s.out)
+        self.no_github_step(s)
+
     def test_a_second_start_names_the_backend(self):
         s = self.create(args=self.ARGS + ["--backend", "podman"], stop_at="machine")
         self.assertIn("--backend podman", s.last_lines())

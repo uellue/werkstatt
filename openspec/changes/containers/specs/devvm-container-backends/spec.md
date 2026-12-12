@@ -28,7 +28,11 @@ A machine name SHALL be unique across libvirt, Podman and Docker, and devvm SHAL
 
 #### Scenario: libvirt does not answer (hallway test of 2026-12-12, bug 2)
 - **WHEN** libvirt does not answer and the user runs `devvm ls -a`, or a command on a Podman machine
-- **THEN** devvm lists or acts on the containers and says that libvirt's VMs are not seen, with libvirt's words; a libvirt VM is not found for the rest of that command, even where libvirt answers again
+- **THEN** devvm lists or acts on the containers and says that libvirt's VMs are not seen, with libvirt's words; a libvirt VM is not found for the rest of that command, even where libvirt answers again; `ls` then exits with a failure after its table
+
+#### Scenario: libvirt installed but not running (rebase onto `distros`)
+- **WHEN** libvirt's socket is missing at start-up and the user runs `devvm ls -a`, a command on a machine that is not found, or `devvm create`
+- **THEN** each says that libvirt is installed but not running and prints the command that starts it, as the `distros` branch's messages do
 
 ### Requirement: No systemd and no added capability
 devvm SHALL run a container machine without systemd and without any capability or security option beyond the tool's defaults, with Podman and Docker alike: tini as the first process, sshd in the foreground, cloud-init's stages once on the first start. Source: [D 137: 366, 367]; design, decision 4; probe P-B7.

@@ -332,6 +332,10 @@ def devvm(state, args, stdin):
             print("  VM                           STATE      IP               USED  SNAPSHOTS")
         else:
             print("  VM                           BACKEND  STATE      IP               USED  SNAPSHOTS")
+        if state.get("devvm_ls_fails"):   # a backend that did not answer: the table, then its words, exit 1
+            for line in state["devvm_ls_fails"]:
+                print(line, file=sys.stderr)
+            return 1
         return 0
     if args[:1] == ["images"] and len(args) == 2:   # devvm's check of a SPEC (change distros), as it answers
         if args[1] in ("debian:13", "ubuntu:24.04", "rocky:9") or "://" in args[1]:
