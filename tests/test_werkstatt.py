@@ -793,6 +793,19 @@ class InitChecksDependencies(Base):
         self.assertNotIn("Claude Code", s.out)
         self.assertEqual(s.asked, [])
 
+    def test_a_git_older_than_the_minimum_is_named(self):
+        # Change distros: git 2.34 is the oldest of the supported set (Ubuntu 22.04), and the oldest tested
+        self.add_claude()
+        path = self.only_these("git", "devvm", "claude")
+        for version, named in (("2.30.2", True), ("2.34.1", False), ("2.53.0", False)):
+            self.change_state(lambda st: st.update(git_version=version))
+            s = Session(self, ["init"], {}, env_extra=path)
+            self.assertEqual(s.status, 1, s.out)
+            if named:
+                self.assertIn(f"git 2.34 or newer (this git is {version}):", s.out)
+            else:
+                self.assertNotIn("git 2.34 or newer", s.out)
+
     def test_the_install_line_follows_the_hosts_family(self):
         # E80/E83, change distros (decision 12): apt on Debian and Ubuntu, dnf on Rocky, Debian's said as such else
         import importlib.machinery

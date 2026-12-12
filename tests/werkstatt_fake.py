@@ -410,6 +410,9 @@ def devvm(state, args, stdin):
 def git(state, args):
     while args[:1] == ["-c"]:
         args = args[2:]
+    if args == ["--version"]:
+        print(f"git version {state.get('git_version', '2.47.3')}")
+        return 0
     if args[:1] == ["ls-remote"]:
         pats = [a for a in args[1:] if a.startswith("refs/")]
         url = next(a for a in args[1:] if a.startswith("https://"))

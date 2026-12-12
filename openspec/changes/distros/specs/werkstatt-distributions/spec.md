@@ -21,6 +21,17 @@ Werkstatt's host commands and the scripts it places in agent machines SHALL run 
 - **WHEN** `./check.sh` runs with Python 3.9 and with the newest Python release
 - **THEN** both pass
 
+### Requirement: Werkstatt runs with git 2.34 and newer
+Werkstatt's host commands and the scripts it places in agent machines SHALL run with git 2.34, the oldest git of the supported set (Ubuntu 22.04), and every newer release of the set; `werkstatt init` SHALL name a git older than 2.34 as missing. Source: brief of phase 3 ("Decide git's minimum version from what the supported set ships"); design, decision 18.
+
+#### Scenario: Oldest and newest git
+- **WHEN** `./check.sh` runs on Ubuntu 22.04 (git 2.34.1) and on Ubuntu 26.04 (git 2.53.0)
+- **THEN** both pass
+
+#### Scenario: git too old
+- **WHEN** `werkstatt init` runs where `git --version` says 2.30.2
+- **THEN** init names "git 2.34 or newer (this git is 2.30.2)" among what is missing and stops before its first question
+
 ### Requirement: The enrolment installs per family
 The enrolment SHALL choose apt or dnf from the machine's `/etc/os-release`, install the packages of the `apt=` or `dnf=` line of `enrolment/installs`, and install gh from GitHub's repository for the family. Source: round 136, item 361; leans 71 and 73; design, decisions 10, 11 and 14.
 

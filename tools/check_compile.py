@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Compiles every Python file git tracks (by name *.py, or by a python3 line #!), without writing
-byte code, so that a syntax error is found before a test or a machine meets it. Prints each error
+byte code, so that a syntax error is found before a test or a machine meets it; syntax newer than
+Python 3.9 counts as an error, as far as the parser tells it by version. Prints each error
 with its file and line; exits 1 if there is one. --root checks another repository (for the tests)."""
 import argparse
+import ast
 import os
 import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OLDEST = (3, 9)
 
 
 def is_python(path):
@@ -33,6 +36,9 @@ def main():
             source = f.read()
         try:
             compile(source, name, "exec")
+            # Python 3.9 is the minimum (Rocky 9's python3; change distros). feature_version finds the
+            # newer syntax that the parser knows by version, such as match; Rocky 9's job in CI runs the rest.
+            ast.parse(source, name, feature_version=OLDEST)
         except (SyntaxError, ValueError) as e:
             failed += 1
             print(f"{name}:{getattr(e, 'lineno', '?')}: {e}", file=sys.stderr)

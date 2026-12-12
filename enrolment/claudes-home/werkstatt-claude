@@ -259,11 +259,15 @@ def run_claude(path, args, env):
     SIGTERM and SIGHUP to the starter are passed on to claude, which the starter then waits for, so that no
     claude with the token outlives it (review of #47, finding 1); so are SIGINT and SIGQUIT, unless the
     terminal sends them to claude itself. The handlers are set before claude starts; a handler, unlike SIG_IGN,
-    is not inherited across exec."""
+    is not inherited across exec. A signal that comes while claude starts is kept and passed on once the starter
+    holds claude's process."""
     child = None
+    pending = []
 
     def forward(signum, _frame):
-        if child is not None and child.returncode is None:
+        if child is None:
+            pending.append(signum)
+        elif child.returncode is None:
             child.send_signal(signum)
 
     keys = forward if not at_terminal() else (lambda *_: None)
@@ -271,6 +275,8 @@ def run_claude(path, args, env):
     old = {s: signal.signal(s, h) for s, h in handlers.items()}
     try:
         child = subprocess.Popen(args, executable=path, env=env)
+        for signum in pending:
+            child.send_signal(signum)
         return child.wait()
     finally:
         for s, handler in old.items():

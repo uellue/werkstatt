@@ -398,6 +398,12 @@ class Clone:
         if proc.returncode != 0:
             if b"couldn't find remote ref" in proc.stderr:
                 raise Stop("%s has no branch stable" % what)
+            if b"hash mismatch" in proc.stderr:
+                # git 2.34 (Ubuntu 22.04) reads a forged object of the clone during the fetch;
+                # later releases leave it to the git fsck that follows.
+                raise Untrusted("the fetch from %s finds objects in the clone that are not what "
+                                "their ids say (%s), so nothing it holds can be judged; %s"
+                                % (what, git_message(proc), way_out(self.name)))
             raise Stop("the fetch from %s failed: %s" % (what, git_message(proc)))
 
     def mark_address(self, url):
@@ -660,6 +666,8 @@ def status():
             clone = Clone(name)
             try:
                 url, tip = clone.fetch_stable()
+            except Untrusted:
+                raise
             except Stop as stop:
                 print("%s: at %s%s; %s" %
                       (name, clone.describe(clone.head), clone.state(), stop))

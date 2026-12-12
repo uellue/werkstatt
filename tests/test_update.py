@@ -781,7 +781,8 @@ class Candidate(unittest.TestCase):
                        b"commit")
             r = p.run("--candidate", "werkstatt", orphan, answer="yes")
             self.assertEqual(r.status, 1, r.all)
-            self.assertIn("git fsck", r.err)
+            # git fsck finds it; git 2.34 (Ubuntu 22.04) already in the fetch.
+            self.assertIn("not what their ids say", r.err)
             self.assertNotIn("werkstatt: release", r.out)
             self.assertEqual(p.head("werkstatt"), second)
 
@@ -1478,7 +1479,10 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
         with Pair() as p:
             lock = os.path.join(p.clone["devvm"], ".git", "refs", "werkstatt-update",
                                 "release.lock")
-            write(lock, "")
+            # A folder, not an empty file: git fsck 2.52 and 2.53 (Rocky 9 and 10, Ubuntu 26.04;
+            # not 2.47) report an empty file under refs/ as badRefContent, and the update stops
+            # before the move. Git cannot create its lock file over the folder either.
+            os.makedirs(lock)
             new = p.commit("devvm", "second release")
             p.release("devvm", new)
             r = p.run()

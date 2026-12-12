@@ -686,6 +686,20 @@ DEVVM_INSTALL = ("git clone --no-checkout https://github.com/modama-rdm/devvm ~/
 GH_INSTALL = "https://github.com/cli/cli/blob/trunk/docs/install_linux.md (GitHub's apt and rpm repositories)"
 
 
+# The oldest git of the supported set, Ubuntu 22.04's 2.34, on which Werkstatt's whole check passes (change distros)
+GIT_MIN = (2, 34)
+
+
+def old_git():
+    """The version of the git on PATH when it is older than GIT_MIN, else None."""
+    proc = run(["git", "--version"], child_env_without_git(), stdin=subprocess.DEVNULL, capture_output=True,
+               timeout=API_TIMEOUT)
+    m = re.match(rb"git version (\d+)\.(\d+)(\.\d+)?", proc.stdout)
+    if m and (int(m.group(1)), int(m.group(2))) < GIT_MIN:
+        return m.group(0)[len(b"git version "):].decode("ascii")
+    return None
+
+
 def package_tool(os_release="/etc/os-release"):
     """apt or dnf by ID and ID_LIKE of the host's os-release, None for another family (change distros, decision
     12)."""
@@ -717,6 +731,11 @@ def check_dependencies():
     packages = [name for name in ("git", "curl") if not shutil.which(name)]
     if packages:
         missing.append(f"{', '.join(packages)}: {install_line(packages)}")
+    if "git" not in packages:
+        version = old_git()
+        if version:
+            missing.append(f"git {GIT_MIN[0]}.{GIT_MIN[1]} or newer (this git is {version}): the distribution's "
+                           "newer release, or https://git-scm.com/downloads/linux")
     if not shutil.which("gh"):
         missing.append(f"gh, from GitHub's packages: {GH_INSTALL}")
     devvm_ready = False

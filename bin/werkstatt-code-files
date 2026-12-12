@@ -226,12 +226,16 @@ def state(entries):
     return "modified"
 
 
-def quiet_paths(git, base, paths):
-    """The subset of paths whose attribute in base is exactly 'set'."""
+def quiet_paths(git, base, paths, index):
+    """The subset of paths whose attribute in base is exactly 'set', read from an index of base's
+    tree at the path index (check-attr --cached): check-attr --source needs git 2.40, and Ubuntu
+    22.04 ships 2.34."""
     if not paths:
         return set()
+    git = Git(git.prefix, dict(git.env, GIT_INDEX_FILE=index))
+    git.run("read-tree", base)
     data = b"".join(p + b"\0" for p in paths)
-    out = git.run("check-attr", "--source=" + base, "-z", "--stdin", ATTRIBUTE, data=data).stdout
+    out = git.run("check-attr", "--cached", "-z", "--stdin", ATTRIBUTE, data=data).stdout
     fields = out.split(b"\0")
     quiet = set()
     for i in range(0, len(fields) - 2, 3):
@@ -467,7 +471,8 @@ def main(argv):
         texts = declarations(git, base)
         declaration_read = texts is not None
         try:
-            quiet = quiet_paths(git, base, sorted(by_path)) if declaration_read else set()
+            quiet = (quiet_paths(git, base, sorted(by_path), os.path.join(scratch, "index"))
+                     if declaration_read else set())
         except Failure:
             quiet, declaration_read = set(), False
         blobs = Blobs(git)

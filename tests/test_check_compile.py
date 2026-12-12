@@ -35,6 +35,13 @@ class CheckCompile(unittest.TestCase):
         self.assertNotIn("bin/run", p.stderr)
         self.assertIn("2 Python files, 1 with errors", p.stdout)
 
+    def test_syntax_newer_than_python_3_9(self):
+        # Change distros: Python 3.9 is the minimum (Rocky 9); match came with 3.10
+        p = self.run_on({"bin/tool": "#!/usr/bin/env python3\nmatch 1:\n    case 1:\n        pass\n"})
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("bin/tool:", p.stderr)   # the line differs between Python releases
+        self.assertIn("1 Python files, 1 with errors", p.stdout)
+
     def test_a_tree_without_errors(self):
         p = self.run_on({"bin/tool": "#!/usr/bin/python3\nprint(1)\n", "lib/good.py": "x = 1\n"})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)

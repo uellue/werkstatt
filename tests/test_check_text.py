@@ -3,6 +3,7 @@
 Scenarios cited are those of openspec/changes/c-check-script/specs/repository-check/spec.md.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -221,8 +222,8 @@ class HeadingsTest(unittest.TestCase):
 class CheckShTest(unittest.TestCase):
     def test_missing_python3_is_said(self):
         with tempfile.TemporaryDirectory() as bin_dir:
-            os.symlink(subprocess.run(["which", "dirname"], capture_output=True, text=True,
-                                      check=True).stdout.strip(), os.path.join(bin_dir, "dirname"))
+            # shutil.which: Rocky's container image has no which command
+            os.symlink(shutil.which("dirname"), os.path.join(bin_dir, "dirname"))
             r = subprocess.run(["/bin/sh", os.path.join(REPO, "check.sh")], capture_output=True,
                                text=True, env={"PATH": bin_dir}, check=False)
         self.assertNotEqual(r.returncode, 0)

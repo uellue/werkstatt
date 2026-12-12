@@ -53,6 +53,8 @@ Not reviewed by a person. Written in the agent machine `werkstatt-dev`. A decisi
 
 17. **Text:** devvm's README and `design/requirements.md` (operating conditions, N7) and Werkstatt's README, `docs/machine.md`, `docs/security.md` and `design.md` (a line with [D 136: 361]) say which releases are supported and how to choose. Proposal.
 
+18. **git 2.34 as the minimum**, the oldest of the supported set (Ubuntu 22.04's 2.34.1; the others ship 2.43 to 2.53). Werkstatt's whole check passes with it after two changes for 2.34: `werkstatt-code-files` reads the quiet declaration with `check-attr --cached` from an index of BASE's tree (`--source` needs 2.40), and `werkstatt-update` names a forged object that git 2.34 already finds in the fetch as it names one that git fsck finds. `werkstatt init` names an older git as missing. Proposal (from the main session's brief of phase 3).
+
 ## Probes, before the code
 
 - **P1** Ubuntu 24.04, 26.04, Rocky 9 and 10 cloud images boot in `werkstatt-dev` with devvm's virt-install line and a NoCloud seed; ssh, sudo, a share and Docker work; the disk grows. Outcome in `probes.md`.

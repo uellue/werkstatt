@@ -23,6 +23,7 @@ import time
 import re
 import unicodedata
 import unittest
+import unittest.mock
 import uuid
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -926,6 +927,29 @@ class Starter(Scratch):
             self.assertEqual(proc.wait(timeout=30), 4, name)
             with open(got) as f:
                 self.assertEqual(f.read().strip(), name)
+
+    def test_a_signal_while_claude_starts_reaches_it(self):
+        # A signal after claude started but before the starter held its process was lost, and claude ran on
+        # (the test above, under load on Ubuntu 26.04). Here the signal comes in that gap, every time.
+        script = os.path.join(self.tmp, "claude-signals")
+        ready = os.path.join(self.tmp, "ready")
+        with open(script, "w") as f:
+            f.write("#!/bin/bash\ntrap 'exit 4' TERM\ntouch \"$READY\"\n"
+                    "for _ in $(seq 200); do sleep 0.1; done\nexit 9\n")
+        os.chmod(script, 0o755)
+        real_popen = subprocess.Popen
+
+        def popen_then_signal(*args, **kwargs):
+            proc = real_popen(*args, **kwargs)
+            deadline = time.monotonic() + 20
+            while not os.path.exists(ready) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            os.kill(os.getpid(), signal.SIGTERM)
+            return proc
+
+        with unittest.mock.patch.object(self.cmd.subprocess, "Popen", popen_then_signal):
+            status = self.cmd.run_claude(script, ["claude"], dict(os.environ, READY=ready))
+        self.assertEqual(status, 4)
 
     def test_the_flags_of_the_specification(self):
         # Requirement "The starter command adds the checkout without its configuration".
