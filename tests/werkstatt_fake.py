@@ -327,6 +327,14 @@ def devvm(state, args, stdin):
             return 1
         print("  VM                           STATE      IP               USED  SNAPSHOTS")
         return 0
+    if args[:1] == ["images"] and len(args) == 2:   # devvm's check of a SPEC (change distros), as it answers
+        if args[1] in ("debian:13", "ubuntu:24.04", "rocky:9") or "://" in args[1]:
+            print(f"{args[1]}: family x, https://example.org/x.qcow2, sha256 {'0' * 64}")
+            return 0
+        print(f"Unknown image {args[1]}; the short names are: debian:13 ubuntu:24.04 rocky:9", file=sys.stderr)
+        print("or name a cloud image by URL: https://…qcow2#sha256=HEX&family=debian|ubuntu|el[&osinfo=ID]",
+              file=sys.stderr)
+        return 1
     if args[:1] != ["-n"] or len(args) < 3:
         print(f"fake devvm: not handled: {args}", file=sys.stderr)
         return 2

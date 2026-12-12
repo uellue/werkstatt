@@ -1722,6 +1722,21 @@ def run_steps(c):
         return c.stopped("Interrupted.", 130)
 
 
+def image_why(image):
+    """devvm's reason to refuse the guest's image SPEC of --image, or None. Asked of devvm images SPEC, which makes
+    nothing, before the first step (review 1 of change distros, finding 3): a typo found at [machine] would stop the
+    run after a fork, an invitation and a pasted token."""
+    try:
+        proc = devvm(["images", image], stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+    except Stop as e:
+        return f"{e} --image cannot be checked. Nothing was made."
+    if proc.returncode == 0:
+        return None
+    lines = [shown(line) for line in proc.stderr.decode("utf-8", "replace").splitlines() if line.strip()][:10]
+    return "\n".join([f"devvm does not take --image {shown(image)} (devvm images {shown(image)}):",
+                      *(f"    {line}" for line in lines), "Nothing was made."])
+
+
 def create(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_CREATE, end="")
@@ -1746,6 +1761,11 @@ def create(argv):
     if why:
         print(why, file=sys.stderr)
         return 2
+    if given["--image"]:
+        why = image_why(given["--image"][0])
+        if why:
+            print(why, file=sys.stderr)
+            return 2
     settings = settings_checked()
     c = Create(settings)
     c.added = given["--add-repo"]

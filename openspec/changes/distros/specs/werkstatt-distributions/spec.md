@@ -7,6 +7,10 @@
 - **WHEN** the principal runs `werkstatt create -n NAME --from URL --image ubuntu:24.04`
 - **THEN** the agent machine runs Ubuntu 24.04 and `werkstatt-done` in it reports every step of the enrolment done
 
+#### Scenario: A SPEC devvm does not take stops before the first step
+- **WHEN** the principal runs `werkstatt create -n NAME --from URL --image ubuntu:24.4`
+- **THEN** create asks `devvm images ubuntu:24.4`, which makes nothing, shows devvm's reason with the short names, and stops with "Nothing was made." before any call to GitHub and before `[token]` (review 1 of this change, finding 3)
+
 ### Requirement: Install commands name the host's distribution
 Where `werkstatt init` and `werkstatt disponent` name a command to install a missing program, they SHALL name the host family's (apt on Debian and Ubuntu, dnf on Rocky, read from `/etc/os-release`), and for gh GitHub's packages where the distribution has none or one older than the minimum. This replaces "on Debian" in the scenario "init checks every dependency first" of `werkstatt-commands`. Source: round 136, item 361; design, decisions 12 and 13.
 
@@ -33,7 +37,7 @@ Werkstatt's host commands and the scripts it places in agent machines SHALL run 
 - **THEN** init names "git 2.34 or newer (this git is 2.30.2)" among what is missing and stops before its first question
 
 ### Requirement: The enrolment installs per family
-The enrolment SHALL choose apt or dnf from the machine's `/etc/os-release`, install the packages of the `apt=` or `dnf=` line of `enrolment/installs`, and install gh from GitHub's repository for the family. Source: round 136, item 361; leans 71 and 73; design, decisions 10, 11 and 14.
+The enrolment SHALL choose apt or dnf from the machine's `/etc/os-release`, install the packages of the `apt=` or `dnf=` line of `enrolment/installs`, and install gh from GitHub's repository for the family, signed with GitHub's keys as `enrolment/keys/` holds them; it SHALL fetch no key from the network. Source: round 136, item 361; leans 71 and 73; design, decisions 10, 11, 14 and 19.
 
 #### Scenario: A Rocky agent machine (E82)
 - **WHEN** an agent machine on `rocky:9` is enrolled

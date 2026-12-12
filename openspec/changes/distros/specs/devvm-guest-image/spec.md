@@ -27,7 +27,11 @@ devvm SHALL resolve a short name through the file `images` in its root: one line
 - **THEN** a unit test fails and names the entry
 
 ### Requirement: A URL names its checksum and family
-A URL SHALL be `https://` and SHALL carry a fragment of `&`-separated `key=value` pairs with `sha256=` (64 hex digits) and `family=` (`debian`, `ubuntu` or `el`), and MAY carry `osinfo=`. A URL without them, or with another key, SHALL be refused before any download, with the form in the message. A download whose sha256 differs SHALL NOT be used. Source: round 136, item 361 ("a form of URL … to not limit the user to our choices") and lean 72; design, decision 3.
+A URL SHALL be `https://` and SHALL carry a fragment of `&`-separated `key=value` pairs with `sha256=` (64 hex digits) and `family=` (`debian`, `ubuntu` or `el`), and MAY carry `osinfo=`. A URL without them, or with another key, SHALL be refused before any download, with the form in the message. A URL with a user or password before its host SHALL be refused, naming `~/.netrc`, which the download reads. A download whose sha256 differs SHALL NOT be used. `devvm images SPEC` SHALL check a SPEC as create does and make nothing. Source: round 136, item 361 ("a form of URL … to not limit the user to our choices") and lean 72; design, decision 3; review 1 of this change, findings 3 and 5.
+
+#### Scenario: Credentials in the URL
+- **WHEN** a user runs `devvm create --image 'https://u:p@example.org/x.qcow2#sha256=…&family=debian'`
+- **THEN** create stops before anything is made, the message names `~/.netrc` and does not show the password
 
 #### Scenario: A wrong checksum (E78)
 - **WHEN** a user runs `devvm create --image 'https://example.org/x.qcow2#sha256=00…00&family=debian'` and the file's sha256 differs
@@ -38,7 +42,7 @@ A URL SHALL be `https://` and SHALL carry a fragment of `&`-separated `key=value
 - **THEN** create stops before any download and shows `https://…qcow2#sha256=HEX&family=debian|ubuntu|el[&osinfo=ID]`
 
 ### Requirement: Base images are stored by checksum
-devvm SHALL store a downloaded base image as `<pool>/base/sha256-HEX.qcow2` and SHALL reuse it for every SPEC with that checksum. `prune` SHALL keep every image that backs a VM disk, the image of the current setting, and every image changed (the later of mtime and ctime) in the last 7 days. Source: design, decision 6.
+devvm SHALL store a downloaded base image as `<pool>/base/sha256-HEX.qcow2` and SHALL reuse it for every SPEC with that checksum; a second create of the same image SHALL wait for a download in progress rather than start its own. `prune` SHALL keep every image that backs a VM disk, the image of the current setting, and every image changed (the later of mtime and ctime) in the last 7 days. Source: design, decision 6.
 
 #### Scenario: A pool shared with another devvm (2026-12-12)
 - **WHEN** another checkout's devvm, of an older version, has just downloaded `base/debian-13-genericcloud-amd64-20261026-2643.qcow2` for a create, and `devvm prune` of this version runs before that disk exists
@@ -56,7 +60,7 @@ When the host's `virt-install --osinfo list` lacks the image's osinfo id, create
 - **THEN** create says that the host does not know `ubuntu26.04` and uses `linux2024`, and the VM works
 
 ### Requirement: Packages and the administrator group follow the guest's family
-`DEVVM_PACKAGES` SHALL default to `git curl ca-certificates @docker`, and `@docker` SHALL stand for the family's Docker packages (Docker CE from Docker's repository on `el`). The VM user SHALL be in the family's administrator group (`sudo` or `wheel`). `setup-dev` SHALL choose apt or dnf from the guest's `/etc/os-release`, enable EPEL and CRB on `el`, and, where a tool has no package (Xvfb, xdotool on Rocky 10), install the rest and say in one line which is missing. Source: lean 73; design, decisions 8 to 11.
+`DEVVM_PACKAGES` SHALL default to `git curl ca-certificates @docker`, and `@docker` SHALL stand for the family's Docker packages (Docker CE from Docker's repository on `el`, signed with Docker's key as devvm ships it; no key is fetched when a guest is made). The VM user SHALL be in the family's administrator group (`sudo` or `wheel`). `setup-dev` SHALL choose apt or dnf from the guest's `/etc/os-release`, enable EPEL and CRB on `el`, and, where a tool has no package (Xvfb, xdotool on Rocky 10), install the rest and say in one line which is missing. Source: lean 73; design, decisions 8 to 11.
 
 #### Scenario: A Rocky guest (E77)
 - **WHEN** a user runs `devvm create --image rocky:9` and then `devvm setup-dev`

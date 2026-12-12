@@ -2085,12 +2085,31 @@ class SeveralRepositories(Base):
                 s = self.create({"token": BOTH}, args=["create", "-n", "agent-1", "--from", PROJECT, "--add-repo", LIB,
                                                       "--image", image])
                 self.assertEqual(s.status, 0, s.out)
-                made = [r["args"] for r in self.calls("devvm") if r["args"][2] == "create"]
+                made = [r["args"] for r in self.calls("devvm") if r["args"][2:3] == ["create"]]
                 self.assertEqual(made[-1], ["-n", "agent-1", "create", "--agent", "--from", PROJECT,
                                             "--image", image])
         s = self.create({}, args=["create", "-n", "agent-1", "--from", PROJECT, "--image", "a", "--image", "b"])
         self.assertEqual(s.status, 2, s.out)
         self.assertIn("--image once", s.out)
+
+    def test_an_image_devvm_refuses_stops_before_anything(self):
+        # Review 1 of change distros, finding 3: devvm checks the SPEC (devvm images SPEC, which makes nothing)
+        # before the first step, so that a typo does not stop the run after a fork, an invitation and a pasted token
+        self.set_state(several_state())
+        s = self.create({}, args=["create", "-n", "agent-1", "--from", PROJECT, "--image", "ubuntu:24.4"])
+        self.assertEqual(s.status, 2, s.out)
+        self.assertIn("devvm does not take --image ubuntu:24.4 (devvm images ubuntu:24.4):\n"
+                      "    Unknown image ubuntu:24.4; the short names are: debian:13 ubuntu:24.04 rocky:9\n", s.out)
+        self.assertIn("Nothing was made.", s.out)
+        self.assertEqual([r["args"] for r in self.calls("devvm")], [["images", "ubuntu:24.4"]])
+        self.assertEqual(self.calls("gh"), [])
+        self.assertNotIn("[token]", s.out)
+        # A SPEC devvm takes is checked the same way, first
+        s = self.create({"token": BOTH}, args=["create", "-n", "agent-1", "--from", PROJECT, "--image", "rocky:9"])
+        self.assertEqual(s.status, 0, s.out)
+        checks = [i for i, r in enumerate(self.records()) if r["prog"] == "devvm" and r["args"][:1] == ["images"]]
+        self.assertEqual(len(checks), 2)
+        self.assertLess(checks[1], min(i for i, r in enumerate(self.records()) if r["prog"] == "gh"))
 
     def test_only_the_primary_definition_runs(self):
         s = self.create_two()

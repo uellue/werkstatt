@@ -9,7 +9,7 @@ enrolment/installs of this tree lists, and nothing else:
                      apt-get, those not installed yet
   dnf=PACKAGES       on one that names RHEL or Fedora (Rocky): with dnf, after EPEL and CRB;
                      a package the repositories lack is named, the rest installed
-  gh=cli.github.com  gh from GitHub's apt or rpm repository, added with GitHub's key
+  gh=cli.github.com  gh from GitHub's apt or rpm repository, added with GitHub's key as enrolment/keys/ holds it
   claude=CHANNEL     Claude Code by its native installer (https://claude.ai/install.sh CHANNEL), as
                      the user, into ~/.local/bin/claude, when it is not there; autoUpdatesChannel in
                      ~/.claude/settings.json is set to CHANNEL either way
@@ -43,14 +43,15 @@ FULL_ID = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9.+-]*")
 RPM_PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
-# GitHub's repositories of gh (https://github.com/cli/cli/blob/trunk/docs/install_linux.md, read 2026-12-12)
-GH_KEY = "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+# GitHub's repositories of gh (https://github.com/cli/cli/blob/trunk/docs/install_linux.md, read 2026-12-12). Their
+# keys come with this tree, not from the network at install time (review 1 of change distros, finding 1): the files
+# of https://cli.github.com/packages/ as downloaded on 2026-12-12, their SHA256 sums and fingerprints those the page
+# lists (tests/test_installs.py). When GitHub adds a key, apt and dnf refuse gh until enrolment/keys/ has it.
+GH_KEYS = os.path.join(TREE, "enrolment", "keys")
 GH_KEYRING = "/etc/apt/keyrings/githubcli-archive-keyring.gpg"
 GH_APT_LIST = "/etc/apt/sources.list.d/github-cli.list"
-GH_APT_LINE = f"deb [arch=amd64 signed-by={GH_KEYRING}] https://cli.github.com/packages stable main\n"
 GH_RPM_REPO = "/etc/yum.repos.d/gh-cli.repo"
-GH_RPM_TEXT = ("[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\nenabled=1\n"
-               "gpgcheck=1\ngpgkey=https://cli.github.com/packages/githubcli-archive-keyring.asc\n")
+GH_RPM_KEY = "/etc/pki/rpm-gpg/githubcli-archive-keyring.asc"
 ROOT_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
 NPM_PACKAGE = re.compile(r"(@[a-z0-9-]+/)?[a-z0-9][a-z0-9._-]*")
 URL = re.compile(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+")
@@ -95,6 +96,29 @@ def run(cmd, what, env=None):
         err = printable((proc.stderr or proc.stdout).decode("utf-8", "replace").strip())[-600:]
         raise Refused(f"{what} failed (status {proc.returncode}): {err}")
     return proc.stdout.decode("utf-8", "replace")
+
+
+def status(cmd, env=None):
+    """The exit status of a query, such as rpm -q; its output is dropped."""
+    try:
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS,
+                              env=env).returncode
+    except subprocess.TimeoutExpired:
+        raise Refused(f"{' '.join(cmd)}: did not finish within {SECONDS} seconds")
+
+
+def put(path, data, mode=0o644):
+    """A file of root's, written whole: a new file, then renamed over the old one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def shipped_key(name):
+    with open(os.path.join(GH_KEYS, name), "rb") as f:
+        return f.read()
 
 
 def read_installs(tree):
@@ -217,17 +241,14 @@ class Installs:
         return f"Packages installed: {' '.join(missing)}."
 
     def dnf(self, packages):
-        missing = [p for p in packages if subprocess.run(["rpm", "-q", p], stdin=subprocess.DEVNULL,
-                                                         capture_output=True).returncode != 0]
+        missing = [p for p in packages if status(["rpm", "-q", p]) != 0]
         if not missing:
             return f"Packages: all of {' '.join(packages)} were installed already."
         # xdotool and ImageMagick are EPEL's, some of their dependencies CRB's (research of change distros)
-        if subprocess.run(["rpm", "-q", "epel-release"], stdin=subprocess.DEVNULL, capture_output=True).returncode:
+        if status(["rpm", "-q", "epel-release"]):
             run(["dnf", "install", "-y", "-q", "epel-release"], "dnf install epel-release", ROOT_ENV)
         run(["crb", "enable"], "crb enable", ROOT_ENV)
-        available = [p for p in missing if subprocess.run(["dnf", "-q", "list", "--available", p],
-                                                          stdin=subprocess.DEVNULL, capture_output=True,
-                                                          env=ROOT_ENV).returncode == 0]
+        available = [p for p in missing if status(["dnf", "-q", "list", "--available", p], ROOT_ENV) == 0]
         if available:
             run(["dnf", "install", "-y", "-q", *available], "dnf install", ROOT_ENV)
         none = [p for p in missing if p not in available]
@@ -236,20 +257,18 @@ class Installs:
                    "here." if none else ""))
 
     def gh(self, tool):
-        """gh from GitHub's repository, added once with its key; an older gh of the distribution is replaced."""
+        """gh from GitHub's repository, added with the key of this tree (a key and repository written by an earlier
+        enrolment are replaced); an older gh of the distribution is replaced."""
         if tool == "apt":
-            if not os.path.exists(GH_APT_LIST):
-                os.makedirs(os.path.dirname(GH_KEYRING), exist_ok=True)
-                run(["curl", "-fsSL", "-o", GH_KEYRING, GH_KEY], f"downloading {GH_KEY}", ROOT_ENV)
-                os.chmod(GH_KEYRING, 0o644)
-                with open(GH_APT_LIST, "w", encoding="ascii") as f:
-                    f.write(GH_APT_LINE)
+            put(GH_KEYRING, shipped_key("githubcli-archive-keyring.gpg"))
+            put(GH_APT_LIST, f"deb [arch=amd64 signed-by={GH_KEYRING}] https://cli.github.com/packages stable "
+                             "main\n".encode("ascii"))
             run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
             run(["apt-get", "install", "-y", "-qq", "gh"], "apt-get install gh", ROOT_ENV)
         else:
-            if not os.path.exists(GH_RPM_REPO):
-                with open(GH_RPM_REPO, "w", encoding="ascii") as f:
-                    f.write(GH_RPM_TEXT)
+            put(GH_RPM_KEY, shipped_key("githubcli-archive-keyring.asc"))
+            put(GH_RPM_REPO, ("[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\n"
+                              f"enabled=1\ngpgcheck=1\ngpgkey=file://{GH_RPM_KEY}\n").encode("ascii"))
             run(["dnf", "install", "-y", "-q", "gh"], "dnf install gh", ROOT_ENV)
         version = run(["gh", "--version"], "gh --version", ROOT_ENV).splitlines()
         return f"{printable(version[0] if version else 'gh')}, from GitHub's repository."
