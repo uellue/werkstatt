@@ -1776,8 +1776,11 @@ def check_backend(backend):
         raise Stop(f"--backend {backend}: this devvm makes no containers (devvm ls -a shows no column BACKEND); "
                    "update devvm to a version that has devvm create --backend.")
     if proc.returncode != 0:
-        # A backend that did not answer, libvirt's daemon down say: devvm create would refuse with the same words
-        said = proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
+        # A backend that did not answer, libvirt's daemon down say: devvm create would refuse with the same words.
+        # ls prints its notes below the table, to stdout, and only the hint to start libvirt to stderr (review 4
+        # of the change, finding 1): both, without the table's header
+        table = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()[1:]
+        said = proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").splitlines() + table
         raise Stop("\n".join([f"--backend {backend}: devvm ls -a failed, and devvm create would refuse too. It said:"]
                              + ["    " + shown(line, 1000) for line in said[:40]]))
 

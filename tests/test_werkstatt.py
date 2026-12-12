@@ -1888,6 +1888,17 @@ class Backend(Base):
         self.assertIn("    sudo systemctl start libvirtd", s.out)
         self.no_github_step(s)
 
+    def test_a_devvm_whose_ls_fails_with_words_on_stdout_is_quoted(self):
+        """ls prints its notes below the table, to stdout; a libvirt that fails otherwise than "not running" (an
+        authentication error, say) leaves stderr empty (review 4 of the change, finding 1)."""
+        note = "libvirt (qemu:///system) did not answer, so its VMs are not listed: error: authentication failed"
+        self.change_state(lambda st: st.update(devvm_ls_notes=[note], devvm_ls_fails=[]))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("devvm ls -a failed", s.out)
+        self.assertIn("error: authentication failed", s.out)
+        self.no_github_step(s)
+
     def test_a_second_start_names_the_backend(self):
         s = self.create(args=self.ARGS + ["--backend", "podman"], stop_at="machine")
         self.assertIn("--backend podman", s.last_lines())

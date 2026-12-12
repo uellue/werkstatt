@@ -74,6 +74,8 @@ The brief of this phase is `brief-phase1.md` beside this file, with `brief-commo
   - Clean-up: the images `localhost/devvm-debian-13:4c9282c47acf` (Podman, Docker) and `localhost/devvm-rocky-9:6bc3392e0376` (Podman) removed; no `wk-b-` or e2e container, network or VM left.
   - The hand-over: an issue on uellue-bot/werkstatt assigned to the principal, linked from #108 (links in the report of this phase).
 
+- 2026-12-12, review 4 (`review-4.md`, answers there): five findings, all fixed with new commits (no rewrite; the branches are handed over in #110). devvm 2d1ff21: finding 4 (a silent libvirt and a machine not seen: no current folder's `.devvm/` for a machine named without a project file, no `commands.sh`, no project command), 3 (`ls` without "for this checkout yet"), 2 (setup without libvirt: pool `~/.local/state/devvm`, no libvirt texts or virsh), 5 (README). Werkstatt: finding 1 (`check_backend` quotes stdout too). Each test failed before its fix.
+
 ## Probes of phase 2 (2026-12-12, `werkstatt-dev`: rootless Podman 5.4.2, Docker 26.1.5)
 
 Scripts and logs: the session's scratchpad (`nosd/probe.sh`, `probe-podman.log`, `probe-docker.log`); the image is devvm's `container/Containerfile` and `container/devvm-start` as committed. All `wk-b-` containers and images removed afterwards.

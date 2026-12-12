@@ -332,7 +332,10 @@ def devvm(state, args, stdin):
             print("  VM                           STATE      IP               USED  SNAPSHOTS")
         else:
             print("  VM                           BACKEND  STATE      IP               USED  SNAPSHOTS")
-        if state.get("devvm_ls_fails"):   # a backend that did not answer: the table, then its words, exit 1
+        if state.get("devvm_ls_notes"):   # ls's notes below the table go to stdout
+            for line in state["devvm_ls_notes"]:
+                print(line)
+        if "devvm_ls_fails" in state:   # a backend that did not answer: the table, then its words (if any), exit 1
             for line in state["devvm_ls_fails"]:
                 print(line, file=sys.stderr)
             return 1
