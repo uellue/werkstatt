@@ -243,3 +243,15 @@ Brief: `brief-phase5.md`; the record `design/hallway/2026-12-12-distros.md` (eac
 - Clean-up: guests `wk-a-g1`, `wk-a-g2`, `wk-a-g3` and workstations `wk-a-u24`, `wk-a-r9` destroyed, their host keys and lock files removed; `virsh list --all` empty.
 - Whole checks: devvm at `cb7f016`, `DEVVM_E2E_REQUIRED=1 tests/run.sh all` → 475 passed, 0 failed, 0 skipped (e2e `lifecycle.sh: 3 passed`), "All passed", rc=0. Werkstatt `./check.sh` → "Ran 936 tests … OK", "check.sh: all parts passed", rc=0. Here the user is in the libvirt group (no unit test skips).
 - Slip: one edit of `devvm` (two lines in `image_entry`) was made with `sed` instead of the Edit tool; the diff was checked by `git diff` and the unit tests.
+
+## Phase 6 (2026-12-12): the virt-install race, and the hand-over
+
+Brief: `brief-phase6.md`.
+
+### Two creates at once (item 1)
+
+- **Cause** (virt-install 5.0.0, `/usr/share/virt-manager/virtinst/install/volumeupload.py` and `installer.py`): a user on `qemu:///system` cannot write libvirt's scratch folder `/var/lib/libvirt/boot`, so virt-install uploads the cloud-init ISO into a libvirt pool on that path. When no pool has the path, `_build_pool` takes the free name `boot-scratch` and defines it; two runs at once both define it ("pool 'boot-scratch' already exists"). Once it exists, each run refreshes it (`ensure_pool_is_running(pool, refresh=True)`), which libvirt refuses while the other run's upload is in progress ("has asynchronous jobs running").
+- **Fix** (devvm `fc4821d`, pushed): `virt_install_lock`: `flock` on `<pool>/virt-install.lock` held only while virt-install runs; a second create prints "Waiting for another create's virt-install". Not covered: virt-install outside devvm, or devvm with another pool. spec.md (create, step 6) and README (the lock files in the pool) say so.
+- **Test** `tests/unit/create.sh` `test_two_creates_at_once_run_virt_install_one_after_the_other`: two `cmd_create --no-wait` in the background, a virt-install stand-in that fails as libvirt does when a second runs during the first. Against `cb7f016` (a copy of the tree with the new test): "create.sh: 21 passed, 1 failed" (3 of 3 runs); with the fix 22 passed. `tests/run.sh` rc 0.
+- **Real host:** a fresh Ubuntu 24.04 workstation `wk-a-u24` (6 vCPUs, 8 GB, 40 GB; libvirt 10.0.0; `virsh pool-list --all` empty before), devvm `fc4821d` from a bundle, two `create --no-agent` of debian:13 at once (`wk-a-p1`, `wk-a-p2`; 2 vCPUs, 2 GB, 10 GB, unshared): both rc 0 in 2 min 30 s (one also waited for the other's download), the second said "Waiting for another create's virt-install"; afterwards the pools `boot-scratch` and `devvm`; ssh to both ok. Second pair with `boot-scratch` existing (the "asynchronous jobs" case): both rc 0, one waited. Logs: `a6/parallel-u24.log`, `a6/parallel2-u24.log` in the scratchpad (session only). Script `a5/ws/u24-parallel.sh`.
+- Clean-up: `wk-a-p1`, `wk-a-p2`, `wk-a-u24` destroyed; the workstation's host key and lock file removed. `virt-install.lock` stays in the shared pool (as the README says).
