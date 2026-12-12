@@ -1,0 +1,65 @@
+commit dbda42ef18a3103de32e18131d9ee15b17dcae67
+Author: Bot controlled by Dieter Weber (@uellue) <d.weber.bot@fz-juelich.de>
+Date:   Sat Dec 12 08:16:41 2026 +0000
+
+    Containers: review 1, findings 2 to 7
+    
+    - Docker machines get a network of their own (devvm-NAME, no traffic between containers)
+      and no published port, which Docker opens to every interface that routes to its bridge;
+      devvm connects to the container's address there (finding 2; the principal's item 90).
+    - devvm-start runs cloud-init's stages until they have ended, not only begun; without a
+      host key it says why, and start shows the container's last lines (finding 3).
+    - Under sudo the seed is written as the user (finding 4); paths with ':' or ',' are
+      refused for containers (finding 5).
+    - Tests: the backend recorded by create --from, the definition's create, the privilege
+      options literally; e2e: ip, status -v, use, setup-dev, a stop during provisioning;
+      CI's e2e job gets Podman and Docker (finding 6).
+    - The image gets curl and xz-utils, which setup-dev needs; the README says how to rebuild
+      on a newer base, and what sudo-written files belong to (finding 7).
+    
+    Refs uellue-bot/werkstatt#108, uellue-bot/devvm#29
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index 6afcd87..e4513bd 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -26,7 +26,9 @@ jobs:
+     # Live snapshots of a VM with a shared folder need a recent virtiofsd and QEMU
+     # (migration support of vhost-user); ubuntu-24.04's are too old
+     runs-on: ubuntu-26.04
+-    timeout-minutes: 30
++    # 45: tests/e2e/containers.sh builds devvm's image with Podman and Docker and runs
++    # setup-dev in a container, beside the VMs of lifecycle.sh
++    timeout-minutes: 45
+     steps:
+       - uses: actions/checkout@v7
+       - name: Enable KVM
+@@ -47,6 +49,16 @@ jobs:
+           virsh --version
+           sudo systemctl start libvirtd
+           sudo virsh net-start default || true
++      - name: Podman and Docker for tests/e2e/containers.sh
++        # Rootless Podman needs subordinate ids; Docker's daemon answers the group docker.
++        # The runner image may bring either; what is missing is installed
++        run: |
++          command -v podman > /dev/null || sudo apt-get install -y podman uidmap
++          command -v docker > /dev/null || { sudo apt-get install -y docker.io && sudo systemctl start docker; }
++          grep -q "^$USER:" /etc/subuid || sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
++          sudo usermod -aG docker "$USER"
++          podman --version
++          docker --version
+       - name: Pool for the VM disks
+         run: |
+           sudo install -d -o "$USER" -g "$(id -gn)" -m 0751 /var/lib/libvirt/images/devvm
+@@ -54,7 +66,8 @@ jobs:
+         env:
+           DEVVM_E2E_POOL_DIR: /var/lib/libvirt/images/devvm
+           DEVVM_E2E_REQUIRED: "1"   # missing prerequisites fail the test instead of skipping
+-        # sg: the new group membership, which this shell does not have yet
++        # sg: the new group membership, which this shell does not have yet (whether the
++        # group docker added above reaches the tests this way is not tried yet)
+         run: sg libvirt -c "tests/run.sh unit e2e"
+       - name: Diagnostics on failure
+         if: failure()

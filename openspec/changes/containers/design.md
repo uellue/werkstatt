@@ -60,3 +60,5 @@ Not reviewed by a person. Every decision that does not name a round is the agent
 - **Q2** `test` on a container: refuse without `--no-reset` (lean, as for a VM made from a remote), or run without reset and say so?
 - **Q3** Monday: may the session's runbook change the host's Docker configuration (`nvidia-ctk runtime configure`, Docker restarted, which stops running containers unless live-restore is on) and write a CDI specification to `/etc/cdi`? Lean: yes, you run those two steps yourself, by the runbook.
 - **Q4** libvirt and the GPU: a plan only for now (lean), or prepare the host for VFIO (kernel command line, reboot) on Monday too?
+- **Q5** `--gpu` with `create --from` (agent machines): left out until an agent needs the GPU (lean), or offered now?
+- **Q6** devvm's CI e2e job needs Podman and Docker; the bot's token cannot push workflow files. The change is `devvm-ci-containers.patch` beside this file; lean: the principal applies it before a pull request.

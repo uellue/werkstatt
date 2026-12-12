@@ -6,7 +6,7 @@ Not reviewed by a person. Written in the agent machine `werkstatt-dev` for uellu
 
 Your host as you described it: NVIDIA GeForce RTX 3090, driver 550.163.01, CUDA 12.4, no display; nvidia-container-toolkit with its CDI tools [D 136: 363].
 
-What was checked here, without a GPU (`werkstatt-dev`, 2026-12-12, nvidia-container-toolkit 1.20.2 from NVIDIA's apt repository, rootless Podman 5.4.2, Docker 26.1.5): `nvidia-ctk cdi list` prints the devices on standard output and its `level=info msg="Found N CDI devices"` line on standard error; devvm's three refusals of B4 below, word for word; and the commands of part B up to the GPU itself. Not checked here: anything that needs the card.
+What was checked here, without a GPU (`werkstatt-dev`, 2026-12-12, nvidia-container-toolkit 1.20.2 from NVIDIA's apt repository, rootless Podman 5.4.2, Docker 26.1.5): `nvidia-ctk cdi list` prints the devices on standard output and its `level=info msg="Found N CDI devices"` line on standard error; devvm's three refusals of B4 below, word for word; and B2's create and status with a stand-in CDI specification that names `nvidia.com/gpu=all` but no device (Podman resolved it, the machine came up, status said `GPU:        all`). Not checked here: anything that needs the card.
 
 ## Part A: the GPU in plain containers (about 15 minutes)
 
