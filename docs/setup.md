@@ -4,7 +4,7 @@ For the steps as a user sees them, see the [README](../README.md); `werkstatt in
 
 ## `werkstatt init`
 
-Before its first question `init` checks `git`, `gh`, `curl`, devvm and devvm's own prerequisites (libvirt, the group `libvirt`, `devvm setup`). It runs `devvm ls -a` in `/` and without any `GIT_*` variable, so that no project's `.devvm/` is read; devvm checks its prerequisites first and `init` shows what devvm reports. It lists everything missing in one go, with the command to install it on Debian, and stops without writing. Until devvm is set up it also names an SSH key when `~/.ssh/` holds no `id_*.pub` (`ssh-keygen -t ed25519`): `devvm setup` asks for the public key that may log in to the machines. A missing Claude Code is only named.
+Before its first question `init` checks `git`, `gh`, `curl`, devvm and devvm's own prerequisites (libvirt, the group `libvirt`, `devvm setup`). It runs `devvm ls -a` in `/` and without any `GIT_*` variable, so that no project's `.devvm/` is read; devvm checks its prerequisites first and `init` shows what devvm reports. It lists everything missing in one go, with the command to install it on the workstation's distribution (apt on Debian and Ubuntu, dnf on Rocky, read from `/etc/os-release`; `gh` from GitHub's packages), and stops without writing. Until devvm is set up it also names an SSH key when `~/.ssh/` holds no `id_*.pub` (`ssh-keygen -t ed25519`): `devvm setup` asks for the public key that may log in to the machines. A missing Claude Code is only named.
 
 Steps, with the names of the questions:
 

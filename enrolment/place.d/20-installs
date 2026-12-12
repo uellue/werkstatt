@@ -5,7 +5,11 @@ The enrolment's install step (change 6-enrolment-machine-half). Run as root by t
 with sudo; the machine's user is the one sudo names (SUDO_USER). It installs what
 enrolment/installs of this tree lists, and nothing else:
 
-  apt=PACKAGES       Debian packages, with apt-get, those not installed yet
+  apt=PACKAGES       on a machine whose /etc/os-release names Debian or Ubuntu: the packages, with
+                     apt-get, those not installed yet
+  dnf=PACKAGES       on one that names RHEL or Fedora (Rocky): with dnf, after EPEL and CRB;
+                     a package the repositories lack is named, the rest installed
+  gh=cli.github.com  gh from GitHub's apt or rpm repository, added with GitHub's key
   claude=CHANNEL     Claude Code by its native installer (https://claude.ai/install.sh CHANNEL), as
                      the user, into ~/.local/bin/claude, when it is not there; autoUpdatesChannel in
                      ~/.claude/settings.json is set to CHANNEL either way
@@ -38,6 +42,16 @@ STEP = "enrolment/place.d/20-installs"
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9.+-]*")
+RPM_PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+# GitHub's repositories of gh (https://github.com/cli/cli/blob/trunk/docs/install_linux.md, read 2026-12-12)
+GH_KEY = "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+GH_KEYRING = "/etc/apt/keyrings/githubcli-archive-keyring.gpg"
+GH_APT_LIST = "/etc/apt/sources.list.d/github-cli.list"
+GH_APT_LINE = f"deb [arch=amd64 signed-by={GH_KEYRING}] https://cli.github.com/packages stable main\n"
+GH_RPM_REPO = "/etc/yum.repos.d/gh-cli.repo"
+GH_RPM_TEXT = ("[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\nenabled=1\n"
+               "gpgcheck=1\ngpgkey=https://cli.github.com/packages/githubcli-archive-keyring.asc\n")
+ROOT_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
 NPM_PACKAGE = re.compile(r"(@[a-z0-9-]+/)?[a-z0-9][a-z0-9._-]*")
 URL = re.compile(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+")
 INSTALLER = "https://claude.ai/install.sh"
@@ -85,7 +99,7 @@ def run(cmd, what, env=None):
 
 def read_installs(tree):
     """The list as {"apt": [...], "claude": str, "plugins": [(marketplace, url, commit, plugin)], ...}."""
-    plan = {"apt": [], "claude": None, "plugins": [], "node": None, "npm": None}
+    plan = {"apt": [], "dnf": [], "gh": None, "claude": None, "plugins": [], "node": None, "npm": None}
     with open(os.path.join(tree, "enrolment", "installs"), encoding="utf-8") as f:
         lines = [line.strip() for line in f if line.strip() and not line.lstrip().startswith("#")]
     for line in lines:
@@ -96,6 +110,14 @@ def read_installs(tree):
             plan["apt"] = value.split()
             if not all(PACKAGE.fullmatch(p) for p in plan["apt"]):
                 raise Refused("enrolment/installs: apt names something that is not a Debian package name")
+        elif name == "dnf":
+            plan["dnf"] = value.split()
+            if not all(RPM_PACKAGE.fullmatch(p) for p in plan["dnf"]):
+                raise Refused("enrolment/installs: dnf names something that is not an RPM package name")
+        elif name == "gh":
+            if value != "cli.github.com":
+                raise Refused("enrolment/installs: gh takes cli.github.com, GitHub's repository, only")
+            plan["gh"] = value
         elif name == "claude":
             if value not in ("stable", "latest"):
                 raise Refused("enrolment/installs: claude must be stable or latest")
@@ -131,6 +153,21 @@ def kaizen_pin(tree):
             if sep and name == "commit" and FULL_ID.fullmatch(value):
                 return value
     raise Refused("enrolment/kaizen.pin names no commit of 40 hexadecimal digits")
+
+
+def package_tool(path="/etc/os-release"):
+    """apt or dnf by the ID and ID_LIKE of the machine's os-release, None for another family or none."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            fields = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+    except FileNotFoundError:
+        return None
+    ids = set(" ".join(fields.get(k, "").strip("\"'") for k in ("ID", "ID_LIKE")).split())
+    if ids & {"debian", "ubuntu"}:
+        return "apt"
+    if ids & {"rhel", "fedora"}:
+        return "dnf"
+    return None
 
 
 def read_json(path):
@@ -174,11 +211,48 @@ class Installs:
             if proc.stdout.decode() != "install ok installed":
                 missing.append(p)
         if not missing:
-            return f"Debian packages: all of {' '.join(packages)} were installed already."
-        env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
-        run(["apt-get", "update", "-qq"], "apt-get update", env)
-        run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *missing], "apt-get install", env)
-        return f"Debian packages installed: {' '.join(missing)}."
+            return f"Packages: all of {' '.join(packages)} were installed already."
+        run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
+        run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *missing], "apt-get install", ROOT_ENV)
+        return f"Packages installed: {' '.join(missing)}."
+
+    def dnf(self, packages):
+        missing = [p for p in packages if subprocess.run(["rpm", "-q", p], stdin=subprocess.DEVNULL,
+                                                         capture_output=True).returncode != 0]
+        if not missing:
+            return f"Packages: all of {' '.join(packages)} were installed already."
+        # xdotool and ImageMagick are EPEL's, some of their dependencies CRB's (research of change distros)
+        if subprocess.run(["rpm", "-q", "epel-release"], stdin=subprocess.DEVNULL, capture_output=True).returncode:
+            run(["dnf", "install", "-y", "-q", "epel-release"], "dnf install epel-release", ROOT_ENV)
+        run(["crb", "enable"], "crb enable", ROOT_ENV)
+        available = [p for p in missing if subprocess.run(["dnf", "-q", "list", "--available", p],
+                                                          stdin=subprocess.DEVNULL, capture_output=True,
+                                                          env=ROOT_ENV).returncode == 0]
+        if available:
+            run(["dnf", "install", "-y", "-q", *available], "dnf install", ROOT_ENV)
+        none = [p for p in missing if p not in available]
+        return (f"Packages installed: {' '.join(available) or 'none'}."
+                + (f" No package of {' '.join(none)} for this machine: the kaizen hallway test by eye cannot run "
+                   "here." if none else ""))
+
+    def gh(self, tool):
+        """gh from GitHub's repository, added once with its key; an older gh of the distribution is replaced."""
+        if tool == "apt":
+            if not os.path.exists(GH_APT_LIST):
+                os.makedirs(os.path.dirname(GH_KEYRING), exist_ok=True)
+                run(["curl", "-fsSL", "-o", GH_KEYRING, GH_KEY], f"downloading {GH_KEY}", ROOT_ENV)
+                os.chmod(GH_KEYRING, 0o644)
+                with open(GH_APT_LIST, "w", encoding="ascii") as f:
+                    f.write(GH_APT_LINE)
+            run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
+            run(["apt-get", "install", "-y", "-qq", "gh"], "apt-get install gh", ROOT_ENV)
+        else:
+            if not os.path.exists(GH_RPM_REPO):
+                with open(GH_RPM_REPO, "w", encoding="ascii") as f:
+                    f.write(GH_RPM_TEXT)
+            run(["dnf", "install", "-y", "-q", "gh"], "dnf install gh", ROOT_ENV)
+        version = run(["gh", "--version"], "gh --version", ROOT_ENV).splitlines()
+        return f"{printable(version[0] if version else 'gh')}, from GitHub's repository."
 
     def claude(self, channel):
         claude = os.path.join(self.home, ".local", "bin", "claude")
@@ -309,13 +383,19 @@ def say_now(line):
     print(line, flush=True)
 
 
-def install(plan, user, home, say=say_now):
+def install(plan, user, home, say=say_now, tool=None):
     """Each item of the plan, said as it starts and its result as it ends: the installs take minutes, and
-    the output reaches the person only as it is flushed (uellue-bot/werkstatt#46)."""
+    the output reaches the person only as it is flushed (uellue-bot/werkstatt#46). TOOL is the machine's
+    package tool, apt or dnf (package_tool)."""
+    if tool not in ("apt", "dnf"):
+        raise Refused("this machine's /etc/os-release names neither Debian, Ubuntu nor RHEL or Fedora, whose "
+                      "package tools (apt, dnf) the enrolment uses")
     i = Installs(user, home)
     items = [("the PATH line at the top of ~/.bashrc", i.path_line, ())]
-    if plan["apt"]:
-        items.append((f"Debian packages {' '.join(plan['apt'])}", i.apt, (plan["apt"],)))
+    if plan[tool]:
+        items.append((f"the packages {' '.join(plan[tool])} with {tool}", getattr(i, tool), (plan[tool],)))
+    if plan["gh"]:
+        items.append((f"gh from GitHub's repository {plan['gh']}", i.gh, (tool,)))
     if plan["claude"]:
         items.append((f"Claude Code, channel {plan['claude']}", i.claude, (plan["claude"],)))
     for market, url, commit, plugin in plan["plugins"]:
@@ -346,7 +426,7 @@ def main(argv):
         return 1
     os.umask(0o022)
     try:
-        install(read_installs(TREE), user, user_home(user))
+        install(read_installs(TREE), user, user_home(user), tool=package_tool())
     except (Refused, OSError, KeyError, ValueError) as e:
         print(f"{STEP}: {e}; stopped.", file=sys.stderr)
         return 1

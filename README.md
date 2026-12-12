@@ -23,14 +23,14 @@ Each mechanism with its file, what it does not cover and its tests, and the full
 
 ## What you need
 
-- A Linux workstation (macOS was not tried) with `git`, `gh`, `curl` and Python 3.
-- devvm and what it needs: KVM, libvirt and `virtiofsd`; on Debian `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`; your membership in the group `libvirt` (`sudo usermod -aG libvirt $USER`, then log in again); an SSH key, because `devvm setup` asks for a public key that may log in to the machines (`ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`). The exact text is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites).
+- A Linux workstation (macOS was not tried) with `git`, `gh`, `curl` and Python 3.9 or later. Debian 13, Ubuntu 22.04, 24.04 and 26.04 and Rocky 9 and 10 are supported; `gh` comes from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
+- devvm and what it needs: KVM, libvirt and `virtiofsd`; on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`; your membership in the group `libvirt` (`sudo usermod -aG libvirt $USER`, then log in again); an SSH key, because `devvm setup` asks for a public key that may log in to the machines (`ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`). The exact text is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites).
 - Your own `gh`, logged in as you (`gh auth login`). Without it `init` asks for your login and checks it less strongly, and `create` prints a link for you to accept each invitation in the browser.
 - A GitHub account for the bot, which you make and control (`werkstatt init` tells how, if you have none yet).
 - A Claude subscription, and Claude Code on any machine logged in to that account, to make the agent machine's token (`claude setup-token`).
 - `~/.local/bin` on your `PATH`.
 
-The order: the devvm prerequisites above, the group, the SSH key, then devvm's install and `devvm setup` (see Install), then Werkstatt's install, then `werkstatt init`. `werkstatt init` checks all of these before its first question, lists what is missing with the command to install it on Debian, and writes nothing until they are there.
+The order: the devvm prerequisites above, the group, the SSH key, then devvm's install and `devvm setup` (see Install), then Werkstatt's install, then `werkstatt init`. `werkstatt init` checks all of these before its first question, lists what is missing with the command to install it on your distribution (apt or dnf), and writes nothing until they are there. `werkstatt create --image ubuntu:24.04` (or `rocky:9`, …) makes the agent machine with another guest than Debian 13; devvm's README, "The guest's image", lists the names.
 
 ## Install
 

@@ -4,11 +4,11 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 
 ## 1. devvm: `--image`, the table, the default (first; Mission B builds on it)
 
-- [ ] 1.1 Tests (`tests/unit/image.sh`): SPEC classification (URL, OCI reference refused on libvirt, short name); the fragment's keys (`sha256`, `family`, `osinfo`) and every refusal before download (E79); the table's format, unknown keys ignored, unknown name refused with the list; every entry's `eol` in the future; old variables refused; `--image` over `DEVVM_IMAGE` over `config.env` over `site.env`. Verified by: they fail before 1.2.
-- [ ] 1.2 `images` (the table) with `debian:13` (today's pinned build, its sha256 from 1.4), `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`, `rocky:9`, `rocky:10`; `DEVVM_IMAGE=debian:13` in `defaults.env`; the old four variables removed; parsing in functions of their own (`image_spec`, `image_entry`) that Mission B can call (decisions 2 to 4).
-- [ ] 1.3 Base images by checksum, `prune` keeps backing files (decision 6); `tests/unit/create.sh` and the stand-in base images of `from_remote.sh`, `agent_machine.sh` follow. Verified by: the wrong-checksum test (E78).
-- [ ] 1.4 `tools/image-entry` (decision 5) and its test with a local HTTPS stand-in or a file served by a fake `curl`.
-- [ ] 1.5 Push `distros` to `origin`; note on uellue-bot/devvm#28 that Mission B can rebase.
+- [x] 1.1 Tests (`tests/unit/image.sh`): SPEC classification (URL, OCI reference refused on libvirt, short name); the fragment's keys (`sha256`, `family`, `osinfo`) and every refusal before download (E79); the table's format, unknown keys ignored, unknown name refused with the list; every entry's `eol` in the future; old variables refused; `--image` over `DEVVM_IMAGE` over `config.env` over `site.env`. Verified by: they fail before 1.2.
+- [x] 1.2 `images` (the table) with `debian:13` (today's pinned build, its sha256 from 1.4), `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04`, `rocky:9`, `rocky:10`; `DEVVM_IMAGE=debian:13` in `defaults.env`; the old four variables removed; parsing in functions of their own (`image_spec`, `image_entry`) that Mission B can call (decisions 2 to 4).
+- [x] 1.3 Base images by checksum, `prune` keeps backing files (decision 6); `tests/unit/create.sh` and the stand-in base images of `from_remote.sh`, `agent_machine.sh` follow. Verified by: the wrong-checksum test (E78).
+- [x] 1.4 `tools/image-entry` (decision 5) and its test with a local HTTPS stand-in or a file served by a fake `curl`.
+- [x] 1.5 Push `distros` to `origin`; note on uellue-bot/devvm#28 that Mission B can rebase.
 
 ## 2. devvm: guests of each family
 

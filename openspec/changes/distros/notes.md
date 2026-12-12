@@ -84,3 +84,14 @@ Found with `grep -n -i -E "debian|apt|dpkg|trixie|debian13|libvirt-qemu|/usr/lib
 ## Decisions taken on leans, and open questions
 
 See `design.md` of this change; the comment on uellue-bot/werkstatt#107 lists them.
+
+## Phase 2 (2026-12-12)
+
+Brief: `brief-phase2.md`. Budget about $150.
+
+### Group 1 (devvm, tasks 1.1 to 1.5): done
+
+- Commit `77bbc16` on `distros` of uellue-bot/devvm, pushed; `tests/run.sh` exit 0 (image.sh 19 tests). Comment on uellue-bot/devvm#28: https://github.com/uellue-bot/devvm/issues/28#issuecomment-7647388917
+- Table values: Ubuntu's and Rocky's sha256 from their `SHA256SUMS` / `.CHECKSUM` (curl, 2026-12-12); Debian 13 `20261026-2643` (the build devvm pinned before) downloaded, checked against `SHA512SUMS` (`sha512sum -c`: OK), sha256 `dd7f5e92…6904`. `tools/image-entry` printed the same lines for ubuntu:26.04 and rocky:10.
+- Deviations from `design.md`, proposals: `eol` is `YYYY-MM-DD` only (decision 4 allowed `YYYY-MM`; one form keeps the test simple); Ubuntu 22.04's end is endoflife.date's 2027-06-01. `tools/image-entry` downloads only Debian's image; for Ubuntu and Rocky it reads the sha256 from their checksum file (the same trust, no download; decision 5 said "downloads"). The osinfo fallback (decision 7, task 2.3) came with group 1, since create on this host needs it for ubuntu:26.04 and rocky:10. Images of the old devvm (`base/debian-13-…qcow2`) are not renamed; a new VM downloads the image again once.
+- Slip: two edits of group 1 were made with an inline Python replacement and one with `sed` (lint.sh) instead of the Edit tool; the diffs were checked by the tests and `git diff`.

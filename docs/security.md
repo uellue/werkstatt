@@ -153,7 +153,7 @@ The instruction text gives a text one of three standings: what you type at the t
 
 - **What:** the enrolment installs what `enrolment/installs` lists and nothing else. The kaizen plugin and Matt Pocock's skills come at a full commit id, and the installed commit is checked. Node.js is the latest LTS of major version 22 from nodejs.org, its checksum checked against nodejs.org's list.
 - **Where:** `enrolment/installs`, `enrolment/place.d/20-installs`.
-- **Not covered:** Debian's packages come from apt at their current version; Claude Code comes from its native installer on the `stable` channel; OpenSpec is the latest release from npm. None of these is pinned by Werkstatt.
+- **Not covered:** the distribution's packages come from apt or dnf at their current version, on Rocky with EPEL and CRB enabled; `gh` comes from GitHub's own apt or rpm repository (`cli.github.com`), a package source the enrolment adds to every machine, at its current version; Claude Code comes from its native installer on the `stable` channel; OpenSpec is the latest release from npm. None of these is pinned by Werkstatt.
 - **Tested:** `tests/test_installs.py`.
 
 ### Submodules over HTTPS only (safeguard)

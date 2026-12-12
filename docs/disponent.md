@@ -8,7 +8,7 @@ The Disponent is one Claude Code session, in a container of its own on your work
 
 ## What you need
 
-- Podman, rootless, on the workstation (Debian: `sudo apt install podman`). The image is built from your Werkstatt checkout; it downloads Debian packages and Claude Code.
+- Podman, rootless, on the workstation (`sudo apt install podman` on Debian and Ubuntu, `sudo dnf install podman` on Rocky). The image is built from your Werkstatt checkout; it downloads Debian packages and Claude Code.
 - `werkstatt init` done: the Disponent takes your GitHub account and the bot's from its settings.
 - The board, made once as the bot (README, "The board").
 

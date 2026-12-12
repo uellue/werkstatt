@@ -1,11 +1,19 @@
 # What the enrolment installs in an agent machine, and nothing else (change
 # 6-enrolment-machine-half, decision 6): what guest/setup-dev.sh of devvm installs at 2649ab5,
-# each plugin at a commit, plus gh from Debian, which the runbook's steps and werkstatt-done need.
+# each plugin at a commit, plus gh, which the runbook's steps and werkstatt-done need.
 # enrolment/place.d/20-installs reads it. Lines name=value; blank lines and lines starting with #
 # are skipped.
 
-# Debian packages: the tools of the kaizen hallway test for judging a terminal by eye, and gh
-apt=xvfb xterm xdotool imagemagick gh
+# The tools of the kaizen hallway test for judging a terminal by eye, by the machine's package
+# tool (its /etc/os-release; change distros, decision 10): apt on Debian and Ubuntu, dnf with EPEL
+# and CRB on Rocky. A package the machine's repositories lack (Xvfb and xdotool on Rocky 10) is
+# named, and the rest installed.
+apt=xvfb xterm xdotool imagemagick
+dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick
+
+# gh from GitHub's own apt or rpm repository (change distros, decision 14): the distributions'
+# gh is 2.45 or 2.46, which GitHub's install page calls broken, older, or missing
+gh=cli.github.com
 
 # Claude Code, by its native installer, on this release channel (claude.ai/install.sh takes it as
 # its argument and writes autoUpdatesChannel to ~/.claude/settings.json; trial of 2026-12-03)
@@ -19,7 +27,7 @@ plugin=uellue https://github.com/uellue/skills.git kaizen.pin kaizen
 plugin=mattpocock https://github.com/mattpocock/skills.git 1f8d61cb8488f474a657391d7d7bdb78a36642d7 mattpocock-skills
 
 # Node.js: the latest LTS release of this major version from nodejs.org, its checksum verified,
-# into ~/.local (OpenSpec needs Node.js 22.12 or later; Debian 13's is older)
+# into ~/.local (OpenSpec needs Node.js 22.12 or later; Debian 13's is older, and the families differ)
 node=22
 
 # OpenSpec at its latest, with npm into ~/.local; telemetry off (OPENSPEC_TELEMETRY=0 in ~/.bashrc)

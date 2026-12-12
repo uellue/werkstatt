@@ -64,17 +64,17 @@ Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 """
 
 HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO [--add-repo URL ...]
-                 [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE]
+    [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE] [--image SPEC]
 
 --from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
-public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token] where
-no option gives the value, shows them all, then
-[rules OWNER/REPO] per repository: its CLAUDE.md as rules of the sessions (default yes for your
-own repositories, no for others'). Each step asked [y/N], per repository: as the bot [fork] it
-to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comments and make
-the [label] idea. [token]: a link to GitHub's form for the machine's one token (open it as the
-bot, choose "All repositories": the token then reaches every repository of the bot, so a
-turned machine can push to every fork of the bot), then paste it (not shown);
+public repository (upstream), cloned only; --image the guest, such as ubuntu:24.04, as devvm create
+takes it (default Debian 13). Asks [name] [from] [werkstatt] [claude-token] where no option gives
+the value, shows them all, then [rules OWNER/REPO] per repository: its CLAUDE.md as rules of the
+sessions (default yes for your own repositories, no for others'). Each step asked [y/N], per
+repository: as the bot [fork] it to BOT/REPO, [issues] on, [invite] you, as you [accept], as the
+bot [limit] comments and make the [label] idea. [token]: a link to GitHub's form for the machine's
+one token (open it as the bot, choose "All repositories": the token then reaches every repository
+of the bot, so a turned machine can push to every fork of the bot), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
 setup-dev, then [delete-claude-token] offers to delete the Claude token's file (y deletes),
 [token-in] the token into the machine; then werkstatt-done runs there.
@@ -681,18 +681,44 @@ DEVVM_INSTALL = ("git clone --no-checkout https://github.com/modama-rdm/devvm ~/
                  "    ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm")
 
 
+# gh from GitHub's own packages: the distributions' gh is 2.45 or 2.46, which GitHub's page calls broken, older, or
+# missing (change distros, decision 13)
+GH_INSTALL = "https://github.com/cli/cli/blob/trunk/docs/install_linux.md (GitHub's apt and rpm repositories)"
+
+
+def package_tool(os_release="/etc/os-release"):
+    """apt or dnf by ID and ID_LIKE of the host's os-release, None for another family (change distros, decision
+    12)."""
+    try:
+        with open(os_release, encoding="utf-8", errors="replace") as f:
+            fields = dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+    except OSError:
+        return None
+    ids = set(" ".join(fields.get(k, "").strip("\"'") for k in ("ID", "ID_LIKE")).split())
+    return "apt" if ids & {"debian", "ubuntu"} else "dnf" if ids & {"rhel", "fedora"} else None
+
+
+def install_line(packages, os_release="/etc/os-release"):
+    """The command that installs PACKAGES on this host; on a family other than Debian's, Ubuntu's and Rocky's,
+    Debian's, said as such."""
+    tool = package_tool(os_release)
+    return f"{'' if tool else 'on Debian: '}sudo {tool or 'apt'} install {' '.join(packages)}"
+
+
 def check_dependencies():
     """What init and create need on the workstation, all named in one go before init's first question, each
-    with the command that installs it on Debian; a stop when one is missing (the principal, 2026-12-07,
+    with the command that installs it on this host's family (install_line; gh from GitHub's packages); a stop when one is missing (the principal, 2026-12-07,
     uellue-bot/werkstatt#38: "Generally, `werkstatt init` should check for all dependencies being in place,
     first"). devvm's own prerequisites (libvirt, the group libvirt, devvm setup) are what devvm reports:
     devvm ls -a checks them before it lists anything, and it runs in / so that no project's .devvm/ is read.
     A missing Claude Code is only named: "some Claude somewhere will be needed to create the token --
     doesn't have to be on that machine." (the principal, the same day)."""
     missing = []
-    packages = [name for name in ("git", "gh", "curl") if not shutil.which(name)]
+    packages = [name for name in ("git", "curl") if not shutil.which(name)]
     if packages:
-        missing.append(f"{', '.join(packages)}: sudo apt install {' '.join(packages)}")
+        missing.append(f"{', '.join(packages)}: {install_line(packages)}")
+    if not shutil.which("gh"):
+        missing.append(f"gh, from GitHub's packages: {GH_INSTALL}")
     devvm_ready = False
     if not shutil.which("devvm"):
         missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "
@@ -946,6 +972,7 @@ class Create:
         self.principal_gh = True   # your own gh is logged in as the principal (check_accounts)
         self.source_given = False  # --werkstatt was given, so [werkstatt] is not asked
         self.claude_token_id = None   # (device, inode) of the Claude token's file chosen
+        self.image = None             # --image SPEC of create, for devvm create
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -955,6 +982,8 @@ class Create:
             cmd += ["--werkstatt", self.source]
         if self.claude_token:
             cmd += ["--claude-token-file", self.claude_token]
+        if self.image:
+            cmd += ["--image", self.image]
         return shlex.join(cmd)
 
     def forks(self):
@@ -1478,9 +1507,10 @@ class Create:
         if self.vm_exists:
             say(f"[machine] going on with the agent machine {self.name}.")
             return
-        confirm("machine", f"Make the agent machine: devvm -n {self.name} create --agent --from {self.upstream}, "
+        image = ["--image", self.image] if self.image else []
+        confirm("machine", f"Make the agent machine: {shlex.join(['devvm', '-n', self.name, 'create', '--agent', '--from', self.upstream, *image])}, "
                 "on this workstation?")
-        devvm_or_stop(["-n", self.name, "create", "--agent", "--from", self.upstream], "create")
+        devvm_or_stop(["-n", self.name, "create", "--agent", "--from", self.upstream, *image], "create")
         self.made = True
         self.exists.append(f"the agent machine {self.name}")
 
@@ -1677,14 +1707,14 @@ def create(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_CREATE, end="")
         return 0
-    given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file"))
+    given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file", "--image"))
     if given is None:
         return 2
     if len(given["--from"]) > 1:
         print("werkstatt create takes one --from: it names the primary repository, whose .devvm/ defines the "
               "machine; name each further repository with --add-repo. Nothing was made.", file=sys.stderr)
         return 2
-    for option in ("-n", "--werkstatt", "--claude-token-file"):
+    for option in ("-n", "--werkstatt", "--claude-token-file", "--image"):
         if len(given[option]) > 1:
             print(f"werkstatt create takes {option} once. Nothing was made.", file=sys.stderr)
             return 2
@@ -1704,6 +1734,8 @@ def create(argv):
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]
     c.source_given = source is not None
+    # The guest's image, passed to devvm create as given; devvm checks it (change distros, decision 15)
+    c.image = given["--image"][0] if given["--image"] else None
     return run_steps(c)
 
 
@@ -2048,7 +2080,7 @@ def podman(args, **kw):
         return subprocess.run(["podman", *args], env=env, **kw)
     except FileNotFoundError:
         raise Stop("podman is not installed or not on PATH; the Disponent runs in a container of rootless Podman "
-                   "(Debian: sudo apt install podman).")
+                   f"({install_line(['podman'])}).")
     except subprocess.TimeoutExpired:
         raise Stop(f"podman {args[0]} did not finish in time.")
 

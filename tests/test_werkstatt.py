@@ -774,7 +774,9 @@ class InitChecksDependencies(Base):
         s = Session(self, ["init"], {}, env_extra=self.only_these())
         self.assertEqual(s.status, 1, s.out)
         self.assertEqual(s.asked, [])
-        self.assertIn("sudo apt install git gh curl", s.out)
+        # The host's package tool (CI runs on several families): install_line below
+        self.assertIn(" install git curl", s.out)
+        self.assertIn("gh, from GitHub's packages: https://github.com/cli/cli/blob/trunk/docs/install_linux.md", s.out)
         self.assertIn("git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm", s.out)
         self.assertIn("Claude Code", s.out)
         self.assertIn("Nothing was written", s.out)
@@ -785,10 +787,30 @@ class InitChecksDependencies(Base):
         self.add_claude()
         s = Session(self, ["init"], {}, env_extra=self.only_these("git", "devvm", "claude"))
         self.assertEqual(s.status, 1, s.out)
-        self.assertIn("sudo apt install gh curl", s.out)
+        self.assertIn(" install curl", s.out)
+        self.assertIn("gh, from GitHub's packages", s.out)
         self.assertNotIn("modama-rdm/devvm", s.out)
         self.assertNotIn("Claude Code", s.out)
         self.assertEqual(s.asked, [])
+
+    def test_the_install_line_follows_the_hosts_family(self):
+        # E80/E83, change distros (decision 12): apt on Debian and Ubuntu, dnf on Rocky, Debian's said as such else
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("werkstatt_family", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_family", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        cases = {'ID=debian\nVERSION_ID="13"\n': "sudo apt install git curl",
+                 'ID=ubuntu\nID_LIKE=debian\n': "sudo apt install git curl",
+                 'ID="rocky"\nID_LIKE="rhel centos fedora"\n': "sudo dnf install git curl",
+                 'ID=arch\n': "on Debian: sudo apt install git curl"}
+        path = os.path.join(self.home, "os-release")
+        for text, line in cases.items():
+            with open(path, "w") as f:
+                f.write(text)
+            self.assertEqual(module.install_line(["git", "curl"], path), line, text)
+        self.assertEqual(module.install_line(["git"], os.path.join(self.home, "none")), "on Debian: sudo apt install git")
 
     def test_devvms_own_report_is_shown(self):
         self.add_claude()
@@ -2040,6 +2062,22 @@ class SeveralRepositories(Base):
         self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
         self.assertIn("bot_login=egg-bot", self.machine_params())
         self.assertIn(f"Added:     {LIB}, checkout ~/lib, fork https://github.com/egg-bot/lib", s.out)
+
+    def test_image_goes_to_devvm_unchanged(self):
+        # E82, change distros (decision 15): --image SPEC reaches devvm create as given, unchecked by werkstatt
+        spec = "https://example.org/x.qcow2#sha256=" + "0" * 64 + "&family=ubuntu"
+        for image in ("ubuntu:24.04", spec):
+            with self.subTest(image=image):
+                self.set_state(several_state())
+                s = self.create({"token": BOTH}, args=["create", "-n", "agent-1", "--from", PROJECT, "--add-repo", LIB,
+                                                      "--image", image])
+                self.assertEqual(s.status, 0, s.out)
+                made = [r["args"] for r in self.calls("devvm") if r["args"][2] == "create"]
+                self.assertEqual(made[-1], ["-n", "agent-1", "create", "--agent", "--from", PROJECT,
+                                            "--image", image])
+        s = self.create({}, args=["create", "-n", "agent-1", "--from", PROJECT, "--image", "a", "--image", "b"])
+        self.assertEqual(s.status, 2, s.out)
+        self.assertIn("--image once", s.out)
 
     def test_only_the_primary_definition_runs(self):
         s = self.create_two()

@@ -231,7 +231,7 @@ class Done(unittest.TestCase):
         installs = load(os.path.join(place_d, "20-installs"), "installs").read_installs(REPO)
         home_bin = os.path.join(os.path.expanduser("~"), ".local", "bin")
         installed = {"claude": (installs["claude"] is not None, os.path.join(home_bin, "claude")),
-                     "gh": ("gh" in installs["apt"], "/usr/bin/gh"),
+                     "gh": (installs["gh"] == "cli.github.com", "/usr/bin/gh"),
                      "openspec": (installs["npm"] == "@fission-ai/openspec", os.path.join(home_bin, "openspec"))}
         for name, path in real.items():
             if name in installed:
