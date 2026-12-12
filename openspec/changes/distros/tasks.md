@@ -12,15 +12,15 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 
 ## 2. devvm: guests of each family
 
-- [ ] 2.1 Probes P1 and P2 (`design.md`) in `werkstatt-dev`; outcomes in `probes.md`.
-- [ ] 2.2 Tests (`tests/unit/cloud_init.sh`): `@docker` per family, `yum_repos` for Docker CE on `el`, the admin group per family, `DEVVM_PACKAGES` without `@docker`.
-- [ ] 2.3 cloud-init per family (decisions 8, 9); osinfo fallback (decision 7) with its test (E81).
-- [ ] 2.4 `guest/setup-dev.sh` by `/etc/os-release`: apt or dnf, EPEL and CRB, the missing-tool line on Rocky 10 (decisions 10, 11); `tests/e2e/lifecycle.sh` checks tools per family.
+- [x] 2.1 Probes P1 and P2 (`design.md`) in `werkstatt-dev`; outcomes in `probes.md`.
+- [x] 2.2 Tests (`tests/unit/cloud_init.sh`): `@docker` per family, `yum_repos` for Docker CE on `el`, the admin group per family, `DEVVM_PACKAGES` without `@docker`.
+- [x] 2.3 cloud-init per family (decisions 8, 9); osinfo fallback (decision 7) with its test (E81).
+- [x] 2.4 `guest/setup-dev.sh` by `/etc/os-release`: apt or dnf, EPEL and CRB, the missing-tool line on Rocky 10 (decisions 10, 11); `tests/e2e/lifecycle.sh` checks tools per family.
 
 ## 3. devvm: hosts of each family
 
-- [ ] 3.1 Tests (`tests/unit/hints.sh`, `setup.sh`): install lines per host family from a stand-in `/etc/os-release`, the QEMU user, the SELinux lines (E80).
-- [ ] 3.2 The code (decision 12).
+- [x] 3.1 Tests (`tests/unit/hints.sh`, `setup.sh`): install lines per host family from a stand-in `/etc/os-release`, the QEMU user, the SELinux lines (E80).
+- [x] 3.2 The code (decision 12).
 - [ ] 3.3 Probe P3: devvm on nested Rocky 9 and Rocky 10 hosts, and on Ubuntu 22.04; outcomes in `probes.md`.
 
 ## 4. devvm: text
@@ -29,10 +29,10 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 
 ## 5. Werkstatt
 
-- [ ] 5.1 Tests (`tests/test_werkstatt.py`): `create --image` passed to devvm (E82); install lines per host family and the gh minimum (E83).
-- [ ] 5.2 `bin/werkstatt` (decisions 12, 13, 15).
-- [ ] 5.3 Tests (`tests/test_installs.py`, `tests/test_done.py`): the `dnf=` and `gh=` lines, the family from a stand-in `/etc/os-release`.
-- [ ] 5.4 `enrolment/installs`, `enrolment/place.d/20-installs`, `enrolment/enrol` (decisions 10, 11, 14).
+- [x] 5.1 Tests (`tests/test_werkstatt.py`): `create --image` passed to devvm (E82); install lines per host family and the gh minimum (E83).
+- [x] 5.2 `bin/werkstatt` (decisions 12, 13, 15).
+- [x] 5.3 Tests (`tests/test_installs.py`, `tests/test_done.py`): the `dnf=` and `gh=` lines, the family from a stand-in `/etc/os-release`.
+- [x] 5.4 `enrolment/installs`, `enrolment/place.d/20-installs`, `enrolment/enrol` (decisions 10, 11, 14).
 - [ ] 5.5 Python 3.9 as the minimum: a check that every Python file parses with 3.9 (decision 13).
 - [ ] 5.6 Text: README, `docs/machine.md`, `docs/security.md` (the new package sources), `docs/setup.md`; `design.md` a line with [D 136: 361]; `design/requirements.md` the request; the scenario "init checks every dependency first" of `werkstatt-commands` brought in line at archive time.
 

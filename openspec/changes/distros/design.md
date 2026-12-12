@@ -59,11 +59,13 @@ Not reviewed by a person. Written in the agent machine `werkstatt-dev`. A decisi
 - **P2** Docker CE from Docker's RHEL repository through cloud-init's `yum_repos` on Rocky 9 and 10.
 - **P3** devvm on a nested Rocky 9 and Rocky 10 host: `qemu:///system` with `virtqemud`, SELinux enforcing with the default pool, a guest made and reached.
 
-## Questions for the principal (each with the lean the work goes on with)
+## Questions for the principal, answered
+
+All six answered by the principal in round 137 (items 368 to 373: questions 1 to 6 in this order): "84-89 yes, go with your leans, sounds sensible. In particular the dependencies, sounds good like this." Each lean below is thereby the principal's decision: Rocky 8 is out of the set (its URL still works with `--image`) [D 137: 368]; Rocky 10 guests go without Xvfb and xdotool, said in one line [D 137: 369]; gh from GitHub's repository in agent machines on every family [D 137: 370]; Python 3.9 as Werkstatt's minimum, tested in CI [D 137: 371]; the `@docker` placeholder [D 137: 372]; the two new dependencies, Docker's repository in Rocky guests and GitHub's gh repository in agent machines, accepted [D 137: 373]. Decisions 1, 8, 11, 13 and 14 above rest on these answers.
 
 1. **Rocky 8:** in security support only since 2024-05-31, its last image from May 2024, Python 3.6. Lean: out of the set; a user can still pass its URL.
 2. **Rocky 10 lacks Xvfb and xdotool** (no package in Rocky 10, EPEL 10 or CRB). Lean: such guests get the rest and a line that the hallway test by eye is unavailable there.
 3. **gh in agent machines from GitHub's repository** (a new package source in every machine). Lean: yes, on every family; the distributions' gh is broken (2.45/2.46) or missing.
-4. **Python 3.9 as Werkstatt's minimum,** tested in CI. Lean: yes.
+4. **Python 3.9 as Werkstatt's minimum,** tested in CI. Lean: yes. (Answered for all six: see above.)
 5. **`@docker` in `DEVVM_PACKAGES`** so that a project's `$DEVVM_PACKAGES …` keeps working on every family. Lean: yes.
 6. **New runtime dependencies:** none for devvm on a host; in guests, Docker's repository on Rocky [lean 73] and GitHub's gh repository (question 3). Flagged; they stay out of `main` until the principal says so [lean 82].

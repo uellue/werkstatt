@@ -1,0 +1,98 @@
+# devvm's tests on GitHub: lint and unit tests always; the e2e test (real nested VMs)
+# on a runner with KVM. See tests/run.sh.
+name: tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck python3-yaml
+      - name: Lint and unit tests
+        # Tests that need libvirt skip here; the e2e job runs them all
+        run: tests/run.sh private lint unit
+
+  # The unit tests in a host of each family, with its own bash, coreutils and Python
+  # (Werkstatt's change "distros", decision 16): the oldest and newest Ubuntu, Debian,
+  # both Rocky. As a user other than root, as on the runner above.
+  unit-hosts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:13", "ubuntu:22.04", "ubuntu:26.04", "rockylinux/rockylinux:9", "rockylinux/rockylinux:10"]
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install packages
+        run: |
+          if command -v apt-get > /dev/null; then
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y git openssh-client python3 python3-yaml \
+                  util-linux bsdextrautils cloud-init ca-certificates
+          else
+              dnf install -y git-core openssh-clients python3 python3-pyyaml util-linux util-linux-core \
+                  cloud-init diffutils findutils procps-ng
+          fi
+          useradd -m tester
+      - uses: actions/checkout@v7
+      - name: Unit tests as a user
+        run: |
+          chown -R tester: .
+          su tester -c 'git config --global --add safe.directory "*" && tests/run.sh private unit'
+
+  e2e:
+    # Live snapshots of a VM with a shared folder need a recent virtiofsd and QEMU
+    # (migration support of vhost-user); ubuntu-24.04's are too old. One guest of each
+    # family (Werkstatt's change "distros", decision 16).
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:13", "ubuntu:24.04", "rocky:9"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+              sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Install libvirt and friends
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck python3-yaml libvirt-daemon-system libvirt-clients virtinst \
+              qemu-system-x86 qemu-utils virtiofsd genisoimage
+          sudo usermod -aG libvirt "$USER"
+          /usr/libexec/virtiofsd --version || /usr/lib/qemu/virtiofsd --version
+          qemu-system-x86_64 --version | head -1
+          virsh --version
+          sudo systemctl start libvirtd
+          sudo virsh net-start default || true
+      - name: Pool for the VM disks
+        run: |
+          sudo install -d -o "$USER" -g "$(id -gn)" -m 0751 /var/lib/libvirt/images/devvm
+      - name: e2e test
+        env:
+          DEVVM_E2E_POOL_DIR: /var/lib/libvirt/images/devvm
+          DEVVM_E2E_REQUIRED: "1"   # missing prerequisites fail the test instead of skipping
+          DEVVM_E2E_IMAGE: ${{ matrix.image }}
+        # sg: the new group membership, which this shell does not have yet
+        run: sg libvirt -c "tests/run.sh unit e2e"
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo virsh list --all || true
+          sudo journalctl -u libvirtd --no-pager -n 100 || true
