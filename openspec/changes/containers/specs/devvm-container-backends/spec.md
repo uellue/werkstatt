@@ -22,6 +22,14 @@ A machine name SHALL be unique across libvirt, Podman and Docker, and devvm SHAL
 - **WHEN** a host has Podman but no libvirt and the user runs `devvm ls -a`
 - **THEN** devvm lists the Podman machines and does not stop for libvirt's missing prerequisites
 
+#### Scenario: A tool that does not answer (hallway test of 2026-12-12, bug 1)
+- **WHEN** Docker is installed but does not answer, a Docker machine `d-x` exists, and the user runs `devvm -n d-x create --backend podman`
+- **THEN** devvm refuses, with Docker's words, how to make it answer, and `DEVVM_CONTAINER_TOOLS=podman` as the way to leave Docker out on purpose; nothing is made
+
+#### Scenario: libvirt does not answer (hallway test of 2026-12-12, bug 2)
+- **WHEN** libvirt does not answer and the user runs `devvm ls -a`, or a command on a Podman machine
+- **THEN** devvm lists or acts on the containers and says that libvirt's VMs are not seen, with libvirt's words; a libvirt VM is not found for the rest of that command, even where libvirt answers again
+
 ### Requirement: No systemd and no added capability
 devvm SHALL run a container machine without systemd and without any capability or security option beyond the tool's defaults, with Podman and Docker alike: tini as the first process, sshd in the foreground, cloud-init's stages once on the first start. Source: [D 137: 366, 367]; design, decision 4; probe P-B7.
 
