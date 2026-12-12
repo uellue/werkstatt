@@ -3779,4 +3779,45 @@ The principal opened and merged the pull request of `board-fields` (`uellue/werk
 - `openspec/changes/archive/2026-12-10-board-fields/`; `openspec/specs/board/`, `disponent/`, `tracker-reading/` updated.
 - `design/README.md`: the collection holds rounds 1 to 135.
 
-The next free item number is 361.
+## Round 136, 2026-12-12: two missions for a weekend; more distributions, containers as backends, GPUs
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After the clean-up of round 135, the principal gave two missions for a weekend of unattended work, with one round of questions before starting. The session asked items 70 to 82, each with a lean except 75 and 78; the principal answered 75, 78 and 82 and left the rest to the session's leans, as their message said ("as much as you can go ahead with your leans").
+
+The session's leans, accepted that way: 70, "supported stable" is the distributor's standard support on the day, looked up (no Debian LTS or Ubuntu ESM, no Ubuntu interim releases); 71, host dependencies from upstream are gh, Python (python.org, uv-managed), Docker CE and Claude Code, the oldest supported version being the oldest a supported distribution installs from its own repositories; 72, the guest is chosen with `create --image SPEC`, a short name (`debian:13`, `ubuntu:24.04`, `rocky:9`), pinned with its checksum, or a URL (`https://…qcow2#sha256=…`, an OCI reference for containers); 73, package lists per family, Docker in Rocky guests from Docker's repository; 74, lint and unit on a matrix of all distributions in containers with oldest and newest gh and Python, e2e on GitHub's Ubuntu runners with one guest of each family, Debian and Rocky hosts in nested trials here; 76, a container runs systemd and sshd so that devvm's commands work unchanged, shared folders as bind mounts, `ls -a` with a backend column, no snapshots and no Docker inside at first; 77, `create --backend libvirt|podman|docker`, libvirt the default; 79, `--gpu` built for Docker and Podman, a plan and an assessment of virtio-nvgpu and VFIO for libvirt; 80, a worktree and branch per mission in each repository, one OpenSpec change per mission, tracking issues on `uellue-bot/werkstatt` with decisions, questions and status, status reports Saturday evening, Sunday evening and Monday morning; 81, $400 per mission and $200 for reviews and tests, stop at $750; 82, test tooling may be installed in this machine, a new runtime dependency is flagged and stays out of `main` until the principal says so.
+
+### The principal's words
+
+> 361 67 yes please!
+> 68 69 we deal with that on Monday.
+>
+> For the WE I have two missions for you. Please work on these in separate worktrees and workstreams for as much as you can go ahead with your leans. One round of questions here before starting, and then we see where we got on Monday. Please post GitHub issues for questions, to record your decisions, and status report. Budget $1000, we have tokens left.
+>
+> First, right now we only work with Debian Trixie on the host and in the VM, right? I'd like to support both as a host and as a guest all supported stable versions of Debian, Ubuntu and Rocky. Ubuntu stable doesn't mean variants such as kubuntu, xubuntu and whatnot -- the versions and package names of our dependencies matter. Also, test and support for host dependencies that are often installed directly from upstream such as gh and Python instead of the OS version. In CI I'd like to have a sample that includes at least one of each flavor, and a span of very old and very new versions of our dependencies. Towards the user I imagine an option to insert a parameter or URL to specify the guest. I think a form of URL could be nice to not limit the user to our choices and remain flexible in the future.
+>
+> Second, bringing up a container instead of a VM worked really well with the Disponent. I'd like to seamlessly use podman and docker as additional backends to libvirt in devvm. A switch specified in `create` for werkstatt and devvm, and after that it works the same. In particular, `devvm ls -a` shows them all together, `devvm ssh` works, etc. In the same vein, I'd like an option to pass in a host GPU, like devcontainer allows in LIberTEM-holo https://github.com/LiberTEM/LiberTEM-holo/tree/master/.devcontainer -- definitely for Docker because I know it works, and if we can do the same with podman and libvirt it would be great. For libvirt, check out https://github.com/nestrilabs/virtio-nvgpu if that might be sth for us. The host has a GPU, so on Monday we can test things. Please prepare and make a plan for that!
+
+> 362 75 b, I know the risks and find it tolerable.
+
+> 363 78 no display, and [the output of `nvidia-smi` on the host: NVIDIA GeForce RTX 3090, 24576 MiB, driver 550.163.01, CUDA 12.4, no processes; and the shell's completion of `nvidia-c`, listing `nvidia-cdi-hook`, `nvidia-container-cli`, `nvidia-container-runtime`, `nvidia-container-runtime-hook`, `nvidia-container-toolkit`, `nvidia-ctk`]
+
+> 364 82 yes go ahead, anything we used before in uellue-bot and also common, logical dependencies for what we are trying to do here. Only virtio-nvgpu should probably be reviewed more carefully before installing and running it.
+
+> 365 Rest sounds OK, go with your leans there! Anything else you need from me before starting?
+
+(The numbers 361 to 365 are added here; 67 to 82 are the chat's items. The host's name and the principal's user name, which the pasted prompt showed, are left out.)
+
+### Read for its form
+
+- **361: Mission A,** every Debian, Ubuntu and Rocky release in standard support, as host and as guest; host dependencies from upstream too; a CI sample of each family with old and new versions; the guest named by a parameter or a URL.
+- **361: Mission B,** Podman and Docker as backends of devvm beside libvirt, chosen at `create` in devvm and Werkstatt, the same afterwards; a host GPU passed in, for Docker certainly, for Podman and libvirt if it can be done; prepared and planned for a test on the host on Monday.
+- **361: the way of working:** worktrees and workstreams of their own; the session's leans; issues for questions, decisions and status; $1000.
+- **362 (75): agent machines may be Podman or Docker containers;** the principal knows that a container shares the host's kernel and that Docker's daemon runs as root, and finds it tolerable. The documentation says so to its readers.
+- **363 (78): the host's GPU drives no display; nvidia-container-toolkit with its CDI tools is installed.** A fact for the plan, not a decision.
+- **364 (82): installing in this machine** what the bot's work used before, and the common dependencies these missions need, without asking; virtio-nvgpu is reviewed carefully first and is not installed or run before that review. Whether a new dependency enters devvm's or Werkstatt's `main` stays the principal's word (the lean of 82).
+- **365: the other leans confirmed in words,** after the session had read the silence as acceptance.
+
+The next free item number is 366.
