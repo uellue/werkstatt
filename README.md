@@ -23,7 +23,7 @@ Each mechanism with its file, what it does not cover and its tests, and the full
 
 ## What you need
 
-- A Linux workstation (macOS was not tried) with `git` 2.34 or later, `gh`, `curl` and Python 3.9 or later. Debian 13, Ubuntu 22.04, 24.04 and 26.04 and Rocky 9 and 10 are supported; `gh` comes from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
+- A Linux workstation (macOS was not tried) with `git` 2.34 or later, `gh` 2.97 or later, `curl` and Python 3.9 or later. Debian 13, Ubuntu 22.04, 24.04 and 26.04 and Rocky 9 and 10 are supported; `gh` comes from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
 - devvm and what it needs: KVM, libvirt and `virtiofsd`; on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`; your membership in the group `libvirt` (`sudo usermod -aG libvirt $USER`, then log in again); an SSH key, because `devvm setup` asks for a public key that may log in to the machines (`ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`). The exact text is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites).
 - Your own `gh`, logged in as you (`gh auth login`). Without it `init` asks for your login and checks it less strongly, and `create` prints a link for you to accept each invitation in the browser.
 - A GitHub account for the bot, which you make and control (`werkstatt init` tells how, if you have none yet).

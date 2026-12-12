@@ -685,6 +685,22 @@ DEVVM_INSTALL = ("git clone --no-checkout https://github.com/modama-rdm/devvm ~/
 # missing (change distros, decision 13)
 GH_INSTALL = "https://github.com/cli/cli/blob/trunk/docs/install_linux.md (GitHub's apt and rpm repositories)"
 
+# The oldest gh with the fixes sessions need, from gh's release notes (read 2026-12-12): its issue and pull request
+# commands after Projects (classic) ended (2.71.0 to 2.82.1), and gh auth status printing part of a github_pat_
+# token (2.97.0, GHSA-cg6r-mpgc-h9mm). Werkstatt's own gh calls worked alike with gh 2.40.0 to 2.107.0 (change
+# distros, decision 13)
+GH_MIN = (2, 97)
+
+
+def old_gh():
+    """The version of the gh on PATH when it is older than GH_MIN, else None."""
+    proc = run(["gh", "--version"], child_env_without_git(), stdin=subprocess.DEVNULL, capture_output=True,
+               timeout=API_TIMEOUT)
+    m = re.match(rb"gh version (\d+)\.(\d+)(\.\d+)?", proc.stdout)
+    if m and (int(m.group(1)), int(m.group(2))) < GH_MIN:
+        return m.group(0)[len(b"gh version "):].decode("ascii")
+    return None
+
 
 # The oldest git of the supported set, Ubuntu 22.04's 2.34, on which Werkstatt's whole check passes (change distros)
 GIT_MIN = (2, 34)
@@ -738,6 +754,11 @@ def check_dependencies():
                            "newer release, or https://git-scm.com/downloads/linux")
     if not shutil.which("gh"):
         missing.append(f"gh, from GitHub's packages: {GH_INSTALL}")
+    else:
+        version = old_gh()
+        if version:
+            missing.append(f"gh {GH_MIN[0]}.{GH_MIN[1]} or newer (this gh is {version}), from GitHub's packages: "
+                           f"{GH_INSTALL}")
     devvm_ready = False
     if not shutil.which("devvm"):
         missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "

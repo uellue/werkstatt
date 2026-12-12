@@ -458,10 +458,10 @@ class Init(Base):
         for answers in ({}, {"init": "n"}):
             self.init(answers)
             self.assertEqual(self.snapshot(), before)
-        # As the principal, gh only reads who is logged in; no gh auth command at all
+        # As the principal, gh only reads who is logged in, after its version; no gh auth command at all
         for r in self.calls("gh"):
             self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
-            if not r["env"].get("GH_TOKEN"):
+            if not r["env"].get("GH_TOKEN") and r["args"] != ["--version"]:
                 self.assertEqual(r["args"], ["api", "--hostname", "github.com", "-i", "-X", "GET", "user"])
                 self.assertNotIn("GH_CONFIG_DIR", r["env"])
 
@@ -806,6 +806,24 @@ class InitChecksDependencies(Base):
             else:
                 self.assertNotIn("git 2.34 or newer", s.out)
 
+    def test_a_gh_older_than_the_minimum_is_named(self):
+        # Change distros, decision 13 and E83: gh 2.97.0 is the oldest with the fixes sessions need (gh's release
+        # notes: issue and pull request commands after Projects (classic) in 2.71 to 2.82.1; gh auth status printing
+        # part of a github_pat_ token, fixed in 2.97.0); Debian's own form of the version line included
+        self.add_claude()
+        path = self.only_these("git", "gh", "devvm", "claude")
+        for version, named in (("2.46.0 (2025-01-13 Debian 2.46.0-3)", "2.46.0"), ("2.96.0 (2026-07-02)", "2.96.0"),
+                               ("2.97.0 (2026-07-31)", None), ("2.104.0 (2026-11-04)", None),
+                               ("2.107.0 (2026-12-10)", None)):
+            self.change_state(lambda st: st.update(gh_version=version))
+            s = Session(self, ["init"], {}, env_extra=path)
+            if named:
+                self.assertEqual(s.status, 1, s.out)
+                self.assertIn(f"gh 2.97 or newer (this gh is {named}), from GitHub's packages:", s.out)
+                self.assertIn("Nothing was written", s.out)
+            else:
+                self.assertNotIn("gh 2.97 or newer", s.out)
+
     def test_the_install_line_follows_the_hosts_family(self):
         # E80/E83, change distros (decision 12): apt on Debian and Ubuntu, dnf on Rocky, Debian's said as such else
         import importlib.machinery
@@ -840,7 +858,7 @@ class InitChecksDependencies(Base):
         probe = [r for r in self.calls("devvm")]
         self.assertEqual([r["args"] for r in probe], [["ls", "-a"]])
         self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
-        self.assertEqual(self.calls("gh"), [])
+        self.assertEqual([r["args"] for r in self.calls("gh")], [["--version"]])   # nothing asked of GitHub
 
     def test_an_ssh_key_is_named_before_devvm_setup(self):
         # Issue 43 and uellue-bot/devvm#18: devvm setup asks for a public key and stops without one

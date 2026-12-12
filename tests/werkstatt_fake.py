@@ -231,6 +231,9 @@ def api(state, login, token, method, path, fields):
 
 
 def gh(state, args):
+    if args == ["--version"]:   # as gh prints it; Debian's package adds its own words in the brackets
+        print(f"gh version {state.get('gh_version', '2.107.0 (2026-12-10)')}\nhttps://github.com/cli/cli/releases/latest")
+        return 0
     if args[:2] == ["auth", "login"] and "--with-token" not in args:
         folder = os.environ["GH_CONFIG_DIR"]
         login = state["browser_login"]
