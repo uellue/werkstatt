@@ -6,12 +6,12 @@
 
 **For you:**
 - libvirt stays the default; nothing changes unless you choose a backend.
-- Inside, a container runs systemd and sshd, and cloud-init provisions it from the same user-data as a VM. Your checkout is a bind mount; files belong to you on both sides.
+- Inside, a container runs sshd under tini, no systemd and no added capability (your answer, round 137), and cloud-init provisions it from the same user-data as a VM. Your checkout is a bind mount; files belong to you on both sides.
 - Not for containers at first: snapshots, `reset`, `save`, a disk size, Docker inside. devvm says so when asked.
 - A container shares the host's kernel, and Docker's daemon runs as root; the docs say so [D 136: 362].
 - GPU: Docker with `--gpus all`, Podman with CDI. Tested on your host on Monday with `design/runbooks/gpu-monday.md`. For libvirt: a plan (VFIO passthrough); virtio-nvgpu is not ready for us.
 
-**To decide:** Q1 to Q4 at the end of `design.md`. Q1 matters most: under Docker, systemd needs `CAP_SYS_ADMIN` without AppArmor, more than Docker's root daemon you accepted.
+**To decide:** Q2 to Q4 at the end of `design.md` (Q1 is answered: no systemd).
 
 ## For agents
 

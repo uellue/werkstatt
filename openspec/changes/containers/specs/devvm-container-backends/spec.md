@@ -22,6 +22,13 @@ A machine name SHALL be unique across libvirt, Podman and Docker, and devvm SHAL
 - **WHEN** a host has Podman but no libvirt and the user runs `devvm ls -a`
 - **THEN** devvm lists the Podman machines and does not stop for libvirt's missing prerequisites
 
+### Requirement: No systemd and no added capability
+devvm SHALL run a container machine without systemd and without any capability or security option beyond the tool's defaults, with Podman and Docker alike: tini as the first process, sshd in the foreground, cloud-init's stages once on the first start. Source: [D 137: 366, 367]; design, decision 4; probe P-B7.
+
+#### Scenario: A Docker machine (assumed)
+- **WHEN** the user runs `devvm create --backend docker`
+- **THEN** the container is made without `--privileged`, `--cap-add`, `--security-opt` or `--cgroupns`, its first process is `tini`, and `devvm wait` reports cloud-init done
+
 ### Requirement: The same commands over ssh
 devvm SHALL reach a container machine through its sshd on a port published on `127.0.0.1`, with the same host key checks and forwarding refusals as for a VM. Source: [D 136: 365 (lean 76)]; design, decision 3.
 
