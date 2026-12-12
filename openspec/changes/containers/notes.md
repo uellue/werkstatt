@@ -61,6 +61,8 @@ The brief of this phase is `brief-phase1.md` beside this file, with `brief-commo
   - Whole check at 28c6e61, `DEVVM_E2E_REQUIRED=1 tests/run.sh all` (log `scratch/devvm-all-p5.log`): every unit file 0 failed, 0 skipped (containers.sh 58), e2e `containers.sh: 4 passed`, `lifecycle.sh: 3 passed`, 527 ok, `All passed`, exit 0.
   - Review 3 by an agent that did not write the code (`review-3-devvm.md`, answers there): no HIGH; M2, L2 to L4, N1 to N3 fixed in devvm bc699a6 (pushed); M1 recorded in devvm's spec and put to the principal as Q9 (lean: accept); L1, L5, N4 left, with reasons.
   - Whole check at bc699a6 (log `scratch/devvm-all-p5b.log`): every unit file 0 failed, 0 skipped (containers.sh 59, agent_machine.sh 53), e2e `containers.sh: 4 passed`, `lifecycle.sh: 3 passed`, 529 ok, `All passed`, exit 0. No `wk-b-` or e2e container or network left.
+  - Werkstatt: rebased onto `origin/distros` (65d86f4); commit 830d6aa; `./check.sh` (log `scratch/check-full-5.log`): `Ran 943 tests`, `check.sh: all parts passed`, exit 0, nothing skipped. Force-pushed.
+  - Status comment of phase 5: https://github.com/uellue-bot/werkstatt/issues/108#issuecomment-7650094058 (Q7 changed to refuse, Q9 new).
 
 ## Probes of phase 2 (2026-12-12, `werkstatt-dev`: rootless Podman 5.4.2, Docker 26.1.5)
 
