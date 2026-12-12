@@ -21,11 +21,11 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 
 - [x] 3.1 Tests (`tests/unit/hints.sh`, `setup.sh`): install lines per host family from a stand-in `/etc/os-release`, the QEMU user, the SELinux lines (E80).
 - [x] 3.2 The code (decision 12).
-- [ ] 3.3 Probe P3: devvm on nested Rocky 9 and Rocky 10 hosts, and on Ubuntu 22.04; outcomes in `probes.md`.
+- [x] 3.3 Probe P3: devvm on nested Rocky 9 and Rocky 10 hosts (Rocky 10: Docker's forward policy, see `notes.md`, phase 3), and on Ubuntu 22.04 (only unit tests in a container; with VMs not done); outcomes in `notes.md`.
 
 ## 4. devvm: text
 
-- [ ] 4.1 README (guests, `--image`, the table, hosts and their limits), `design/requirements.md` (operating conditions, N7, the principal's request as its source), `design/spec.md` (create's steps 3 and 6).
+- [x] 4.1 README (guests, `--image`, the table, hosts and their limits), `design/requirements.md` (operating conditions, N7, the principal's request as its source), `design/spec.md` (create's steps 3 and 6).
 
 ## 5. Werkstatt
 
@@ -33,13 +33,13 @@ Ordered so that devvm's `--image` parsing and the short-name table land first, o
 - [x] 5.2 `bin/werkstatt` (decisions 12, 13, 15).
 - [x] 5.3 Tests (`tests/test_installs.py`, `tests/test_done.py`): the `dnf=` and `gh=` lines, the family from a stand-in `/etc/os-release`.
 - [x] 5.4 `enrolment/installs`, `enrolment/place.d/20-installs`, `enrolment/enrol` (decisions 10, 11, 14).
-- [ ] 5.5 Python 3.9 as the minimum: a check that every Python file parses with 3.9 (decision 13).
-- [ ] 5.6 Text: README, `docs/machine.md`, `docs/security.md` (the new package sources), `docs/setup.md`; `design.md` a line with [D 136: 361]; `design/requirements.md` the request; the scenario "init checks every dependency first" of `werkstatt-commands` brought in line at archive time.
+- [x] 5.5 Python 3.9 as the minimum: a check that every Python file parses with 3.9 (decision 13).
+- [x] 5.6 Text (the scenario of `werkstatt-commands` still at archive time): README, `docs/machine.md`, `docs/security.md` (the new package sources), `docs/setup.md`; `design.md` a line with [D 136: 361]; `design/requirements.md` the request; the scenario "init checks every dependency first" of `werkstatt-commands` brought in line at archive time.
 
 ## 6. CI (decision 16)
 
-- [ ] 6.1 devvm `tests.yml`: `lint-unit` as a matrix of container jobs (`debian:13`, `ubuntu:22.04`, `ubuntu:26.04`, `rockylinux/rockylinux:9`, `rockylinux/rockylinux:10`); `e2e` as a matrix of guests (`debian:13`, `ubuntu:24.04`, `rocky:9`) on `ubuntu-26.04` and `debian:13` on `ubuntu-22.04`. Tried with `act` where it can (README: it cannot run e2e).
-- [ ] 6.2 Werkstatt `check.yml`: a matrix of the same containers with the distributions' python3, plus Python 3.9 and the newest by uv, and gh at the minimum and the newest.
+- [x] 6.1 (written as `ci/devvm-tests.yml`, for the principal to put in place; the e2e job on `ubuntu-22.04` left out, `act` not installed: see `notes.md`) devvm `tests.yml`: `lint-unit` as a matrix of container jobs (`debian:13`, `ubuntu:22.04`, `ubuntu:26.04`, `rockylinux/rockylinux:9`, `rockylinux/rockylinux:10`); `e2e` as a matrix of guests (`debian:13`, `ubuntu:24.04`, `rocky:9`) on `ubuntu-26.04` and `debian:13` on `ubuntu-22.04`. Tried with `act` where it can (README: it cannot run e2e).
+- [x] 6.2 (written as `ci/werkstatt-check.yml`; the newest Python from python.org's image instead of uv, no gh: Werkstatt's tests use stand-ins; see `notes.md`) Werkstatt `check.yml`: a matrix of the same containers with the distributions' python3, plus Python 3.9 and the newest by uv, and gh at the minimum and the newest.
 
 ## 7. Review and hand-over
 

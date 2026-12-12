@@ -99,6 +99,7 @@ This is the one text that says how Werkstatt is meant to be built. It was made o
 
 - Other providers for auditing the Claude setup and for the attacker's side; open-weight models as a fallback. [D 4, 5] Which tool first, the verification programme and the facts of 161 are deferred (round 71). [O]
 - "Ask each time" at a flagged request, in the template for agent machines. [D 70: 157]
+- **Distributions:** "support both as a host and as a guest all supported stable versions of Debian, Ubuntu and Rocky", and "host dependencies that are often installed directly from upstream such as gh and Python instead of the OS version"; the guest is named with "a parameter or URL"; CI has "a sample that includes at least one of each flavor, and a span of very old and very new versions of our dependencies". [D 136: 361] How: the OpenSpec change `distros`.
 
 ## 8. Where it lives, and what comes next
 

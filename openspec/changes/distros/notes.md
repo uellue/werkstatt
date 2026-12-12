@@ -167,4 +167,30 @@ Each cause found before the fix:
 - **git minimum:** 2.34 (Ubuntu 22.04's, the oldest of the set): README, `werkstatt init` (`GIT_MIN`, test `test_a_git_older_than_the_minimum_is_named`), spec, design decision 18.
 - **Python 3.9 (task 5.5):** `tools/check_compile.py` also parses with `ast.parse(feature_version=(3, 9))`; test `test_syntax_newer_than_python_3_9`.
 - Result, all six families in parallel (`run.sh TAG werkstatt`, i.e. `./check.sh` as `tester`): d13, u2204, u2404, u2604, r9, r10 each "Ran 929 tests … OK", "check.sh: all parts passed", rc=0, 0 skipped.
+- Werkstatt commit `0b1e6f7`, pushed.
+
+### P3 again: the guest network on a Rocky 10 host (item 2)
+
+VM `wk-a-r10` (rocky:10, 4 vCPUs, 8 GB, made by the branch's devvm, Docker CE in it by `@docker`), scripts `a3/p3b.sh`, `a3/p3c.sh`, logs `a3/p3b.log`, `a3/p3c.log` in the scratchpad.
+
+- **Cause:** Docker in the host. `iptables -S FORWARD` → `-P FORWARD DROP`, `-A FORWARD -j DOCKER-USER`, `-A FORWARD -j DOCKER-FORWARD` (Docker's chains, in nftables' `table ip filter` through iptables-nft). libvirt 12.5 on Rocky 10 writes its rules into a table of its own, `table ip libvirt_network` (`nft list tables`), whose `forward` chain accepts the guest's packets (counter 11 packets); nftables runs every base chain of the hook, and Docker's chain with policy drop drops them. The guest reached libvirt's bridge address (virbr0) but not the host's gateway: 100 % loss; apt in cloud-init: "Network is unreachable", create rc 1, as in phase 2.
+- **Fix, tried:** `sudo iptables -I DOCKER-USER -i virbr0 -j ACCEPT` and `sudo iptables -I DOCKER-USER -o virbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT` → the gateway answered, `curl -sSI https://deb.debian.org/` "HTTP/2 200"; a new guest: create rc 0 (3 min 50 s), hello-world, `SHARE_OK`, `reset -y` rc 0, `destroy -y` rc 0. Docker's documentation names `DOCKER-USER` for this (docs.docker.com/engine/network/firewall-iptables/, "Allow forwarding between host interfaces", read 2026-12-12). On Rocky 9 the same Docker did not block: there libvirt puts its rules into the iptables chains (phase 2's P3 worked). Documented in devvm's README (Prerequisites) and requirements (operating conditions); not built into devvm (it would change the host's firewall; a next step: a hint when cloud-init fails for want of a network).
+- **A second finding:** after `dnf install … libvirt`, the sockets `virtqemud.socket virtnetworkd.socket virtstoraged.socket` are enabled but inactive (`systemctl is-active` → inactive), so `virsh` fails with "Failed to connect socket to '/var/run/libvirt/virtqemud-sock'" until they are started or the host restarts. Phase 2's note "nothing to start by hand" was wrong: its script started them. README says to start them.
+
+### prune with a shared pool (item 3)
+
+Decision: the age rule. prune keeps what backs a disk, the current setting's image, and every image whose later of mtime and ctime is less than 7 days old (devvm `c349f76`, test `test_prune_keeps_recent_images`, which failed before the change). Reasons in `design.md`, decision 6: another version's table cannot be known; the age covers a create in progress whatever its version; ctime moves with libvirt's relabelling when a VM starts on the image.
+
+### CI (item 4)
+
+- `ci/werkstatt-check.yml`: the existing job plus a container matrix `families` (debian:13, ubuntu:22.04, ubuntu:26.04, rockylinux 9 and 10, `python:3.15-slim-trixie`). Tried with podman by `a3/wf.sh` (the workflow's install step verbatim as root, a depth-1 clone of the pushed branch as actions/checkout makes, the run step): all six "Ran 931 tests … OK", "check.sh: all parts passed", rc 0.
+- `ci/devvm-tests.yml` (phase 2's file, unchanged): its `unit-hosts` steps tried the same way at devvm `c349f76`: debian:13, ubuntu:22.04, rocky 9 and 10 "All passed"; ubuntu:26.04 once "Some tests FAILED" with five containers at once, then 3 of 3 passed alone; a second run of all five: ubuntu:22.04 failed `cp.sh test_in_a_relative_link_that_leads_out_is_refused` ("the links in what was sent cannot be listed", i.e. `cp_links` returned 2), the others passed. Not reproduced in 48 runs of cp.sh (8 at once) nor in 500 calls of the `wait "$!"` pattern on bash 5.1 to 5.3. Open: a flaky test under load, cause unknown.
+- Not done: `act` and uv could not be installed (the download of their release archives from GitHub was refused by the session's permission classifier, "Undermining Oversight"); not worked around. So the newest Python comes from python.org's container image (Python 3.15.3, python.org/downloads read 2026-12-12) rather than uv. No gh in Werkstatt's CI: its tests use stand-ins for gh (`tests/werkstatt_fake.py`). Whether GitHub still offers `ubuntu-22.04` runners was not checked (reading GitHub's pages beyond releases was not tried after the refusals).
+- The machine's token cannot push workflow files: both files stay in `openspec/changes/distros/ci/` for the principal.
+
+### Open tasks (item 5)
+
+- 4.1 devvm README (Prerequisites per family, setup-dev on Rocky, `DEVVM_PACKAGES` and `@docker`), requirements N7 and operating conditions: devvm `66a970f`, pushed.
+- 5.5: `tools/check_compile.py` (above).
+- 5.6: `design/design.md` section 7, a line with [D 136: 361] (round 137 is not in this branch's collection, so its items are not cited there); `design/plan.md:39` says that agent machines get GitHub's gh while the build machine's config installs Debian's.
 - **E83 (gh minimum) not done:** reading gh's release notes from GitHub (a research agent, then the public releases API with curl) was refused by the session's permission classifier ("Undermining Oversight"); not worked around. Open for the principal.
