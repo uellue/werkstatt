@@ -5,10 +5,20 @@
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 gh git ca-certificates tmux curl \
+    && apt-get install -y --no-install-recommends python3 git ca-certificates tmux curl \
     && rm -rf /var/lib/apt/lists/*
 
-# gh is Debian's, as in an agent machine. Claude Code by its native installer, the version of the stable
+# gh from GitHub's apt repository, with the key Werkstatt ships, as in an agent machine (enrolment/place.d/
+# 20-installs): Debian's gh 2.46 is older than Werkstatt's minimum 2.97 (round 138, item 102)
+COPY enrolment/keys/githubcli-archive-keyring.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg
+RUN chmod 644 /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
+# Claude Code by its native installer, the version of the stable
 # channel at build time (not pinned; Podman reuses this layer until the image is removed), as
 # enrolment/place.d/20-installs installs it in an agent machine; the binary goes to /usr/local/bin, outside
 # /home, which the Disponent's volume covers. Only what .containerignore lets in reaches the build.

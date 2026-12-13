@@ -2,6 +2,7 @@
 *
 !enrolment/reading-helper
 !enrolment/kaizen.pin
+!enrolment/keys/githubcli-archive-keyring.gpg
 !enrolment/place.d/40-reading-helper
 !enrolment/disponent/managed-settings.json
 !enrolment/disponent/instructions.md

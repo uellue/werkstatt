@@ -57,6 +57,22 @@ class Image(unittest.TestCase):
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
             self.assertIn("!enrolment/kaizen.pin", f.read().splitlines())
 
+    def test_gh_comes_from_githubs_repository_with_the_shipped_key(self):
+        # Round 138, item 102: Debian's gh 2.46 is below Werkstatt's minimum 2.97 (gh pr edit fails on
+        # Projects (classic); gh auth status prints part of a github_pat_ token); as in an agent machine
+        # (change distros, decision 14), with the key the enrolment ships
+        text = containerfile()
+        install = next(line for line in text.splitlines() if "apt-get install" in line and "python3" in line)
+        self.assertNotIn(" gh ", install + " ")
+        self.assertIn("COPY enrolment/keys/githubcli-archive-keyring.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg",
+                      text)
+        self.assertIn("deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] "
+                      "https://cli.github.com/packages stable main", text)
+        self.assertIn("apt-get install -y --no-install-recommends gh", text)
+        self.assertLess(text.index("install -y --no-install-recommends gh"), text.index("USER disponent"))
+        with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
+            self.assertIn("!enrolment/keys/githubcli-archive-keyring.gpg", f.read().splitlines())
+
     def test_the_drop_in_allows_managed_hooks_only(self):
         with open(os.path.join(DISPONENT, "managed-settings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"allowManagedHooksOnly": True})
