@@ -3863,4 +3863,30 @@ While the two missions of round 136 ran, the principal answered questions in the
 
 Open with the principal from the session when this was written: items 91 to 101 (the workflow scope, the GPU runbook's host steps, Docker machines beside agent machines, gh's minimum, `act` and `uv`, shipped keys, a tool that does not answer, tini from EPEL, libvirt outside its group, Ubuntu 24.04 with the share).
 
-The next free item number is 375.
+## Round 138, 2026-12-13: gh's minimum, and the Disponent's gh
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+On item 95 (gh's minimum, Mission A's E83, open because reading gh's release notes had been refused to agents), the principal said to read gh's changelog and try versions. The session read the release notes of every gh 2.x, tried Werkstatt's gh calls with seven versions (2.40.0 to 2.107.0, all alike), proposed 2.97.0 as the minimum (issue and pull request commands after Projects (classic) ended, 2.71.0 to 2.82.1; `gh auth status` printing part of a `github_pat_` token until 2.97.0) and built it into `werkstatt init` (uellue-bot/werkstatt#107). On the way it found that the Disponent's image installs Debian's gh 2.46.0, and asked as item 102 whether to install gh from GitHub's apt repository there, as agent machines now do, on a branch of its own (against: a second package source in the image).
+
+### The principal's words
+
+> 375 95 if I read correctly, you need to read gh's changelog, and possibly try out a few versions? Go ahead, and let me know if there's anything else
+
+> 376 95 yes, 102 yes, go with your lean
+
+(The numbers 375 and 376 are added here; 95 and 102 are the chat's items. 376 answers the minimum proposed after 375.)
+
+### Read for its form
+
+- **375, 376 (95): gh 2.97.0 is the minimum** on the workstation; `werkstatt init` names an older gh as missing, with where to get a newer one.
+- **376 (102): the Disponent's image installs gh from GitHub's apt repository,** with the key Werkstatt ships for agent machines, on a branch of its own after Mission B's pull requests.
+
+### Done
+
+- `openspec/changes/distros/design.md`, decision 13 marked [D 138: 376]; `bin/werkstatt` (`GH_MIN`), README, `docs/setup.md` (commit `b05352d`, before the answer).
+- `design/README.md`: the collection holds rounds 1 to 138.
+
+The next free item number is 377.
