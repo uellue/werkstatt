@@ -3890,3 +3890,62 @@ On item 95 (gh's minimum, Mission A's E83, open because reading gh's release not
 - `design/README.md`: the collection holds rounds 1 to 138.
 
 The next free item number is 377.
+
+## Round 139, 2026-12-13 and 14: the weekend's open questions, and the merges
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+Missions A (more distributions, uellue-bot/werkstatt#107) and B (Podman and Docker as backends, uellue-bot/werkstatt#108) were handed over on 2026-12-12 with questions 91 to 104 of the chat, each built on its lean. The principal answered them over 2026-12-13 and 14. On item 100 (a live snapshot that QEMU refuses on an Ubuntu 24.04 host with a shared folder, which devvm had worked around by stopping the VM) the principal turned the lean down; devvm now refuses (devvm `128873a`). On 2026-12-14 the principal opened the pull requests, merged uellue/werkstatt#18 (the archive of `board-fields`) and #19 (Mission A), and asked for the hand-overs to be brought up to date (105), the CI files to go into the pull requests (106), the archive's issue to be closed (108) and this round (109).
+
+### The principal's words
+
+> 377 98 ok! 99 ok 101 it is what it is I guess! 96 reasons to have them here? uv should be unproblematic, act I already tried but wasn't too happy with the reliability
+
+> 378 97 sounds good enough! 103 sure please install and use uv. I'd say that is a common core requirement
+
+> 379 104 I'd make that depend on the user and not install on suspicion, but if uv is useful anywhere I'd have no hesitation to greenlight it. 94 I think that's OK. putting VMs/containers in a DMZ is a separate topic. 100 let's revisit this on Monday, sounds strange
+
+> 380 94 There might be an issue in werkstatt or devvm already. Can you check? If not, please file.
+
+> 381 100 I don't like the workaround, that is unexpected. I'd refuse a snapshot and tell the user to shut it down themselves, citing the command for that.
+
+> 382 105 yes
+
+> 383 10 before sounds sensible
+> ...106 I mean
+
+> 384 #19 is merged
+> 108 go ahead!
+> 109 ok small separate branch!
+
+(The numbers 377 to 384 are added here; the others are the chat's items.)
+
+### Read for its form
+
+- **377 (98): `devvm create` refuses while an installed Podman or Docker does not answer,** and names `DEVVM_CONTAINER_TOOLS` as the way on (Mission B, Q7).
+- **377 (99): tini from EPEL on Rocky 9, catatonit on Rocky 10** as the container machine's first process (Mission B, Q8).
+- **377 (101): a user outside the group `libvirt` is accepted:** a container's create cannot check libvirt's names then (Mission B, Q9).
+- **377 (96): uv may be installed in this machine for tests; `act` is not used.** The earlier refusals of both downloads were the machine's permission check, not a decision.
+- **378 (97): the package keys of Docker and GitHub ship with the code** (decision 19 of the change `distros`).
+- **378 (103): uv is installed and used in `werkstatt-dev`,** as a common core requirement of the machine's work.
+- **379 (104): uv is not installed in every agent machine by default;** where a user or project needs it, it is greenlit.
+- **379, 380 (94): Docker machines may run beside agent machines on one host,** with the README's statement of who reaches them; isolating VMs and containers (a DMZ) is a separate topic. The existing issue uellue-bot/devvm#11 holds it.
+- **381 (100): where QEMU cannot snapshot a running VM, devvm refuses the snapshot and prints the commands to stop the VM, take the snapshot and start it again;** it does not stop the VM itself. `create` leaves such a VM without the snapshot "clean" and says so. 379 had deferred the item to Monday; 381 decided it.
+- **382 (105): the hand-overs uellue-bot/werkstatt#109 and #110 are brought up to the current commits, checks and answers.**
+- **383 (106): the principal adds each workflow file as a commit of theirs to its pull request's branch before opening it,** so that the pull request runs it; the bot's token cannot push workflow files. "10" in the message was a typo for 106, as its second line says.
+- **384 (108): uellue-bot/werkstatt#106 is closed and the bot's branch `archive-board-fields` deleted,** since #18 merged it as `3eb0bd3`. **(109): this round goes on a small branch of its own.**
+
+### Done
+
+- devvm `distros` `128873a` (381): `snapshot` refuses with status 3 and the commands; devvm's README, `design/spec.md` and `design/requirements.md` carry the principal's words. devvm `87d5957`: four unit tests that failed in the first CI run of modama-rdm/devvm#28 (no libvirt on the runners, a detached checkout) now pass there.
+- uv 0.13.10 in `~/.local/bin` of `werkstatt-dev` (378); `./check.sh` passed with Python 3.9.25 and 3.15.2 from uv.
+- uellue-bot/devvm#11 commented with the reachability findings of Mission B (380).
+- The texts of uellue-bot/werkstatt#109 and #110 updated (382), with the commands for 383.
+- uellue-bot/werkstatt#106 closed, `archive-board-fields` deleted on the fork and in this machine (384).
+- `openspec/changes/distros/design.md`: decision 19 marked [D 139: 378]; decision 16 says how workflow files reach a pull request [D 139: 383].
+- Not yet: Mission B's answers (377, 379, 383) are to be marked in `openspec/changes/containers/design.md` on its branch `containers` (not merged), when that branch is rebased onto `main`.
+- `design/README.md`: the collection holds rounds 1 to 139.
+
+The next free item number is 385.
