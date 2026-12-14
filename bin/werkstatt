@@ -65,11 +65,11 @@ Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 
 HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO [--add-repo URL ...]
     [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE] [--image SPEC]
-    [--backend libvirt|podman|docker]
+    [--backend libvirt|podman|docker] [--gpu]
 
 --from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
-public repository (upstream), cloned only; --image the guest, such as ubuntu:24.04, and --backend
-podman or docker a container for it, as devvm create takes them. Asks [name] [from] [werkstatt]
+public repository (upstream), cloned only; --image the guest (ubuntu:24.04), --backend podman or
+docker a container, --gpu the NVIDIA GPUs, as for devvm create. Asks [name] [from] [werkstatt]
 [claude-token] where no option gives the value, shows them all, then [rules OWNER/REPO] per
 repository: its CLAUDE.md as rules of the sessions (default yes for your own repositories, no for
 others'). Each step asked [y/N], per repository: as the bot [fork] it to BOT/REPO, [issues] on,
@@ -1017,6 +1017,7 @@ class Create:
         self.claude_token_id = None   # (device, inode) of the Claude token's file chosen
         self.image = None             # --image SPEC of create, for devvm create
         self.backend = None    # --backend, passed to devvm create; None: devvm's default
+        self.gpu = False       # --gpu, passed to devvm create
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -1024,6 +1025,8 @@ class Create:
             cmd += ["--add-repo", url]
         if self.backend:
             cmd += ["--backend", self.backend]
+        if self.gpu:
+            cmd += ["--gpu"]
         if self.source != self.s["WERKSTATT_ENROL_SOURCE"]:
             cmd += ["--werkstatt", self.source]
         if self.claude_token:
@@ -1110,6 +1113,8 @@ class Create:
         say(f"Werkstatt:    {self.source} = {self.remote} at {self.commit}")
         backend = self.backend or "devvm's default (DEVVM_BACKEND, else libvirt)"
         say(f"Backend:      {backend}")
+        if self.gpu:
+            say("GPU:          all of the host's NVIDIA GPUs")
         say(f"Claude token: {self.claude_token or 'none'}")
         say()
 
@@ -1560,6 +1565,8 @@ class Create:
             args += ["--image", self.image]
         if self.backend:
             args += ["--backend", self.backend]
+        if self.gpu:
+            args += ["--gpu"]
         confirm("machine", f"Make the agent machine: devvm {shlex.join(args)}, on this workstation?")
         devvm_or_stop(args, "create")
         self.made = True
@@ -1692,13 +1699,17 @@ class Create:
 MAX_REPOSITORIES = 32   # of one machine, as the enrolment takes them
 
 
-def parse(command, argv, options):
-    """{option: [values]} of argv, each option taking one value; None after a message on stderr."""
-    given = {o: [] for o in options}
+def parse(command, argv, options, flags=()):
+    """{option: [values]} of argv, each option taking one value and each flag none (its values one True per
+    occurrence); None after a message on stderr."""
+    given = {o: [] for o in (*options, *flags)}
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in options and i + 1 < len(argv):
+        if a in flags:
+            given[a].append(True)
+            i += 1
+        elif a in options and i + 1 < len(argv):
             given[a].append(argv[i + 1])
             i += 2
         else:
@@ -1815,20 +1826,26 @@ def create(argv):
         print(HELP_CREATE, end="")
         return 0
     given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file", "--image",
-                                   "--backend"))
+                                   "--backend"), flags=("--gpu",))
     if given is None:
         return 2
     if len(given["--from"]) > 1:
         print("werkstatt create takes one --from: it names the primary repository, whose .devvm/ defines the "
               "machine; name each further repository with --add-repo. Nothing was made.", file=sys.stderr)
         return 2
-    for option in ("-n", "--werkstatt", "--claude-token-file", "--image", "--backend"):
+    for option in ("-n", "--werkstatt", "--claude-token-file", "--image", "--backend", "--gpu"):
         if len(given[option]) > 1:
             print(f"werkstatt create takes {option} once. Nothing was made.", file=sys.stderr)
             return 2
     backend = given["--backend"][0] if given["--backend"] else None
     if backend is not None and backend not in BACKENDS:
         print(f"--backend takes libvirt, podman or docker, not {shown(backend)}. Nothing was made.", file=sys.stderr)
+        return 2
+    # The GPU for a container agent machine (the principal, 2026-12-14, items 111, 115, 116); devvm checks the
+    # host's prerequisite at [machine]. Not for libvirt: no VM gets the GPU yet (Q4).
+    if given["--gpu"] and backend == "libvirt":
+        print("--gpu is for a container: --backend podman or docker; no VM gets the GPU yet. Nothing was made.",
+              file=sys.stderr)
         return 2
     name, source, token_file = (given[o][0] if given[o] else None for o in ("-n", "--werkstatt", "--claude-token-file"))
     upstream = given["--from"][0] if given["--from"] else None
@@ -1848,6 +1865,7 @@ def create(argv):
     c = Create(settings)
     c.added = given["--add-repo"]
     c.backend = backend
+    c.gpu = bool(given["--gpu"])
     c.name, c.upstream, c.claude_token = name or "", upstream or "", token_file
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]

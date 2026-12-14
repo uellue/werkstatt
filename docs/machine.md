@@ -20,7 +20,7 @@ devvm runs it in the machine at `setup-dev`; it is `enrolment/enrol` of this rep
 
 ## An agent machine in a container
 
-`werkstatt create --backend podman` or `--backend docker` passes the option to `devvm create --agent --from`, which then makes a container instead of a VM; every later step, the enrolment included, reaches it through `devvm ssh` and `setup-dev` as it reaches a VM, and the enrolment runs in it unchanged (`tests/vm/enrolment-container.sh`). Before its first step on GitHub, `create` checks that the tool is installed and answers (`podman ps -q`, `docker ps -q`) and that devvm makes containers (its `ls -a` has the column BACKEND).
+`werkstatt create --backend podman` or `--backend docker` passes the option to `devvm create --agent --from`, which then makes a container instead of a VM; every later step, the enrolment included, reaches it through `devvm ssh` and `setup-dev` as it reaches a VM, and the enrolment runs in it unchanged (`tests/vm/enrolment-container.sh`). Before its first step on GitHub, `create` checks that the tool is installed and answers (`podman ps -q`, `docker ps -q`) and that devvm makes containers (its `ls -a` has the column BACKEND). `--gpu` is passed on to `devvm create`, which checks the GPU's prerequisite (Docker's runtime `nvidia`, Podman's CDI specification) before it fetches anything and keeps the choice in the machine's stored definition; `create` refuses `--gpu` with `--backend libvirt`.
 
 **What is different from a VM.**
 

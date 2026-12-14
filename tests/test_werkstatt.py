@@ -1811,6 +1811,35 @@ class Backend(Base):
                 checked = [r["args"] for r in self.calls(backend)]
                 self.assertEqual(checked, [] if backend == "libvirt" else [["ps", "-q"]])
 
+    def test_the_gpu_reaches_devvm_create(self):
+        """--gpu for a container agent machine (the principal, 2026-12-14, items 111, 115, 116): passed to devvm
+        create, shown in the summary and kept in the command to run again."""
+        for backend in ("podman", "docker"):
+            with self.subTest(backend=backend):
+                self.set_state(base_state())
+                s = self.create(args=self.ARGS + ["--backend", backend, "--gpu"])
+                self.assertEqual(s.status, 0, s.out)
+                self.assertEqual(self.state()["vms"]["agent-1"]["create_args"],
+                                 ["--agent", "--from", "https://github.com/me/project", "--backend", backend, "--gpu"])
+                self.assertRegex(s.out[:s.out.index("[rules")], r"GPU: +all of the host's NVIDIA GPUs\n")
+
+    def test_the_gpu_is_refused_for_libvirt_and_twice(self):
+        for extra, why in ((["--backend", "libvirt", "--gpu"], "--gpu is for a container"),
+                           (["--backend", "podman", "--gpu", "--gpu"], "takes --gpu once")):
+            with self.subTest(extra=extra):
+                s = self.create(args=self.ARGS + extra)
+                self.assertEqual(s.status, 2, s.out)
+                self.assertEqual(s.asked, [])
+                self.assertIn(why, s.out)
+                self.assertIn("Nothing was made", s.out)
+                self.assertEqual(self.records(), [])
+
+    def test_without_gpu_none_is_asked_for(self):
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("--gpu", self.state()["vms"]["agent-1"]["create_args"])
+        self.assertNotIn("GPU:", s.out)
+
     def test_without_backend_devvm_chooses(self):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
