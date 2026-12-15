@@ -149,13 +149,20 @@ class Reading(unittest.TestCase):
         self.attachments = os.path.join(self.tmp, "attachments")
         self.served = {}
         self.downloads = []
+        self.deadlines = []
 
-    def http_get(self, url, limit):
+    def http_get(self, url, limit, deadline):
         self.downloads.append((url, limit))
+        self.deadlines.append(deadline)
         status, headers, body = self.served.get(url, (404, {}, b""))
         if isinstance(status, Exception):
             raise status
-        return status, dict(headers), body[:limit + 1]
+        headers = dict(headers)
+        if "content-length" not in headers and status == 200:
+            headers["content-length"] = str(len(body))
+        if headers.get("content-length", "").isdigit() and int(headers["content-length"]) > limit:
+            body = b""       # as the helper's own: a body announced too large is not read
+        return status, headers, body[:limit + 1]
 
     def write_accounts(self, content):
         with open(self.accounts, "w") as f:
@@ -1685,14 +1692,14 @@ class Attachments(Reading):
         out = self.ok(answer(thread(BOT, "t", "q", comments=[c])))
         lines = self.attachment_lines(out, "comment 1")
         self.assertEqual(len(lines), 2, lines)
-        folder = os.path.join(self.attachments, "o-r-1", "IC_principal1")
+        folder = os.path.join(self.attachments, "o", "r", "1", "IC_principal1")
         self.assertEqual(lines[0], f"    [principal] attachment 1: {folder}/attachment-1.png (PNG image, 48 bytes)")
         self.assertEqual(lines[1], f"    [principal] attachment 2: {folder}/attachment-2.txt (type not checked, "
                                    "19 bytes)")
         with open(os.path.join(folder, "attachment-1.png"), "rb") as f:
             self.assertEqual(f.read(), PNG)
         for path, mode in ((os.path.join(folder, "attachment-2.txt"), 0o600), (folder, 0o700),
-                           (os.path.join(self.attachments, "o-r-1"), 0o700), (self.attachments, 0o700)):
+                           (os.path.join(self.attachments, "o", "r", "1"), 0o700), (self.attachments, 0o700)):
             self.assertEqual(stat.S_IMODE(os.lstat(path).st_mode), mode, path)
         self.assertEqual([u for u, _ in self.downloads], [asset(1), files])
 
@@ -1801,9 +1808,12 @@ class Attachments(Reading):
     def test_a_redirect_elsewhere_is_not_followed(self):
         # Scenario "A redirect away from GitHub's asset hosts".
         targets = ["https://example.org/x.png", "http://objects.githubusercontent.com/x.png",
-                   "https://github.com/login?return_to=x", "/login", "https://user@objects.githubusercontent.com/x",
+                   "https://user@objects.githubusercontent.com/x", "https://github.com/o/r/raw/main/x.png",
                    "https://objects.githubusercontent.com:8443/x", "https://evil-githubusercontent.com/x",
-                   "https://s3.amazonaws.com/github-production-user-asset-6210df/x", "ftp://objects.githubusercontent.com/x"]
+                   "https://s3.amazonaws.com/github-production-user-asset-6210df/x", "ftp://objects.githubusercontent.com/x",
+                   # review of the branch, L1: only the asset hosts seen, not every host under githubusercontent.com
+                   "https://raw.githubusercontent.com/o/r/main/x.png", "https://camo.githubusercontent.com/abc/def",
+                   "https://gist.githubusercontent.com/o/1/raw/x"]
         for n, target in enumerate(targets, 1):
             self.serve(asset(n), b"", status=302, location=target)
         body = " ".join(f"![a]({asset(n)})" for n in range(1, len(targets) + 1))
@@ -1813,6 +1823,115 @@ class Attachments(Reading):
         for line in lines:
             self.assertIn("not fetched: GitHub sent it on to an address that is not one of its asset hosts", line)
         self.assertEqual([u for u, _ in self.downloads], [asset(n) for n in range(1, len(targets) + 1)])
+
+    def test_a_redirect_to_the_sign_in_page(self):
+        # Review of the branch, NIT: what GitHub does for an attachment it gives only after a sign-in.
+        for n, target in enumerate(("https://github.com/login?return_to=x", "/login"), 1):
+            self.serve(asset(n), b"", status=302, location=target)
+        out = self.ok(answer(thread(P, "t", f"![a]({asset(1)}) ![b]({asset(2)})")))
+        lines = self.attachment_lines(out, "the issue's text")
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertIn("not fetched: GitHub asks for a sign-in (an attachment of a private repository?)", line)
+        self.assertEqual(len(self.downloads), 2)
+
+    def test_the_principals_rule_only_for_an_image_or_a_link(self):
+        # Review of the branch, M1: in a text of the principal's, only an image or a link outside code is
+        # theirs; a bare address, one in a code block or a code span, or one another text of the thread
+        # names gets the rule for data (an SVG is then not saved).
+        cases = {
+            "an image": (f"![a]({asset(1)})", True),
+            "a link": (f"[the file]({asset(1)})", True),
+            "an img element": (f'<img width="300" alt="x" src="{asset(1)}" />', True),
+            "an a element": (f"<a href='{asset(1)}'>x</a>", True),
+            "a bare address": (f"The screenshot {asset(1)} that they posted is wrong.", False),
+            "an autolink": (f"<{asset(1)}>", False),
+            "a reference definition": (f"[x]: {asset(1)}", False),
+            "a fenced block": (f"Their comment:\n```\n![x]({asset(1)})\n```\nyes", False),
+            "a tilde fence never closed": (f"~~~\n![x]({asset(1)})", False),
+            "an indented block": (f"Their comment:\n\n    ![x]({asset(1)})", False),
+            "a code span": (f"see `![x]({asset(1)})` there", False),
+            "a code span of two backticks": (f"see ``a ` ![x]({asset(1)})`` there", False),
+            "an unclosed code span": (f"see `![x]({asset(1)})", False),
+        }
+        for name, (body, principals) in cases.items():
+            with self.subTest(name):
+                self.served.clear()
+                self.serve(asset(1), SVG)
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                [line] = self.attachment_lines(out, "comment 1")
+                if principals:
+                    self.assertTrue(line.startswith("    [principal] attachment 1: /"), line)
+                else:
+                    self.assertTrue(line.startswith("    [data] attachment 1: not saved: its first bytes"), line)
+
+    def test_an_attachment_another_text_names_is_data(self):
+        # Review of the branch, M1: the principal shows a stranger's upload as an image; the stranger's
+        # comment names it too, so it is the stranger's file.
+        self.serve(asset(1), SVG)
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(STRANGER, f"![mine]({asset(1)})"),
+                                                              text(P, f"This one: ![x]({asset(1)})")])))
+        [line] = self.attachment_lines(out, "comment 2")
+        self.assertTrue(line.startswith("    [data] attachment 1: not saved"), line)
+
+    def test_the_principals_attachments_are_fetched_first(self):
+        # Review of the branch, M2: a stranger's 30 addresses do not use up what the principal's get.
+        for n in range(1, 32):
+            self.serve(asset(n), PNG)
+        stranger = text(STRANGER, " ".join(f"![a]({asset(n)})" for n in range(1, 31)))
+        mine = text(P, f"![mine]({asset(31)})")
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[stranger, mine])))
+        [line] = self.attachment_lines(out, "comment 2")
+        self.assertTrue(line.startswith("    [principal] attachment 1: /"), line)
+        self.assertEqual(self.downloads[0][0], asset(31))
+        self.assertIn("not fetched: the thread has more than 30 attachments", self.attachment_lines(out, "comment 1")[-1])
+
+    def test_one_deadline_for_all_downloads(self):
+        # Review of the branch, M3: the downloads of a run share 90 seconds; the rest is listed.
+        clock = iter(range(0, 10000, 40))
+        old = helper.clock
+        helper.clock = lambda: next(clock)
+        self.addCleanup(setattr, helper, "clock", old)
+        for n in range(1, 5):
+            self.serve(asset(n), PNG)
+        out = self.ok(answer(thread(P, "t", " ".join(f"![a]({asset(n)})" for n in range(1, 5)))))
+        lines = self.attachment_lines(out, "the issue's text")
+        self.assertEqual(len(lines), 4)
+        self.assertLess(len(self.downloads), 4)
+        self.assertIn("not fetched: the 90 seconds for downloads ran out", lines[-1])
+        self.assertTrue(all(d > 0 for d in self.deadlines))
+
+    def test_a_download_shorter_than_announced(self):
+        # Review of the branch, L2: a body that ends before its Content-Length is not saved as whole.
+        self.serve(asset(1), PNG, content_length=str(len(PNG) + 100))
+        out = self.ok(answer(thread(P, "t", f"![a]({asset(1)})")))
+        [line] = self.attachment_lines(out, "the issue's text")
+        self.assertIn("not fetched: the download ended early", line)
+        self.assertFalse(os.path.exists(self.attachments) and any(f for _, _, f in os.walk(self.attachments)))
+
+    def test_old_files_of_a_text_are_cleared(self):
+        # Review of the branch, L3: an edited text, or one that is now doubtful, keeps no file of an earlier read.
+        self.serve(asset(1), PNG)
+        self.serve(asset(2), GIF)
+        first = text(P, f"![a]({asset(1)}) ![b]({asset(2)})", node_id="IC_c")
+        self.ok(answer(thread(BOT, "t", "q", comments=[first])))
+        folder = os.path.join(self.attachments, "o", "r", "1", "IC_c")
+        self.assertEqual(sorted(os.listdir(folder)), ["attachment-1.png", "attachment-2.gif"])
+        with open(os.path.join(folder, "notes-of-mine"), "w") as f:
+            f.write("kept")
+        edited = text(P, f"![b]({asset(2)})", node_id="IC_c", edits=[(P, "2026-12-02T09:00:00Z")])
+        self.ok(answer(thread(BOT, "t", "q", comments=[edited])))
+        self.assertEqual(sorted(os.listdir(folder)), ["attachment-1.gif", "notes-of-mine"])
+        doubtful = text(P, f"![b]({asset(2)})", node_id="IC_c", edits=[(BOT, "2026-12-03T09:00:00Z")])
+        self.ok(answer(thread(BOT, "t", "q", comments=[doubtful])))
+        self.assertEqual(sorted(os.listdir(folder)), ["notes-of-mine"])
+
+    def test_a_repository_named_dot_dot_stays_in_the_folder(self):
+        self.serve(asset(1), PNG)
+        out = self.ok(answer(thread(P, "t", f"![a]({asset(1)})")), argv=("o/..", "1"))
+        [line] = self.attachment_lines(out, "the issue's text")
+        self.assertIn("not saved: the folder for attachments cannot be written", line)
+        self.assertFalse(os.path.exists(os.path.join(self.attachments, "1")))
 
     def test_a_chain_of_redirects_ends(self):
         hops = [f"https://objects.githubusercontent.com/{n}" for n in range(6)]
@@ -1840,9 +1959,9 @@ class Attachments(Reading):
         names = ["..%2F..%2F.bashrc", "x.sh%00.png", "a.TXT", "noext", "x.verylongextension", "..", "x.pé"]
         for n, name in enumerate(names, 1):
             self.serve(f"https://github.com/user-attachments/files/{n}/{name}", b"data")
-        body = "\n".join(f"https://github.com/user-attachments/files/{n}/{name}" for n, name in enumerate(names, 1))
+        body = "\n".join(f"[f](https://github.com/user-attachments/files/{n}/{name})" for n, name in enumerate(names, 1))
         out = self.ok(answer(thread(P, "t", body)))
-        folder = os.path.join(self.attachments, "o-r-1", "I_built")
+        folder = os.path.join(self.attachments, "o", "r", "1", "I_built")
         saved = [self.saved_path(line) for line in self.attachment_lines(out, "the issue's text")
                  if "type not checked" in line]
         self.assertTrue(saved)
@@ -1855,7 +1974,7 @@ class Attachments(Reading):
         os.makedirs(self.attachments, mode=0o700)
         elsewhere = os.path.join(self.tmp, "elsewhere")
         os.mkdir(elsewhere)
-        os.symlink(elsewhere, os.path.join(self.attachments, "o-r-1"))
+        os.symlink(elsewhere, os.path.join(self.attachments, "o"))
         self.serve(asset(1), PNG)
         out = self.ok(answer(thread(P, "t", f"![a]({asset(1)})")))
         [line] = self.attachment_lines(out, "the issue's text")
@@ -1884,23 +2003,31 @@ class Attachments(Reading):
 
 
 class RealDownload(unittest.TestCase):
-    """The helper's own download, with GitHub's connection replaced: what it sends."""
+    """The helper's own download, with GitHub's connection replaced: what it sends and reads."""
 
-    def test_no_token_and_no_cookie_are_sent(self):
+    def connect(self, body=PNG, headers=(("Content-Type", "image/png"),), trickle=False):
+        """Replaces GitHub's connection; returns the list of what is sent and read."""
         sent = []
 
         class Response:
             status = 200
 
+            def __init__(self):
+                self.rest = body
+
             def getheaders(self):
-                return [("Content-Type", "image/png")]
+                return list(headers)
 
             def read(self, n):
-                return PNG[:n]
+                sent.append(("read", n))
+                if trickle:
+                    return b"x"
+                chunk, self.rest = self.rest[:n], self.rest[n:]
+                return chunk
 
         class Connection:
             def __init__(self, host, port=None, timeout=None, context=None):
-                sent.append(("host", host, port))
+                sent.append(("host", host, port, timeout))
 
             def request(self, method, path, headers=None):
                 sent.append(("request", method, path, dict(headers or {})))
@@ -1911,27 +2038,50 @@ class RealDownload(unittest.TestCase):
             def close(self):
                 pass
 
+        real, helper.http.client.HTTPSConnection = helper.http.client.HTTPSConnection, Connection
+        self.addCleanup(setattr, helper.http.client, "HTTPSConnection", real)
+        return sent
+
+    def test_no_token_and_no_cookie_are_sent(self):
+        sent = self.connect()
         old = os.environ.get("GH_TOKEN")
         os.environ["GH_TOKEN"] = "ghp_SHOULDNEVERBESENT0123456789"
-        real, helper.http.client.HTTPSConnection = helper.http.client.HTTPSConnection, Connection
         try:
-            status, headers, body = helper.http_get(S3, 100)
+            status, headers, body = helper.http_get(S3, 100, helper.clock() + 60)
         finally:
-            helper.http.client.HTTPSConnection = real
             if old is None:
                 del os.environ["GH_TOKEN"]
             else:
                 os.environ["GH_TOKEN"] = old
         self.assertEqual((status, body), (200, PNG))
-        self.assertEqual(sent[0], ("host", "github-production-user-asset-6210df.s3.amazonaws.com", 443))
+        self.assertEqual(sent[0][:3], ("host", "github-production-user-asset-6210df.s3.amazonaws.com", 443))
         method, path, headers = sent[1][1:]
         self.assertEqual((method, path), ("GET", "/1/2-x.png?X-Amz-Signature=abc"))
         self.assertEqual({k.lower() for k in headers}, {"user-agent", "accept-encoding"})
         self.assertNotIn("ghp_", json.dumps(sent))
 
+    def test_a_body_announced_too_large_is_not_read(self):
+        # Review of the branch, L2.
+        sent = self.connect(headers=(("Content-Length", str(50 * 1024 * 1024)),))
+        status, headers, body = helper.http_get(S3, 10 * 1024 * 1024, helper.clock() + 60)
+        self.assertEqual((status, body, headers["content-length"]), (200, b"", str(50 * 1024 * 1024)))
+        self.assertFalse([s for s in sent if s[0] == "read"])
+
+    def test_a_trickling_body_meets_the_deadline(self):
+        # Review of the branch, M3: a body sent one byte at a time ends at the deadline.
+        sent = self.connect(trickle=True)
+        clock = iter(range(0, 100000))
+        old = helper.clock
+        helper.clock = lambda: next(clock)
+        self.addCleanup(setattr, helper, "clock", old)
+        with self.assertRaises(TimeoutError):
+            helper.http_get(S3, 10 * 1024 * 1024, 50)
+        self.assertLessEqual(sent[0][3], 30)
+        self.assertLess(len([s for s in sent if s[0] == "read"]), 60)
+
     def test_only_https(self):
         with self.assertRaises(ValueError):
-            helper.http_get("http://objects.githubusercontent.com/x", 10)
+            helper.http_get("http://objects.githubusercontent.com/x", 10, helper.clock() + 60)
 
 
 if __name__ == "__main__":
