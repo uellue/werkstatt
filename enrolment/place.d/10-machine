@@ -23,6 +23,10 @@ repositories with the same name stop it before anything is placed. In this order
                                  upstream's repository>, as gh's default repository; upstream the
                                  URL of its --upstream, fetched. When upstream is a repository of
                                  bot_login, both name that one repository.
+  each checkout's hooks          core.hooksPath .githooks, when the checkout has a folder .githooks and
+                                 core.hooksPath is not set (change pre-commit, Q6: "For now we can just
+                                 switch on, since we run repo code anyway"); a value set before is kept.
+                                 The hooks are the checkout's code: they run at each commit and push.
 
 Parameters (the file of --params, lines name=value): bot_name, bot_email and bot_login, all three
 needed; when one is missing, nothing is set. It reads nothing from standard input.
@@ -297,7 +301,23 @@ def place(*, vm, commit, pairs, params, user, home, date):
                    f"upstream {printable(upstream)}, fetched.")
         if bot_fork:
             out.append("Upstream is the bot's fork: origin and upstream name that one repository.")
+        out += switch_on_hooks(m, checkout)
     return status, out
+
+
+def switch_on_hooks(m, checkout):
+    """core.hooksPath .githooks in a checkout that has the folder and no core.hooksPath yet; the lines to say."""
+    if not os.path.isdir(os.path.join(checkout, ".githooks")):
+        return []
+    try:
+        have = m.run("git", "-C", checkout, "config", "--local", "core.hooksPath", what="git config core.hooksPath")
+    except Refused:  # git config ends with status 1 when the key is not set
+        have = ""
+    if have:
+        return [f"The hooks of {printable(checkout)}: core.hooksPath is set already ({printable(have)}), and kept."]
+    m.run("git", "-C", checkout, "config", "--local", "core.hooksPath", ".githooks", what="git config core.hooksPath")
+    return [f"The hooks of {printable(checkout)} are switched on: core.hooksPath .githooks (they run at each "
+            "commit and push)."]
 
 
 def main(argv):

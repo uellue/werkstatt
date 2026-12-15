@@ -41,8 +41,9 @@ FULL_ID = re.compile(r"[0-9a-f]{40}")
 # What each step does, in a few words, said as it starts (the principal, 2026-12-07, uellue-bot/werkstatt#46:
 # "It would be great if I could see what is going on since I have to wait a bit")
 STEP_WORDS = {
-    "10-machine": "the record, the bot's identity and signing key, the checkouts' remotes",
-    "20-installs": "packages, gh, Claude Code, plugins, Node.js, OpenSpec; the longest step, a few minutes",
+    "10-machine": "the record, the bot's identity and signing key, the checkouts' remotes and hooks",
+    "20-installs": "packages, gh, Claude Code, plugins, pre-commit, gitleaks, Node.js, OpenSpec; the longest "
+                   "step, a few minutes",
     "30-claudes-home": "Claude's home: the placed settings and instruction text, werkstatt-claude",
     "40-reading-helper": "werkstatt-read, its hook and the principal's account",
     "50-submodules": "the checkouts' submodules",

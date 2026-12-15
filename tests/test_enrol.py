@@ -374,6 +374,32 @@ class Enrol(unittest.TestCase):
         self.assertEqual(self.config("remote.origin.gh-resolved", self.checkout), "base")
         self.assertTrue(git(self.checkout, "rev-parse", "--verify", "refs/remotes/upstream/main"))
 
+    # Change pre-commit, Q6: in an agent machine the enrolment switches on the hooks of each checkout
+
+    def test_the_hooks_of_a_checkout_with_githooks_are_switched_on(self):
+        write(os.path.join(self.upstream, ".githooks", "pre-commit"), "#!/bin/sh\n", 0o755)
+        git(self.upstream, "add", ".githooks")
+        git(self.upstream, "commit", "-q", "-m", "hooks")
+        git(self.checkout, "pull", "-q")
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.config("core.hooksPath", self.checkout), ".githooks")
+        self.assertIn(f"The hooks of {self.checkout} are switched on: core.hooksPath .githooks", out)
+
+    def test_a_checkout_without_githooks_keeps_its_hooks_as_they_are(self):
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.config("core.hooksPath", self.checkout), "")
+        self.assertNotIn("core.hooksPath", out)
+
+    def test_a_hooks_path_set_before_is_kept(self):
+        os.makedirs(os.path.join(self.checkout, ".githooks"))
+        self.user_git("-C", self.checkout, "config", "core.hooksPath", "/elsewhere")
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.config("core.hooksPath", self.checkout), "/elsewhere")
+        self.assertIn("core.hooksPath is set already", out)
+
     def test_no_checkout_yet(self):
         missing = os.path.join(self.home, "private")
         status, out = self.enrol(checkout=missing, token=TOKEN)
