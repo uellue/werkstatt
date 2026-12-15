@@ -277,11 +277,13 @@ class CheckScript(unittest.TestCase):
 
     def check_with_runner(self, runner, *args, env=None, private_data=""):
         """Runs a copy of check.sh whose other parts pass (unless private_data, a script, fails) and whose tests
-        part is runner (a script)."""
+        part is runner (a script). Its pre-commit part runs no hook."""
         with tempfile.TemporaryDirectory() as root:
             shutil.copy(os.path.join(REPO, "check.sh"), root)
+            with open(os.path.join(root, ".pre-commit-config.yaml"), "w") as f:
+                f.write("repos: []\n")
             os.mkdir(os.path.join(root, "tools"))
-            for name, source in (("check_private_data.py", private_data), ("check_text.py", ""), ("check_compile.py", ""),
+            for name, source in (("check_private_data.py", private_data), ("check_text.py", ""),
                                  ("run_tests.py", runner)):
                 with open(os.path.join(root, "tools", name), "w") as f:
                     f.write(source)
