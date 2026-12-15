@@ -3,6 +3,9 @@
 # ./check.sh --fast, and the whole ./check.sh locally after larger changes and before a hand-over.
 # python3 and shellcheck come with GitHub's ubuntu-24.04 image (actions/runner-images,
 # images/ubuntu/Ubuntu2404-Readme.md, image 20261129.29.1: shellcheck 0.9.0, Python 3.12.3).
+# pre-commit and gitleaks, which check.sh needs, are installed by tools/install_check_tools.sh at the
+# releases enrolment/installs names, gitleaks's archive checked against its SHA256 there (change
+# pre-commit); pre-commit downloads the hook repositories of .pre-commit-config.yaml on its first run.
 #
 # The job families runs the check in a container of each family of the supported set, with the
 # distribution's own git and python3: git 2.34.1 (Ubuntu 22.04, the minimum) to 2.53.0 (Ubuntu
@@ -26,6 +29,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pre-commit and gitleaks
+        run: |
+          tools/install_check_tools.sh "$RUNNER_TEMP/check-tools"
+          echo "$RUNNER_TEMP/check-tools/bin" >> "$GITHUB_PATH"
       - name: Check
         run: ./check.sh
 
@@ -42,20 +49,32 @@ jobs:
       - name: Install packages
         # git before the checkout, so that it makes a repository (check.sh lists the files with git)
         run: |
+          # A Python 3.11 or later with venv for pre-commit (change pre-commit): python3-venv, and on Ubuntu
+          # 22.04 (Python 3.10) python3.11; on Rocky 9 (Python 3.9) python3.12. curl for gitleaks's archive.
           if command -v apt-get > /dev/null; then
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y git python3 shellcheck openssh-client \
-                  ca-certificates procps
+              newer=
+              if grep -q '^VERSION_ID="22.04"' /etc/os-release; then newer="python3.11 python3.11-venv"; fi
+              # shellcheck disable=SC2086  # newer is empty or a list of words
+              DEBIAN_FRONTEND=noninteractive apt-get install -y git python3 python3-venv $newer shellcheck \
+                  openssh-client ca-certificates procps curl
           else
               dnf install -y epel-release
-              dnf install -y git-core python3 ShellCheck openssh-clients diffutils findutils procps-ng
+              newer=
+              if grep -q '^VERSION_ID="9' /etc/os-release; then newer=python3.12; fi
+              # shellcheck disable=SC2086  # newer is empty or a list of words
+              dnf install -y git-core python3 $newer ShellCheck openssh-clients diffutils findutils procps-ng \
+                  tar gzip
           fi
           useradd -m tester
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pre-commit and gitleaks
+        run: tools/install_check_tools.sh /opt/check-tools
       - name: Check as a user
         # On python:3.15, /usr/local/bin/python3 (3.15) comes before Debian's in PATH
         run: |
           chown -R tester: .
-          su tester -c 'git config --global --add safe.directory "*" && python3 --version && git --version && ./check.sh'
+          su tester -c 'export PATH="/opt/check-tools/bin:$PATH" && git config --global --add safe.directory "*" &&
+              python3 --version && git --version && ./check.sh'
