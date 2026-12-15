@@ -3949,3 +3949,57 @@ Missions A (more distributions, uellue-bot/werkstatt#107) and B (Podman and Dock
 - `design/README.md`: the collection holds rounds 1 to 139.
 
 The next free item number is 385.
+
+## Round 140, 2026-12-14 and 15: Mission B's last questions, the GPU on the principal's host
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal answered the open questions of Mission B (uellue-bot/werkstatt#110: Q2, Q4, Q5 and the pool folder) and ran the GPU runbook (`design/runbooks/gpu-monday.md` on the branch `containers`) on their host. A host check showed that steps A2 (NVIDIA's CDI file) and A4 (Docker's NVIDIA runtime) were already in place, so the host was not changed; A3, A5, B2 and B3 passed, B3 with a CuPy computation in a Podman machine. The session then built `--gpu` for agent machines and filed what the runbook showed about `devvm ls -a` as uellue-bot/devvm#30. On 2026-12-15 the CI of modama-rdm/devvm#28 passed in full, after the principal re-ran a job whose package installation had taken 27 of its 30 minutes.
+
+### The principal's words
+
+> 385 Q5 that will be soon. I guess we first test without GPU, then with GPU ?
+> Pool offer sounds reasonable I guess
+
+> 386 A4 and A2 we'll have to investigate what is already set on the host. If you prepare a small script or command I can run it for you
+>
+> Q4 OK so that we'll not build or test for now -- not a reasonable thing to do on my machines at the moment.
+
+> 387 Q2 ok that makes sense now
+
+> 388 111 yes!
+
+> 389 113 yes
+
+> 390 114 ok I guess?
+
+> 391 push it to #28 when it passes
+
+> 392 115 yes, 116 yes
+
+(The numbers 385 to 392 are added here; the others are the chat's items. 385 and 386 are parts of longer messages whose other lines were questions.)
+
+### Read for its form
+
+- **385 (Q5): `--gpu` for agent machines (`create --from`) comes soon,** tested first without the GPU, then with it.
+- **385 (pool): the folder for container machines' disks is `~/.local/state/devvm`,** as the session had proposed.
+- **386 (Q4): libvirt with the GPU (VFIO) is neither built nor tested for now;** preparing the principal's hosts for it is not reasonable at the moment. The plan in the change's design stays a plan.
+- **386 (A2, A4): the session wrote a read-only check of the host for the runbook's steps A2 and A4;** it showed both in place.
+- **387 (Q2): `devvm test` on a container machine stays refused without `--no-reset`,** as for a VM made from a remote.
+- **388 (111): `--gpu` is built for `devvm create --from`** now that the runbook passed (Q5).
+- **389, 390 (113, 114): uellue-bot/devvm#30 is filed** on `devvm ls -a` (column width, the line "No VM … for this checkout"), with the output of `docker cp` added. "ok I guess?" is read as a yes.
+- **391: the session pushes its fix of the e2e tests to the branch of modama-rdm/devvm#28 once they pass.**
+- **392 (115, 116): the proposal for agent machines with the GPU is accepted.** The chat's text of the two items was lost in a compaction of the session; what was built on them is `werkstatt create --gpu` (below). Read as: the principal confirms the proposal as built; correct this line if 115 or 116 meant more.
+
+### Done
+
+- devvm `containers` `dce15e3` (388): `create --from` takes `--gpu`, refused with the libvirt backend; the definition records it and `create` in the checkout takes it from there. Tests, README, `design/spec.md` and `design/requirements.md`. `b360231`: a Podman machine removes the user entry Podman adds for the host's uid, whatever its name.
+- Werkstatt `containers` `1f3fe60` (392): `werkstatt create --gpu`, at most once, refused with `--backend libvirt`, passed to `devvm create`; README, `docs/machine.md`, `docs/security.md`. Werkstatt does not check the host's GPU setup itself; devvm does.
+- devvm `distros` `6680c7c` and `3227fb0` (391): `create` refuses a disk smaller than the guest's image (Rocky 9's image is 10 GiB, the e2e test's disk was 8 GB), and the e2e test runs a Rocky guest and on a host of any umask. CI run of `3227fb0`: every job passed (the Ubuntu e2e job after a re-run).
+- uellue-bot/devvm#30 filed and commented (389, 390).
+- Not yet: Q2, Q4, Q5 and the pool (385 to 388) are to be marked in `openspec/changes/containers/design.md` with 377, 379 and 383, when the branch `containers` is rebased onto `main`.
+- `design/README.md`: the collection holds rounds 1 to 140.
+
+The next free item number is 393.
