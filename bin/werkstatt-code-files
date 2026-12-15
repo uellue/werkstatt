@@ -288,12 +288,12 @@ def is_binary(data):
 
 
 def lines_of(data):
-    return [l.rstrip(b"\r") for l in data.split(b"\n")]
+    return [line.rstrip(b"\r") for line in data.split(b"\n")]
 
 
 def has_encoded_run(old, new):
     added = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
-    if any(ENCODED.search(l) for l in added):
+    if any(ENCODED.search(line) for line in added):
         return True
     # An encoded run wrapped over lines: consecutive lines that are runs only, one of them added.
     run, touched = 0, False
@@ -388,7 +388,7 @@ def runs_or_allows(old, new):
         return True
     old_changed = collections.Counter(lines_of(old)) - collections.Counter(lines_of(new))
     new_changed = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
-    if any(COMMAND_MARK.search(l) for l in list(old_changed) + list(new_changed)):
+    if any(COMMAND_MARK.search(line) for line in list(old_changed) + list(new_changed)):
         return True
     return frontmatter_changed_beyond_text(old, new)
 

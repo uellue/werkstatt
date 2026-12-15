@@ -40,7 +40,7 @@ class Result:
         """[(state, printed path, rename note, reasons)] of the list of code files, which must be
         the last part of the output."""
         lines = self.out.splitlines()
-        heads = [i for i, l in enumerate(lines) if l.startswith(LIST_HEADER)]
+        heads = [i for i, line in enumerate(lines) if line.startswith(LIST_HEADER)]
         assert len(heads) == 1, self.out
         found = []
         for line in lines[heads[0] + 1:]:

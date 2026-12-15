@@ -166,8 +166,8 @@ def shown(data, limit=MAX_TEXT):
 
 
 def git_message(proc):
-    lines = [l for l in proc.stderr.strip().splitlines()
-             if l.strip() and not l.startswith(b"hint:")]
+    lines = [line for line in proc.stderr.strip().splitlines()
+             if line.strip() and not line.startswith(b"hint:")]
     return shown(b" | ".join(lines) or b"no message")
 
 
@@ -362,7 +362,7 @@ class Clone:
         proc = self.git("fsck", "--no-dangling", "--no-progress", ok=range(256),
                         timeout=FETCH_TIMEOUT)
         if proc.returncode != 0:
-            lines = [l for l in (proc.stderr + proc.stdout).splitlines() if l.strip()]
+            lines = [line for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
             raise Untrusted("git fsck finds objects in the clone that are not what their ids say "
                             "or are missing (%s), so nothing it holds can be judged; %s"
                             % (shown(b" | ".join(lines[:3]) or b"no message"),

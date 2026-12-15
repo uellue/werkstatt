@@ -2,7 +2,7 @@
 
 ## 1. Measure
 
-- [x] 1.1 ruff 0.17.6 (lint, defaults) and gitleaks 8.30.1 on Werkstatt: 378 ruff findings, two gitleaks matches of `generic-api-key`, both harmless (`design.md`, "ruff's findings")
+- [x] 1.1 ruff 0.17.6 (lint, defaults) and gitleaks 8.30.1 on Werkstatt: 378 ruff findings, two gitleaks matches of `generic-api-key`, both harmless; then the narrow set the principal chose (`E4`, `E7`, `E9`, `F`): 32 findings (`E741` 21, `E702` 7, `E701` 2, `E731` 2), all fixed (`design.md`, "ruff's findings")
 - [x] 1.2 The tracked Python scripts without `.py`: `identify` classifies each as `python` (52 files in all)
 - [ ] 1.3 Time `pre-commit run --all-files` on GitHub's runner (in the build machine: about 2 s once the hook repositories are cached)
 

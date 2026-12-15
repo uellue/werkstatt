@@ -315,9 +315,9 @@ class PlacingStep(Scratch):
         out = self.place()
         text = self.read("etc/claude-code/CLAUDE.md")
         lines = text.splitlines()
-        start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
-        self.assertEqual([l for l in lines if l.startswith("## Werkstatt's own lines")], [lines[4]])
-        self.assertEqual([l for l in lines if l.startswith("### 10-werkstatt.md")], ["### 10-werkstatt.md"])
+        start = lines.index(next(line for line in lines if line.startswith("## The repository's rules")))
+        self.assertEqual([line for line in lines if line.startswith("## Werkstatt's own lines")], [lines[4]])
+        self.assertEqual([line for line in lines if line.startswith("### 10-werkstatt.md")], ["### 10-werkstatt.md"])
         self.assert_no_heading(lines[start + 1:])
         self.assertIn("##### Werkstatt's own lines", text)
         self.assertIn("#### a shell comment", lines)
@@ -361,11 +361,11 @@ class PlacingStep(Scratch):
         commit_files(self.upstream, {"CLAUDE.md": "Intro.\n\n" + "\n\n".join(cases) + "\n"}, "headings")
         self.place()
         lines = self.read("etc/claude-code/CLAUDE.md").split("\n")
-        start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
-        self.assertEqual(sum(1 for l in lines if l.startswith("## ")), 4)
+        start = lines.index(next(line for line in lines if line.startswith("## The repository's rules")))
+        self.assertEqual(sum(1 for line in lines if line.startswith("## ")), 4)
         fragments = sorted(n for n in os.listdir(os.path.join(self.tree, "enrolment", "instructions.d"))
                            if n.endswith(".md"))
-        self.assertEqual([l for l in lines if l.startswith("### ")], ["### " + n for n in fragments])
+        self.assertEqual([line for line in lines if line.startswith("### ")], ["### " + n for n in fragments])
         self.assert_no_heading(lines[start + 1:])
 
     def test_every_at_path_is_reported(self):
@@ -1223,7 +1223,7 @@ class TwoRepositories(Scratch):
         self.assertIn("##### Werkstatt's own lines", lines[start:])
         fragments = sorted(n for n in os.listdir(os.path.join(self.tree, "enrolment", "instructions.d"))
                            if n.endswith(".md"))
-        self.assertEqual([l for l in lines if l.startswith("### ")], ["### " + n for n in fragments])
+        self.assertEqual([line for line in lines if line.startswith("### ")], ["### " + n for n in fragments])
 
     # Issue 69 (the principal, 2026-12-07: "No duplicate instructions loaded, incl when several repos are in play
     # ... For now we avoid actual duplication, i.e. two times the same instruction in the same file."): an

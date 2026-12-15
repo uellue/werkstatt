@@ -1159,7 +1159,8 @@ def read_board(argv, accounts_path, graphql, project_token, now):
     try:
         if graphql is gh_graphql:
             token = read_project_token(project_token or PROJECT_TOKEN)
-            graphql = lambda query, variables: gh_graphql(query, variables, token=token)
+            def graphql(query, variables):
+                return gh_graphql(query, variables, token=token)
         viewer, viewer_id, items = fetch_board(owner, number, graphql)
         if viewer_id in accounts:
             raise Failed(f"the token belongs to {escaped(viewer)} (account {viewer_id}), which the list of the "

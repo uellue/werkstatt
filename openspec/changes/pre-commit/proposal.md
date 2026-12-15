@@ -5,11 +5,11 @@
 Built on the branch `pre-commit`, after the principal's answers on `uellue-bot/werkstatt#87` (2026-12-09, confirmed 2026-12-15). What changes:
 
 - **pre-commit** runs the checks of `.pre-commit-config.yaml` on the staged files before each commit (`.githooks/pre-commit`, switched on with `git config core.hooksPath .githooks` like the `pre-push` hook), and on every tracked file as the first part of `check.sh`. `check.sh` fails, saying what to install, without pre-commit, gitleaks or shellcheck.
-- **ruff** checks Python with its default rules; `ruff.toml` leaves out a few, each with its reason. What ruff found was fixed in a commit of its own. The formatter (`ruff format`) is not switched on yet: it comes in a separate commit later (`tasks.md`, 3.1).
+- **ruff** checks Python with pyflakes and pycodestyle's error classes (`E4`, `E7`, `E9`, `F`), as the question described the defaults; rules are added when a case asks for them. What ruff found was fixed in a commit of its own. The formatter (`ruff format`) is not switched on yet: it comes in a separate commit later (`tasks.md`, 3.1).
 - **gitleaks** finds secrets with a known shape in the staged changes and in every commit of the branch; `tools/check_private_data.py` keeps the denylist, private IPv4 addresses and the push check, and gives its token patterns to gitleaks.
 - In an **agent machine**, the enrolment installs pre-commit and gitleaks and switches on the hooks of each checkout.
 
-What you must decide: the open questions at the end of `design.md` (above all whether ruff's default rules, broader in ruff 0.17 than in the proposal, stay as built), and the CI workflow change, which the bot's token cannot push: it is handed over as a patch.
+What you must decide: the open questions at the end of `design.md`, and the CI workflow change, which the bot's token cannot push: it is handed over as a patch.
 
 What changes for you: a commit can be refused for style, a syntax error or a secret, in a checkout where the hooks are switched on; `check.sh` needs pre-commit and gitleaks, and its first run downloads the hook repositories from GitHub and ruff from PyPI.
 
@@ -51,7 +51,6 @@ The manager (`design/stakeholders.md`), whose agents should catch slips before a
 
 ### Premises nobody confirmed
 
-- That ruff 0.17's default rules are what the principal agreed to: the question described them as "pyflakes and part of pycodestyle", which was ruff's default set before; ruff 0.17's is broader (`design.md`, open question 1).
 - That agent machines and CI may reach PyPI and GitHub at install and at pre-commit's first run.
 
 ### Behaviour towards the user

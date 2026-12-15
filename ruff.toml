@@ -1,29 +1,11 @@
-# ruff, run by pre-commit (.pre-commit-config.yaml): its default rules, adjusted where a case asks
-# (change pre-commit, Q3). Each rule left out below says why; a finding of another rule is fixed.
+# ruff, run by pre-commit (.pre-commit-config.yaml): pyflakes (F) and the error classes of
+# pycodestyle that ruff's classic defaults hold (E4, E7, E9), as proposed to the principal (change
+# pre-commit, Q3: "Yes, we adjust as needed"; item 157 of 2026-12-15: "let's run with that and
+# adjust if needed"). A rule is added when a concrete case asks for it.
 # Python 3.9 is the oldest Python of the supported families (change distros).
 target-version = "py39"
 # A frozen record: its scripts are kept as they ran (design/README.md)
 extend-exclude = ["design/record"]
 
 [lint]
-ignore = [
-    "UP031",    # % formatting: 142 places, most in the texts bin/werkstatt-update builds; rewriting them is no fix
-    "ISC004",   # long strings in a list, wrapped by implicit concatenation: every case is meant
-    "PLW1510",  # subprocess.run without check=: the code reads the returncode itself
-    "RUF059",   # an unpacked name that is not used: it says what the call returns
-    "BLE001",   # catching Exception: the hooks that must not stop a session do it on purpose, each with a comment
-]
-
-[lint.per-file-ignores]
-"tests/**" = [
-    "B023",     # a lambda given to change_state, which calls it at once, inside the loop
-    "PLE2502",  # control characters are the input of the tests that check they are escaped
-    "PLW1509",  # preexec_fn in a test that starts no thread
-    "RUF012",   # class attributes the tests only read
-    "RUF015",   # [...][0]: in a test, an IndexError is as good a failure as StopIteration
-    "SIM117",   # nested with, one per context the test sets up
-]
-# ValueError for an event that is not a JSON object: the caller catches ValueError
-"enrolment/reading-helper/werkstatt-reading-guard" = ["TRY004"]
-# The log file stays open from start to close of the object that writes it
-"enrolment/disponent/disponent-start" = ["SIM115"]
+select = ["E4", "E7", "E9", "F"]
