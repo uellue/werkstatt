@@ -4042,4 +4042,65 @@ An agent session in the agent machine `kontor` filed uellue-bot/devvm#32: an age
 
 - `design.md`: the line on shared folders between an agent's machine and the workstation (393, 396).
 
-The next free item number is 400.
+## Round 142, 2026-12-15: the reading helper, pre-commit, shared folders, a setuid gap
+
+Written by the session in the agent machine `werkstatt-dev`. Not reviewed by a person as a text.
+
+### What happened
+
+The principal answered the session's open items of the afternoon: the push check's rule for commits other remotes have (uellue-bot/werkstatt#86), the build of pre-commit (#87), the reading helper's quote marks and attachments (#118, #119), and the design draft for named shared folders (uellue-bot/devvm#32). The draft found a possible gap that a probe in a throwaway VM confirmed: root in a devvm VM with a writable shared folder (virtiofs, served by a root virtiofsd without id mapping) can create a setuid-root file in the host user's folder.
+
+### The principal's words
+
+> 400 141 I think you can go with your lean here We adjust if we encounter issues in practice.
+
+> 401 147 yes, 148 let's test quickly with Werkstatt, but not leave it dangling for devvm and skills
+
+> 402 153 yes let's drop for now and see where in reality we may want to widen the permission/grant.
+> 154 I'd say this is part of a wider requirement to work in private repos. Didn't we have an issue for this? Perhaps append this there as a specific requirement to support?
+> 155 yes exactly
+> 156 yes!
+> 157 let's run with that and adjust if needed.
+
+> 403 I like bodyHTML as a cross check, let's include it if it is not too expensive. That may already be enough
+
+> 404 160 stdlib is fine, go ahead
+
+> 405 159 uploaded videos not appearing sounds fine for now. We revisit once we encounter a case where the agent is supposed to interact with a video.
+
+> 406 2 yes!
+> 3 yes, good call!
+> 4 yes sounds good. Otehrwise better rebuild from scratch.
+> 5 hmm I like how simple it is, but it is also different from how it is done e.g. with Docker. I do like the idea of a "default mount location" for shared folders, generally like gvfs does it, so that a user doesn't always have to specify the mount point. A user should know where a host folder appears in the guest, surely. That info should be included when listing shared folders. Is somewhere below /run sensible, following gvfs?
+> 6 let's roll with that for now
+> 7 let's not make it too busy, not too many users yet. Let's just change the behavior.
+> 8 sounds sensible!
+> 162 Good catch! Yes let's fix that here. I think no need for a note as long as we address this here now. Also, not too critical IMO since one first needs to compromise a VM.
+
+> 407 ...btw 162 probably should also be implemented for docker and podman, as far as that is possible?
+
+> 408 163 yes why not!
+
+> 409 167 c then b, 168 warn, 169 I'd state it openly.
+
+(The numbers 400 to 409 are added here; the others are the chat's items. In 406, 2 to 8 are the open questions of the draft `design/shares-draft.md` on devvm's branch `shares`.)
+
+### Read for its form
+
+- **400 (141): the push check keeps decision 12 of the change `fast-check`:** a commit that only another remote has counts as new; the fetch hint of uellue/werkstatt#24 is the fix of #86's comment 7.
+- **401 (147, 148): `ruff format` comes as a last commit after the other open pull requests; pre-commit is tried in Werkstatt first, then brought to devvm and skills** (uellue-bot/devvm#34, uellue-bot/skills#40).
+- **402 (153 to 157): attachments:** no override from the chat for now (a hook on the principal's prompt also fires on a subagent's report); no token for private repositories, which becomes a requirement of #29; every attachment of the principal's own text, up to 100 MB; the narrow ruff rule set (`E4`, `E7`, `E9`, `F`).
+- **403, 404 (158, 160): the reading helper checks its quote marks against GitHub's rendering (`bodyHTML`), parsed with Python's standard library.**
+- **405 (159): an uploaded video of the principal's counts as data and is not saved** until an agent has to work with a video.
+- **406 (draft questions 2 to 8, 161, 162): named shared folders** come only from `--share` and `devvm share`, not from `DEVVM_MOUNTS` (2); `/`, the home folder and folders holding `~/.ssh` or devvm's or Werkstatt's settings are refused (3); re-creating happens inside `share` only, otherwise one rebuilds from scratch (4); Enter goes on at the question before stopping the machine (6); the read-only default changes without a note at `create` (7); the committed image is not squashed at first, with a warning above 100 layers (8). The setuid gap is fixed now, in devvm, without a separate record (161, 162); the principal rates it "not too critical ... since one first needs to compromise a VM".
+- **406, 408 (5, 163): a shared folder appears in the guest at a default place, `/mnt/host/<name>`,** which listing the folders shows; the principal had asked whether a place below `/run` (as gvfs does) fits; the session advised against it (emptied at every boot).
+- **407: the setuid fix covers Docker and Podman machines too, as far as each backend allows.** Rootless Podman maps root in the machine to a subordinate id of the user and is safe as it is; Docker has no id mapping per container, so `create` refuses a writable shared folder there unless Docker maps ids.
+- **409 (167 to 169): for libvirt VMs no released libvirt maps the ids of a virtiofs share under `qemu:///system`** (virtiofsd refuses its id map when it runs as root, and libvirt runs it as root). So for now `create` and `start` warn about a writable shared folder (c), and libvirt is asked upstream to map ids for a privileged virtiofsd; later devvm runs virtiofsd itself, unprivileged, as its own piece (b). `start` of an older Docker machine with a writable folder warns instead of refusing (168). The gap is stated openly in devvm's requirements and README (169).
+
+### Done
+
+- Werkstatt: #86 commented (400); uellue-bot/devvm#34 and uellue-bot/skills#40 filed (401); #29 commented (402, 154); the reading helper's branch `read-attachments` with the cross-check (403, 404), uellue/werkstatt#27; pre-commit merged as uellue/werkstatt#26 with the narrow rule set (402, 157).
+- devvm: the setuid fix in progress on the branch `virtiofs-idmap` (162, 407); `design/shares-draft.md` on the branch `shares` to be updated with 406 and 408.
+- `design/README.md`: the collection holds rounds 1 to 142.
+
+The next free item number is 410.
