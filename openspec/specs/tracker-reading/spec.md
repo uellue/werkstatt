@@ -81,11 +81,13 @@ Where the thread's timeline holds the deletion of a comment of the principal's, 
 ### Requirement: Parts of the principal's text that are not their words are data
 Within a text of the principal's the helper SHALL mark quoted lines and text the browser does not show as data, and SHALL print the whole text as data when it carries the mark of an agent's draft. Source: [D 44: 111] (the three additions).
 
+A line without ">" right after a quoted line SHALL be marked as quoted only where GitHub shows it in the quote: after a quoted paragraph or list item (Markdown's lazy continuation), not after a quoted code block, heading, thematic break or empty quoted line. Where the helper cannot tell, it SHALL take a quoted line for a paragraph's and later indentation in the quote for a list item's: a line with a tab in its indentation, a quoted line it shows as hidden, a line that GitHub reads whole but the helper prints as several (at a line separator, a form feed or the like). After an unclosed code fence, and in a quote that holds a "<", the quote SHALL not end before the next blank line. Source: uellue-bot/werkstatt#118; the principal confirmed on 2026-12-15 that GitHub shows their answer in uellue-bot/werkstatt#87, comment 2, outside the quote.
+
+An element that GitHub's HTML parser does not close at the end of a quote (applet, marquee, object, select, table, template), opened in a quote and not closed in it, SHALL make every later line of the text quoted, past blank lines, as GitHub shows them in the quote. A closing tag SHALL count only on a quoted line, or a line of a `<blockquote>` element, that holds no code, no backslash and no other markup than plain tags, and only until a line in the quote ends within a tag or holds a backtick, or, with such an element open, the quote may have ended (a line in it without ">", or a quoted line with fewer ">" than the quote held). An opening tag, a quote or a `<blockquote>` that the helper shows as hidden SHALL count, since GitHub may not take it for a comment. Source: uellue-bot/werkstatt#119; the principal's answer there on 2026-12-15 ("Yes, go with your lean here!").
+
 #### Scenario: A quote in the principal's comment (assumed)
 - **WHEN** the principal's comment quotes two lines of another comment and adds "yes"
 - **THEN** the quoted lines carry the mark for data and "yes" the mark of the principal's
-
-A line without ">" right after a quoted line SHALL be marked as quoted only where GitHub shows it in the quote: after a quoted paragraph or list item (Markdown's lazy continuation), not after a quoted code block, heading, thematic break or empty quoted line. Where the helper cannot tell (an unclosed code fence, a tab in the indentation, a "<" in the quote), the line SHALL stay quoted until the next blank line. Source: uellue-bot/werkstatt#118; the principal confirmed on 2026-12-15 that GitHub shows their answer in uellue-bot/werkstatt#87, comment 2, outside the quote.
 
 #### Scenario: An answer after a quoted code block (uellue-bot/werkstatt#87)
 - **WHEN** the principal's comment quotes a question whose last quoted line is indented as code, and the next line, without ">", answers it
@@ -94,6 +96,14 @@ A line without ">" right after a quoted line SHALL be marked as quoted only wher
 #### Scenario: A line carried into a quoted paragraph (assumed)
 - **WHEN** a line without ">" follows a quoted paragraph or list item directly
 - **THEN** it carries the mark for a quote, as GitHub shows it in the quote
+
+#### Scenario: A line separator after a quoted heading (assumed)
+- **WHEN** a quoted heading is followed, on the same line for GitHub, by a line separator or a form feed and more text
+- **THEN** the text after it carries the mark for a quote, as does a line without ">" after it
+
+#### Scenario: An unclosed table in a quote (uellue-bot/werkstatt#119)
+- **WHEN** the principal's comment quotes `<table>` without its closing tag, and after a blank line answers "yes"
+- **THEN** "yes" carries the mark for a quote, as GitHub shows it in the quote; with `</table>` in the quote, it carries the mark of the principal's
 
 #### Scenario: A draft the principal posted (assumed)
 - **WHEN** a text by the principal carries the mark of an agent's draft

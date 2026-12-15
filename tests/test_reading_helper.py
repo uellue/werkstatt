@@ -455,8 +455,8 @@ class Parts(Reading):
         self.assertIn("[principal] no", section)
 
     # uellue-bot/werkstatt#118: a line without ">" continues a quote only after a quoted paragraph, as on
-    # GitHub (CommonMark's lazy continuation). Each case below was checked with GitHub's renderer
-    # (gh api markdown, 2026-12-15).
+    # GitHub (CommonMark's lazy continuation). Each case below was checked with GitHub's renderer as it
+    # renders comments (gh api markdown -f mode=gfm, 2026-12-15).
 
     def test_issue_118_an_answer_after_a_quoted_indented_code_block(self):
         # uellue-bot/werkstatt#87, comment 2, shortened; the principal confirmed GitHub shows the answer
@@ -479,26 +479,93 @@ class Parts(Reading):
 
     def test_issue_118_a_line_after_a_quoted_block_that_is_no_paragraph(self):
         for body in ("> ```\n> code\n> ```\nyes", "> ~~~~\n> ```\n> ~~~~\nyes", "> # Deploy?\nyes",
-                     "> Deploy?\n> ***\nyes", "> Deploy?\n>\nyes", "> >     code\nyes"):
+                     "> Deploy?\n> ***\nyes", "> Deploy?\n>\nyes", "> >     code\nyes", "> ``` a`b\n> # h\nyes"):
             with self.subTest(body=body):
                 out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
                 self.assertIn("[principal] yes", self.section(out, "comment 1"))
 
+    def test_issue_118_a_line_github_shows_in_the_quote_after_a_tab_or_a_line_separator(self):
+        # Review of the first fix, findings 1 to 3: a list item after a tab; a line separator, form feed
+        # and the like that GitHub keeps within one line; "<!--" that GitHub does not take for a comment.
+        for body in (">\t- foo\n>\n>     bar\nLAZY", "> \t- foo\n>\n>     bar\nLAZY", ">\t1. foo\n>\n>      bar\nLAZY",
+                     "> >\t- foo\n> >\n> >     bar\nLAZY", "> ***\N{LINE SEPARATOR}LAZY", "> # h\N{LINE SEPARATOR}LAZY",
+                     ">\N{LINE SEPARATOR}LAZY", ">\x0cLAZY", "> foo\n>\x0cLAZY", "> ---\x85LAZY", "> # h\x1cLAZY",
+                     ">     code\N{PARAGRAPH SEPARATOR}LAZY", "> ```\n> x\n> ```\N{LINE SEPARATOR}LAZY",
+                     "> foo\N{LINE SEPARATOR}> # h\nLAZY", "> # h <!--\n> x -->\nLAZY", "> ***<!--\n> x -->\nLAZY",
+                     "> # h `<!--`\n> x `-->`\nLAZY"):
+            with self.subTest(body=ascii(body)):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertTrue(any(line.startswith("[data: quote] ") and "LAZY" in line
+                                    for line in self.section(out, "comment 1")), out)
+                self.assertNoPrincipal(out)
+
+    def test_issue_118_a_quote_marker_after_a_line_separator_starts_no_quote(self):
+        # GitHub reads "yes", U+2028 and "> no" as one line of a paragraph.
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "yes\N{LINE SEPARATOR}> no")])))
+        section = self.section(out, "comment 1")
+        self.assertIn("[principal] yes", section)
+        self.assertIn("[principal] > no", section)
+
     def test_issue_118_a_line_after_an_unclosed_fence_in_a_quote_stays_quoted(self):
         # GitHub ends the quote here; the helper keeps the line quoted, since where unsure, a line
-        # counts as a quote (uellue-bot/werkstatt#118).
-        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "> ```\n> Deploy?\nLAZY")])))
-        self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
-        self.assertNoPrincipal(out)
-
-    def test_issue_118_a_quote_with_html_is_not_ended_early(self):
-        # GitHub moves what follows an unclosed tag into the quote, after code and headings too.
-        for body in ("> foo <div>\n>\n>     code\nLAZY", "> # Title <div>\nLAZY", "> <div>\n>     x\nLAZY",
-                     "> <div>Deploy?</div>\nLAZY"):
+        # counts as a quote (uellue-bot/werkstatt#118). A closing fence must be as long as the opening
+        # one and of the same character.
+        for body in ("> ```\n> Deploy?\nLAZY", "> ````\n> x\n> ```\nLAZY", "> ```\n> x\n> ~~~\nLAZY"):
             with self.subTest(body=body):
                 out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
                 self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
                 self.assertNoPrincipal(out)
+
+    def test_issue_118_a_quote_with_html_is_not_ended_early(self):
+        # GitHub ends these quotes before LAZY; the helper keeps it quoted until the next blank line,
+        # since an unclosed tag can carry what follows into the quote (see the #119 tests).
+        for body in ("> foo <div>\n>\n>     code\nLAZY", "> # Title <div>\nLAZY", "> <div>\n>     x\nLAZY",
+                     "> <div>Deploy?</div>\nLAZY", "> foo\n<b>\n> ***\nLAZY"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
+                self.assertNoPrincipal(out)
+
+    # uellue-bot/werkstatt#119: an element that GitHub's HTML parser does not close at the end of a quote
+    # (applet, marquee, object, select, table, template) keeps everything after it in the quote, also
+    # past blank lines and a later closing tag outside the quote (gh api markdown -f mode=gfm, 2026-12-15).
+
+    def test_issue_119_an_unclosed_table_in_a_quote_carries_the_rest_into_it(self):
+        for body in ("> <table>\n\nLAZY", "> <TABLE>\n\nyes\n\n</table>\n\nLAZY", "> foo <table>\nLAZY",
+                     "> <table/>\n\nLAZY", "> <table\n> >\n\nLAZY", "> <table>\n> foo\n</table>\n\nLAZY",
+                     "> <table>\n> `</table>`\n\nLAZY", "> <table>\n>     </table>\n\nLAZY",
+                     "> <table>\n> <!-- </table> -->\n\nLAZY", "> > <table>\n\nLAZY", "- > <table>\n\nLAZY",
+                     "<blockquote><table>\n</blockquote>\n\nLAZY",
+                     "> <applet>\n\nLAZY", "> <marquee>\n\nLAZY", "> <object>\n\nLAZY", "> <select>\n\nLAZY",
+                     "> <template>\n\nLAZY", "> <table\n> </table>\n\nLAZY", "> <table>\n> </template>\nfoo\n\nLAZY",
+                     "> <!--\n<blockquote>\n> <!-- c -->\n\nLAZY",
+                     "> <table>\n>\n> ```\n> </table>\n> ```\n\nLAZY", "> <table>\n>\n> ~~~\n> </table>\n> ~~~\n\nLAZY", "> foo <table> `\n> x </table>\N{LINE SEPARATOR}`\n\nLAZY",
+                     "> # h <!-- <table>\n-->\n\nLAZY", "> ***\N{LINE SEPARATOR}foo\nLAZY",
+                     "> foo <table> `x\n> a </table>\n> y`\n\nLAZY", "> foo <table>\n> \\</table>\n\nLAZY",
+                     "> > foo\n> foo <table>\n> <!-- c -->\n> </table>\n\nLAZY",
+                     "> <marquee>\n> </table>\n</table>\n> foo\n> </marquee>\n\nLAZY"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
+                # A blank line keeps the mark of the text's author.
+                self.assertEqual([line for line in out.splitlines() if line.startswith("[principal]")
+                                  and line.strip() != "[principal]"], [])
+
+    def test_a_quote_the_helper_takes_for_a_comment(self):
+        # Review of uellue-bot/werkstatt#118, finding 6: GitHub ends the paragraph at "> # h", so "<!--"
+        # opens no comment there and LAZY is in the quote; a quoted line the helper hides counts as unsure.
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "foo <!--\n> # h\n> x -->\nLAZY")])))
+        section = self.section(out, "comment 1")
+        self.assertIn("[data: quote] LAZY", section)
+        self.assertIn("[principal] foo ", section)
+
+    def test_issue_119_a_line_after_a_closed_table_or_another_tag_in_a_quote(self):
+        for body in ("> <table>\n> </table>\n\nyes", "> <TABLE>\n> </Table >\n\nyes",
+                     "> <table><tr><td>a</td></tr></table>\n\nyes", "> <table>\n> <tr><td>a</td></tr>\n> </table>\n\nyes",
+                     "> <div>\n\nyes", "> <details>\n\nyes", "<blockquote>\n<table>\n</table>\n</blockquote>\n\nyes"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[principal] yes", self.section(out, "comment 1"))
 
     def test_a_quote_after_a_list_marker_or_indentation(self):
         # Review of piece 4, point 1: Markdown renders these as quotes, so they are someone else's words.
