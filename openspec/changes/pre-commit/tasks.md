@@ -20,4 +20,4 @@
 
 ## 3. Later
 
-- [ ] 3.1 The formatter (Q4), as the last commit, after the two open pull requests it would conflict with are merged: add the hook `ruff-format` of ruff-pre-commit to `.pre-commit-config.yaml`, run `pre-commit run ruff-format --all-files` once and commit the rewrite on its own; measure the changed lines first (`ruff format --diff`). Whether it derails agents is observed in an issue on `uellue-bot/skills`.
+- [x] 3.1 The formatter (Q4), as the last commit, after the two open pull requests it would conflict with are merged: add the hook `ruff-format` of ruff-pre-commit to `.pre-commit-config.yaml`, run `pre-commit run ruff-format --all-files` once and commit the rewrite on its own; measure the changed lines first (`ruff format --diff`). Whether it derails agents is observed in an issue on `uellue-bot/skills`. Done 2026-12-15 with `line-length = 110` (measured: ruff's 88 would change about 10,900 lines, 110 about 6,300; the principal: "line length 110 sounds about right"); 46 files rewritten; `.git-blame-ignore-revs` names the rewrite; watched in uellue-bot/skills#38.

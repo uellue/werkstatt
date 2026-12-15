@@ -16,6 +16,8 @@ repos:
     rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
     hooks:
       - id: ruff-check
+      # One style for every Python file, whoever wrote it (change pre-commit, Q4)
+      - id: ruff-format
   - repo: local
     hooks:
       # Not check-ast of pre-commit-hooks: tools/check_compile.py also refuses syntax newer than Python 3.9,
