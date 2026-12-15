@@ -1,36 +1,37 @@
-"""Refuse what would publish private data: tokens, private keys, private IPv4 addresses, denylisted text.
+"""Refuse what would publish private data: private IPv4 addresses and denylisted text.
+
+Secrets with a known shape (tokens, keys) are gitleaks's: check.sh and the commit hook run it through
+pre-commit (.pre-commit-config.yaml). Texts that are posted pass no such check, so --files runs gitleaks too.
 
 Usage:
   python3 tools/check_private_data.py            every file git tracks (check.sh runs it this way)
   python3 tools/check_private_data.py --push=REMOTE   what a push to REMOTE would publish, from the lines git
                                                  hands a pre-push hook on standard input (.githooks/pre-push)
-  python3 tools/check_private_data.py --files FILE...   texts before they are posted (an issue, a comment)
+  python3 tools/check_private_data.py --files FILE...   texts before they are posted (an issue, a comment), and
+                                                 with gitleaks, which must be installed, for secrets
 
 In --push, it checks each new commit's author, committer, message, the names of the files it adds or changes
 and its added lines; an annotated tag's header and message; a pushed blob's lines. Commits that a branch of
 REMOTE already reaches are not checked again.
-Besides the general patterns below, each line of the local denylist .git/info/denylist is a Python regular
+Besides the general pattern below, each line of the local denylist .git/info/denylist is a Python regular
 expression whose matches are refused (# starts a comment). The denylist is never committed: it names what
 must not become public, such as people's names or internal host names.
 
 A finding names the file (or commit), the line and the kind, never the value; a file name that is itself a
 finding is named by its number. Exit status: 0 nothing found,
 1 findings, 2 the check could not run. The override is a person's decision: git push --no-verify.
-Standard library only.
+Standard library only, and the gitleaks program for --files.
 """
 import argparse
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
-# Token shapes at their real lengths, so that the short fakes the tests use do not count.
 PATTERNS = [
-    ("GitHub token", re.compile(r"github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}|\bgh[pousr]_[A-Za-z0-9]{36}\b")),
-    ("Anthropic key", re.compile(r"\bsk-ant-[a-z]+[0-9]{2}-[A-Za-z0-9_-]{80,}")),
-    ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("JSON web token", re.compile(r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}")),
-    ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----")),
     # Not the networks every virtual machine sees: libvirt's default network 192.168.122.0/24 and QEMU's user
     # network 10.0.2.0/24 (devvm's provisioning and the skills repository's VM notes name them).
     ("private IPv4 address", re.compile(
@@ -108,6 +109,28 @@ def file_lines(paths):
                     yield f"{path}:{number}", text
         except OSError as e:
             raise CannotCheck(f"{path}: {e}") from e
+
+
+def gitleaks_findings(paths):
+    """Each secret gitleaks finds in the files, as "FILE:LINE: a secret (gitleaks rule RULE)", never the value."""
+    gitleaks = shutil.which("gitleaks")
+    if not gitleaks:
+        raise CannotCheck("gitleaks is not installed, so the secrets in the files cannot be checked. Install it as "
+                          "enrolment/installs of Werkstatt names it (the gitleaks= line)")
+    findings = []
+    with tempfile.TemporaryDirectory() as tmp:
+        report = os.path.join(tmp, "report.json")
+        for path in paths:
+            p = subprocess.run([gitleaks, "dir", "--no-banner", "--redact", "--log-level", "error", "--exit-code", "0",
+                                "--report-format", "json", "--report-path", report, "--", path],
+                               capture_output=True, check=False)
+            if p.returncode != 0:  # its output is not shown: it may quote the file
+                raise CannotCheck(f"gitleaks could not check {path} (status {p.returncode})")
+            with open(report, encoding="utf-8") as f:
+                found = json.load(f)
+            findings += [f"{path}:{item.get('StartLine')}: a secret (gitleaks rule {item.get('RuleID')})"
+                         for item in found]
+    return findings
 
 
 def git_bytes(*args):
@@ -220,6 +243,8 @@ def main(argv):
         else:
             lines = tracked_lines(denylist)
         findings = [f"{place}: {kind}" for place, text in lines for kind in kinds(text, denylist)]
+        if args.files:
+            findings += gitleaks_findings(args.files)
     except CannotCheck as e:
         print(f"check_private_data: cannot check: {e}", file=sys.stderr)
         return 2
