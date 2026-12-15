@@ -544,6 +544,19 @@ class Init(Base):
         self.assertIn("candidate", said)
         self.assertIn("https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID", said)
 
+    def test_enter_writes_at_the_confirmation(self):
+        # [D 141: 395, 398]: Enter means yes at a step the person started
+        s = self.init({"init": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[init\][^\n]*\[Y/n\] ")
+        self.assertTrue(os.path.exists(os.path.join(self.conf, "site.env")))
+
+    def test_the_end_of_input_at_the_confirmation_writes_nothing(self):
+        s = self.init(stop_at="init")
+        self.assertEqual(s.status, 1, s.out)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
@@ -675,6 +688,14 @@ class InitWithoutTheirGh(Base):
         self.assertNotIn("init", s.asked)
         for name in ("bot-token", "site.env", "enrol-params"):
             self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertIn("Nothing was written", s.out)
+
+    def test_enter_at_the_confirmation_stops(self):
+        # [D 141: 398]: the account that counts as the principal's stays Enter = no
+        s = self.typed({"principal": ""})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("init", s.asked)
+        self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertIn("Nothing was written", s.out)
 
     def test_github_cannot_be_asked(self):
@@ -1163,6 +1184,37 @@ class Steps(Base):
             self.assertIn("werkstatt create -n agent-1", s.last_lines())
             self.assertIn("exists", s.last_lines())
 
+    def test_enter_goes_on_at_each_step(self):
+        # [D 141: 395, 398]: Enter means yes at a step the person started, shown [Y/n]
+        steps = [n for n in CREATE_ORDER[STEPS_FROM:] if n != "token"]
+        s = self.create({name: "" for name in steps})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER)
+        for name in steps:
+            self.assertRegex(s.out, rf"\[{name}[^\]]*\][^\n]*\[Y/n\] ", name)
+        self.assertIn("agent-1", self.state()["vms"])
+
+    def test_the_end_of_input_at_each_step_stops_there(self):
+        for i, name in enumerate(CREATE_ORDER[STEPS_FROM:], STEPS_FROM):
+            if name == "token":
+                continue
+            self.set_state(base_state())
+            s = self.create(stop_at=name)
+            self.assertEqual(s.status, 1, f"{name}: {s.out}")
+            self.assertEqual(s.asked, CREATE_ORDER[:i + 1], name)
+            self.assertIn("werkstatt create -n agent-1", s.last_lines())
+
+    def test_enter_keeps_a_limit_found(self):
+        # [D 141: 398]: setting a new token limit stays Enter = no
+        self.change_state(lambda st: st["repos"].update({"egg-bot/project": {
+            "id": 2000, "owner": "egg-bot", "name": "project", "fork": True, "parent": "me/project",
+            "has_issues": True, "collaborators": ["me"], "labels": ["idea"],
+            "limit": {"limit": "collaborators_only", "expires_at": "2027-05-01T00:00:00Z"}}}))
+        s = self.create({"limit": "", "token": ""})
+        self.assertRegex(s.out, r"\[limit egg-bot/project\] Set a new limit[^\n]*\[y/N\] ")
+        self.assertIn("The current limit stays", s.out)
+        self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
+
     def test_found_done(self):
         def done(st):
             st["repos"]["egg-bot/project"] = {"id": 2000, "owner": "egg-bot", "name": "project", "fork": True,
@@ -1193,7 +1245,7 @@ class Steps(Base):
         # way. I thought it was picking up an issue to implement.")
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
-        question = re.search(r"\[label egg-bot/project\][^\n]*?\[y/N\] ", s.out).group(0)
+        question = re.search(r"\[label egg-bot/project\][^\n]*?\[Y/n\] ", s.out).group(0)
         for words in ('the label "idea"', "egg-bot/project", "parking ideas", "no issue is opened", "as egg-bot"):
             self.assertIn(words, question)
 
@@ -1677,10 +1729,11 @@ class Token(Base):
         self.assertNotIn("lacks", s.out)
         self.assertIn("Not checked:", s.out[:s.out.index("[token-permissions]")])
         self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], token)
-        # Enter stops before the machine is made; the token is not sent
+        # Enter stops before the machine is made; the token is not sent ([D 141: 398]: Enter = no here)
         self.set_state(saved)
         s = self.create({"token": token, "token-permissions": ""})
         self.assertEqual(s.status, 1, s.out)
+        self.assertRegex(s.out, r"\[token-permissions\][^\n]*\[y/N\] ")
         self.assertIn("Stopped at [token-permissions]", s.out)
         self.assertNotIn("machine", s.asked)
         self.assertEqual([r["args"] for r in self.calls("devvm")][-1], ["-n", "agent-1", "status"])
