@@ -3,6 +3,7 @@
 Each kind of failure below must fail the check. Scenarios cited are those of
 openspec/changes/fast-check/specs/repository-check/spec.md.
 """
+
 import os
 import shutil
 import signal
@@ -59,9 +60,13 @@ def run_on(modules, *args, good=True):
         began = time.monotonic()
         try:
             # Output to a file, not a pipe: a worker left behind would keep a pipe open
-            p = subprocess.Popen([sys.executable, "-I", RUNNER, "--start", start, "-j", "2", "--done-fd", str(write),
-                                  *args], pass_fds=(write,), stdout=out, stderr=subprocess.STDOUT,
-                                 start_new_session=True)
+            p = subprocess.Popen(
+                [sys.executable, "-I", RUNNER, "--start", start, "-j", "2", "--done-fd", str(write), *args],
+                pass_fds=(write,),
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
         finally:
             os.close(write)
         try:
@@ -72,7 +77,7 @@ def run_on(modules, *args, good=True):
             try:
                 while chunk := os.read(read, 100):
                     marker += chunk
-            except BlockingIOError:   # no end of file: a process the runner left behind holds the descriptor
+            except BlockingIOError:  # no end of file: a process the runner left behind holds the descriptor
                 marker += b"(held open)"
         finally:
             os.close(read)
@@ -94,21 +99,33 @@ class Failures(unittest.TestCase):
         self.assertEqual(run.marker, "", run.out)
 
     def test_a_failing_assert(self):
-        run = run_on({"test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        self.assertEqual(1, 2)\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        self.assertEqual(1, 2)\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("FAIL: test_bad.T.test_a", run.out)
 
     def test_an_error_in_setupclass(self):
-        run = run_on({"test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
-                                     "    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('egg')\n"
-                                     "    def test_a(self):\n        pass\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
+                "    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('egg')\n"
+                "    def test_a(self):\n        pass\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("setUpClass (test_bad.T)", run.out)
 
     def test_an_error_in_setupmodule(self):
-        run = run_on({"test_bad.py": "import unittest\ndef setUpModule():\n    raise RuntimeError('egg')\n"
-                                     "class T(unittest.TestCase):\n    def test_a(self):\n        pass\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import unittest\ndef setUpModule():\n    raise RuntimeError('egg')\n"
+                "class T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("setUpModule (test_bad)", run.out)
 
@@ -118,13 +135,19 @@ class Failures(unittest.TestCase):
         self.assertIn("no_such_module_egg", run.out)
 
     def test_an_error_in_load_tests(self):
-        run = run_on({"test_bad.py": "def load_tests(loader, tests, pattern):\n    raise RuntimeError('egg')\n"})
+        run = run_on(
+            {"test_bad.py": "def load_tests(loader, tests, pattern):\n    raise RuntimeError('egg')\n"}
+        )
         self.assert_fails(run)
         self.assertIn("RuntimeError: egg", run.out)
 
     def test_an_unexpected_success(self):
-        run = run_on({"test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
-                                     "    @unittest.expectedFailure\n    def test_a(self):\n        pass\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
+                "    @unittest.expectedFailure\n    def test_a(self):\n        pass\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("UNEXPECTED SUCCESS: test_bad.T.test_a", run.out)
 
@@ -137,11 +160,15 @@ class Failures(unittest.TestCase):
 
     def test_a_test_that_ends_its_worker(self):
         # Scenario "A worker process dies"
-        run = run_on({"test_bad.py": "import os, unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        os._exit(0)\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import os, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        os._exit(0)\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("FAILED (a worker process died)", run.out)
-        unfinished = run.out[run.out.index("not finished"):]
+        unfinished = run.out[run.out.index("not finished") :]
         self.assertIn("test_bad.T.test_a", unfinished)
 
     def test_a_module_that_ends_the_runner_at_import(self):
@@ -153,29 +180,45 @@ class Failures(unittest.TestCase):
 
     def test_a_test_that_hangs(self):
         # Scenario "A test that hangs"
-        run = run_on({"test_bad.py": "import time, unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        time.sleep(600)\n"}, "-t", "10")
+        run = run_on(
+            {
+                "test_bad.py": "import time, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        time.sleep(600)\n"
+            },
+            "-t",
+            "10",
+        )
         self.assert_fails(run)
         self.assertLess(run.seconds, 40, run.out)
         self.assertIn("deadline of 10 s", run.out)
-        unfinished = run.out[run.out.index("not finished"):]
+        unfinished = run.out[run.out.index("not finished") :]
         self.assertIn("test_bad.T.test_a", unfinished)
         self.assertNotIn("test_good.Good.test_one", unfinished)
 
     def test_failures_before_the_deadline_are_shown(self):
         # Scenario "A test that hangs": what failed before is not lost
-        run = run_on({"test_bad.py": "import time, unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        self.assertEqual(1, 2)\n"
-                                     "    def test_b(self):\n        time.sleep(600)\n"}, "-t", "10")
+        run = run_on(
+            {
+                "test_bad.py": "import time, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        self.assertEqual(1, 2)\n"
+                "    def test_b(self):\n        time.sleep(600)\n"
+            },
+            "-t",
+            "10",
+        )
         self.assert_fails(run)
         self.assertIn("FAIL: test_bad.T.test_a", run.out)
         self.assertLess(run.out.index("FAIL: test_bad.T.test_a"), run.out.index("not finished"), run.out)
 
     def test_failures_before_a_worker_died_are_shown(self):
         # Scenario "A test ends its worker": what failed before is not lost
-        run = run_on({"test_bad.py": "import os, time, unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        self.assertEqual(1, 2)\n"
-                                     "    def test_b(self):\n        time.sleep(2)\n        os._exit(0)\n"})
+        run = run_on(
+            {
+                "test_bad.py": "import os, time, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        self.assertEqual(1, 2)\n"
+                "    def test_b(self):\n        time.sleep(2)\n        os._exit(0)\n"
+            }
+        )
         self.assert_fails(run)
         self.assertIn("FAIL: test_bad.T.test_a", run.out)
         self.assertLess(run.out.index("FAIL: test_bad.T.test_a"), run.out.index("not finished"), run.out)
@@ -191,8 +234,14 @@ class Failures(unittest.TestCase):
     def test_two_modules_that_hang_while_they_are_imported(self):
         # Scenario "The deadline cannot be caught": discovery takes the first stop for a module that
         # does not import and goes on to the next
-        run = run_on({"test_hang1.py": "import time\ntime.sleep(600)\n",
-                      "test_hang2.py": "import time\ntime.sleep(600)\n"}, "-t", "10")
+        run = run_on(
+            {
+                "test_hang1.py": "import time\ntime.sleep(600)\n",
+                "test_hang2.py": "import time\ntime.sleep(600)\n",
+            },
+            "-t",
+            "10",
+        )
         self.assert_fails(run)
         self.assertLess(run.seconds, 40, run.out)
         self.assertIn("deadline of 10 s passed", run.out)
@@ -200,8 +249,14 @@ class Failures(unittest.TestCase):
 
     def test_a_module_that_catches_the_deadline(self):
         # Scenario "The deadline cannot be caught"
-        run = run_on({"test_bad.py": "import time\nwhile True:\n    try:\n        time.sleep(600)\n"
-                                     "    except Exception:\n        pass\n"}, "-t", "10")
+        run = run_on(
+            {
+                "test_bad.py": "import time\nwhile True:\n    try:\n        time.sleep(600)\n"
+                "    except Exception:\n        pass\n"
+            },
+            "-t",
+            "10",
+        )
         self.assert_fails(run)
         self.assertLess(run.seconds, 40, run.out)
         self.assertIn("deadline of 10 s passed", run.out)
@@ -209,7 +264,6 @@ class Failures(unittest.TestCase):
 
 
 class Passing(unittest.TestCase):
-
     def test_a_passing_folder(self):
         # Scenario "Passing tests give the end marker"
         run = run_on({})
@@ -219,9 +273,15 @@ class Passing(unittest.TestCase):
 
     def test_a_test_whose_forked_child_returns(self):
         # Scenario "A forked child in a test": the child must not take work from the runner as a worker
-        run = run_on({"test_fork.py": "import os, unittest\nclass T(unittest.TestCase):\n"
-                                      "    def test_a(self):\n        pid = os.fork()\n"
-                                      "        if pid:\n            os.waitpid(pid, 0)\n"}, "-t", "30")
+        run = run_on(
+            {
+                "test_fork.py": "import os, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        pid = os.fork()\n"
+                "        if pid:\n            os.waitpid(pid, 0)\n"
+            },
+            "-t",
+            "30",
+        )
         self.assertTrue(run.passed, run.out)
         self.assertLess(run.seconds, 25, run.out)
         self.assertIn("Ran 4 tests", run.out)
@@ -230,20 +290,32 @@ class Passing(unittest.TestCase):
         # Scenario "Processes that outlive the run": a test's forked child, and a program a module
         # starts while it is imported, do not hold the done descriptor; the workers do not take
         # the runner's deadline
-        run = run_on({"test_fork.py": "import os, signal, time, unittest\nclass T(unittest.TestCase):\n"
-                                      "    def test_a(self):\n        if os.fork() == 0:\n"
-                                      "            time.sleep(20)\n            os._exit(0)\n"
-                                      "    def test_b(self):\n"
-                                      "        self.assertIs(signal.getsignal(signal.SIGALRM), signal.SIG_DFL)\n",
-                      "test_start.py": "import os\nos.system('sleep 20 &')\n"}, "-t", "60")
+        run = run_on(
+            {
+                "test_fork.py": "import os, signal, time, unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        if os.fork() == 0:\n"
+                "            time.sleep(20)\n            os._exit(0)\n"
+                "    def test_b(self):\n"
+                "        self.assertIs(signal.getsignal(signal.SIGALRM), signal.SIG_DFL)\n",
+                "test_start.py": "import os\nos.system('sleep 20 &')\n",
+            },
+            "-t",
+            "60",
+        )
         self.assertTrue(run.passed, run.out)
         self.assertEqual(run.marker, "passed\n", run.out)
         self.assertLess(run.seconds, 15, run.out)
         self.assertIn("Ran 5 tests", run.out)
 
     def test_leave_out(self):
-        run = run_on({"test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
-                                     "    def test_a(self):\n        self.fail()\n"}, "--leave-out", "test_bad")
+        run = run_on(
+            {
+                "test_bad.py": "import unittest\nclass T(unittest.TestCase):\n"
+                "    def test_a(self):\n        self.fail()\n"
+            },
+            "--leave-out",
+            "test_bad",
+        )
         self.assertTrue(run.passed, run.out)
 
 
@@ -251,8 +323,14 @@ class Arguments(unittest.TestCase):
     """Scenario "Arguments are checked"."""
 
     def test_wrong_arguments(self):
-        for args in (["-j", "0"], ["-t", "0"], ["-t", "x"], ["--start", "/nonexistent-egg"], ["--done-fd", "99"],
-                     ["--egg"]):
+        for args in (
+            ["-j", "0"],
+            ["-t", "0"],
+            ["-t", "x"],
+            ["--start", "/nonexistent-egg"],
+            ["--done-fd", "99"],
+            ["--egg"],
+        ):
             run = run_on({}, *args)
             self.assertEqual(run.status, 2, f"{args}: {run.out}")
             self.assertEqual(run.marker, "", args)
@@ -283,13 +361,22 @@ class CheckScript(unittest.TestCase):
             with open(os.path.join(root, ".pre-commit-config.yaml"), "w") as f:
                 f.write("repos: []\n")
             os.mkdir(os.path.join(root, "tools"))
-            for name, source in (("check_private_data.py", private_data), ("check_text.py", ""),
-                                 ("run_tests.py", runner)):
+            for name, source in (
+                ("check_private_data.py", private_data),
+                ("check_text.py", ""),
+                ("run_tests.py", runner),
+            ):
                 with open(os.path.join(root, "tools", name), "w") as f:
                     f.write(source)
             subprocess.run(["git", "init", "-q", root], check=True)
-            return subprocess.run([os.path.join(root, "check.sh"), *args], capture_output=True, text=True,
-                                  timeout=60, check=False, env=env)
+            return subprocess.run(
+                [os.path.join(root, "check.sh"), *args],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+                env=env,
+            )
 
     def test_the_tests_end_without_the_marker(self):
         # Scenario "A module ends the runner while it is found"

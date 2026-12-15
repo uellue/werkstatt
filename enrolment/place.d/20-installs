@@ -36,6 +36,7 @@ of the user, and devvm ssh CMD, find what is installed there.
 It reads nothing from standard input; every command it runs gets an empty one. Exit status 0 when
 installed, 1 when not, 2 on wrong arguments.
 """
+
 import argparse
 import hashlib
 import json
@@ -80,8 +81,10 @@ TELEMETRY_LINE = "export OPENSPEC_TELEMETRY=0  # Werkstatt's enrolment"
 # existed at login. devvm's guest/setup-dev.sh writes this line since devvm's c951bbe (uellue-bot/devvm#13); in
 # an agent machine setup-dev runs this enrolment instead, so it writes the same line (the guard, with ~/bin,
 # keeps a second copy out of the PATH).
-PATH_LINE = ('[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || export PATH="$HOME/.local/bin:$HOME/bin:$PATH"'
-             "  # Werkstatt's enrolment, as devvm setup-dev")
+PATH_LINE = (
+    '[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || export PATH="$HOME/.local/bin:$HOME/bin:$PATH"'
+    "  # Werkstatt's enrolment, as devvm setup-dev"
+)
 
 
 class Refused(Exception):
@@ -93,9 +96,21 @@ def user_home(user):
 
 
 def as_user_prefix(user, home):
-    return ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env", "-i", f"HOME={home}", f"USER={user}",
-            f"LOGNAME={user}", f"PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8",
-            "OPENSPEC_TELEMETRY=0", "DISABLE_AUTOUPDATER=1"]
+    return [
+        "/usr/sbin/runuser",
+        "-u",
+        user,
+        "--",
+        "/usr/bin/env",
+        "-i",
+        f"HOME={home}",
+        f"USER={user}",
+        f"LOGNAME={user}",
+        f"PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin",
+        "LC_ALL=C.UTF-8",
+        "OPENSPEC_TELEMETRY=0",
+        "DISABLE_AUTOUPDATER=1",
+    ]
 
 
 def printable(text):
@@ -116,8 +131,9 @@ def run(cmd, what, env=None):
 def status(cmd, env=None):
     """The exit status of a query, such as rpm -q; its output is dropped."""
     try:
-        return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS,
-                              env=env).returncode
+        return subprocess.run(
+            cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS, env=env
+        ).returncode
     except subprocess.TimeoutExpired:
         raise Refused(f"{' '.join(cmd)}: did not finish within {SECONDS} seconds")
 
@@ -138,8 +154,17 @@ def shipped_key(name):
 
 def read_installs(tree):
     """The list as {"apt": [...], "claude": str, "plugins": [(marketplace, url, commit, plugin)], ...}."""
-    plan = {"apt": [], "dnf": [], "gh": None, "claude": None, "plugins": [], "node": None, "npm": None,
-            "pre-commit": None, "gitleaks": None}
+    plan = {
+        "apt": [],
+        "dnf": [],
+        "gh": None,
+        "claude": None,
+        "plugins": [],
+        "node": None,
+        "npm": None,
+        "pre-commit": None,
+        "gitleaks": None,
+    }
     with open(os.path.join(tree, "enrolment", "installs"), encoding="utf-8") as f:
         lines = [line.strip() for line in f if line.strip() and not line.lstrip().startswith("#")]
     for line in lines:
@@ -165,12 +190,18 @@ def read_installs(tree):
         elif name == "plugin":
             parts = value.split()
             if len(parts) != 4:
-                raise Refused(f"enrolment/installs: plugin takes MARKETPLACE URL COMMIT PLUGIN: {printable(value)}")
+                raise Refused(
+                    f"enrolment/installs: plugin takes MARKETPLACE URL COMMIT PLUGIN: {printable(value)}"
+                )
             market, url, commit, plugin = parts
             if commit == "kaizen.pin":
                 commit = kaizen_pin(tree)
-            if not (NAME.fullmatch(market) and URL.fullmatch(url) and FULL_ID.fullmatch(commit)
-                    and NAME.fullmatch(plugin)):
+            if not (
+                NAME.fullmatch(market)
+                and URL.fullmatch(url)
+                and FULL_ID.fullmatch(commit)
+                and NAME.fullmatch(plugin)
+            ):
                 raise Refused(f"enrolment/installs: a plugin line is not of the form: {printable(value)}")
             plan["plugins"].append((market, url, commit, plugin))
         elif name == "node":
@@ -188,8 +219,10 @@ def read_installs(tree):
         elif name == "gitleaks":
             parts = value.split()
             if len(parts) != 2 or not VERSION.fullmatch(parts[0]) or not SHA256.fullmatch(parts[1]):
-                raise Refused("enrolment/installs: gitleaks takes VERSION SHA256, such as 8.30.1 and the 64 "
-                              "hexadecimal digits of its archive's SHA256")
+                raise Refused(
+                    "enrolment/installs: gitleaks takes VERSION SHA256, such as 8.30.1 and the 64 "
+                    "hexadecimal digits of its archive's SHA256"
+                )
             plan["gitleaks"] = tuple(parts)
         else:
             raise Refused(f"enrolment/installs: unknown line {printable(name)}")
@@ -256,14 +289,19 @@ class Installs:
     def apt(self, packages):
         missing = []
         for p in packages:
-            proc = subprocess.run(["dpkg-query", "-W", "-f=${Status}", p], stdin=subprocess.DEVNULL,
-                                  capture_output=True)
+            proc = subprocess.run(
+                ["dpkg-query", "-W", "-f=${Status}", p], stdin=subprocess.DEVNULL, capture_output=True
+            )
             if proc.stdout.decode() != "install ok installed":
                 missing.append(p)
         if not missing:
             return f"Packages: all of {' '.join(packages)} were installed already."
         run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
-        run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *missing], "apt-get install", ROOT_ENV)
+        run(
+            ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *missing],
+            "apt-get install",
+            ROOT_ENV,
+        )
         return f"Packages installed: {' '.join(missing)}."
 
     def dnf(self, packages):
@@ -278,23 +316,34 @@ class Installs:
         if available:
             run(["dnf", "install", "-y", "-q", *available], "dnf install", ROOT_ENV)
         none = [p for p in missing if p not in available]
-        return (f"Packages installed: {' '.join(available) or 'none'}."
-                + (f" No package of {' '.join(none)} for this machine: the kaizen hallway test by eye cannot run "
-                   "here." if none else ""))
+        return f"Packages installed: {' '.join(available) or 'none'}." + (
+            f" No package of {' '.join(none)} for this machine: the kaizen hallway test by eye cannot run "
+            "here."
+            if none
+            else ""
+        )
 
     def gh(self, tool):
         """gh from GitHub's repository, added with the key of this tree (a key and repository written by an earlier
         enrolment are replaced); an older gh of the distribution is replaced."""
         if tool == "apt":
             put(GH_KEYRING, shipped_key("githubcli-archive-keyring.gpg"))
-            put(GH_APT_LIST, f"deb [arch=amd64 signed-by={GH_KEYRING}] https://cli.github.com/packages stable "
-                             "main\n".encode("ascii"))
+            put(
+                GH_APT_LIST,
+                f"deb [arch=amd64 signed-by={GH_KEYRING}] https://cli.github.com/packages stable "
+                "main\n".encode("ascii"),
+            )
             run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
             run(["apt-get", "install", "-y", "-qq", "gh"], "apt-get install gh", ROOT_ENV)
         else:
             put(GH_RPM_KEY, shipped_key("githubcli-archive-keyring.asc"))
-            put(GH_RPM_REPO, ("[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\n"
-                              f"enabled=1\ngpgcheck=1\ngpgkey=file://{GH_RPM_KEY}\n").encode("ascii"))
+            put(
+                GH_RPM_REPO,
+                (
+                    "[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\n"
+                    f"enabled=1\ngpgcheck=1\ngpgkey=file://{GH_RPM_KEY}\n"
+                ).encode("ascii"),
+            )
             run(["dnf", "install", "-y", "-q", "gh"], "dnf install gh", ROOT_ENV)
         version = run(["gh", "--version"], "gh --version", ROOT_ENV).splitlines()
         return f"{printable(version[0] if version else 'gh')}, from GitHub's repository."
@@ -312,32 +361,70 @@ class Installs:
         settings = os.path.join(self.home, ".claude", "settings.json")
         data = read_json(settings)
         if not isinstance(data, dict) or data.get("autoUpdatesChannel") != channel:
-            self.as_user("python3", "-I", "-c", SET_CHANNEL, settings, channel, what="setting autoUpdatesChannel")
+            self.as_user(
+                "python3", "-I", "-c", SET_CHANNEL, settings, channel, what="setting autoUpdatesChannel"
+            )
         version = self.as_user(claude, "--version", what="claude --version").strip()
-        return (f"Claude Code {printable(version)} {'installed' if made else 'was installed already'}, "
-                f"autoUpdatesChannel {channel}.")
+        return (
+            f"Claude Code {printable(version)} {'installed' if made else 'was installed already'}, "
+            f"autoUpdatesChannel {channel}."
+        )
 
     def plugin(self, market, url, commit, plugin):
         claude = os.path.join(self.home, ".local", "bin", "claude")
         have = installed_commit(self.home, plugin, market)
         if have and have != commit:
-            self.as_user(claude, "plugin", "uninstall", f"{plugin}@{market}", "--scope", "user", "-y",
-                         what=f"claude plugin uninstall {plugin}@{market}")
-        listed = json.loads(self.as_user(claude, "plugin", "marketplace", "list", "--json",
-                                         what="claude plugin marketplace list") or "[]")
+            self.as_user(
+                claude,
+                "plugin",
+                "uninstall",
+                f"{plugin}@{market}",
+                "--scope",
+                "user",
+                "-y",
+                what=f"claude plugin uninstall {plugin}@{market}",
+            )
+        listed = json.loads(
+            self.as_user(
+                claude, "plugin", "marketplace", "list", "--json", what="claude plugin marketplace list"
+            )
+            or "[]"
+        )
         entry = next((m for m in listed if isinstance(m, dict) and m.get("name") == market), None)
         if entry and (entry.get("ref") != commit or entry.get("url") != url):
-            self.as_user(claude, "plugin", "marketplace", "remove", market,
-                         what=f"claude plugin marketplace remove {market}")
+            self.as_user(
+                claude,
+                "plugin",
+                "marketplace",
+                "remove",
+                market,
+                what=f"claude plugin marketplace remove {market}",
+            )
             entry = None
         if entry is None:
-            self.as_user(claude, "plugin", "marketplace", "add", f"{url}#{commit}",
-                         what=f"claude plugin marketplace add {url}#{commit}")
-        self.as_user(claude, "plugin", "install", f"{plugin}@{market}", "--scope", "user", "-y",
-                     what=f"claude plugin install {plugin}@{market}")
+            self.as_user(
+                claude,
+                "plugin",
+                "marketplace",
+                "add",
+                f"{url}#{commit}",
+                what=f"claude plugin marketplace add {url}#{commit}",
+            )
+        self.as_user(
+            claude,
+            "plugin",
+            "install",
+            f"{plugin}@{market}",
+            "--scope",
+            "user",
+            "-y",
+            what=f"claude plugin install {plugin}@{market}",
+        )
         have = installed_commit(self.home, plugin, market)
         if have != commit:
-            raise Refused(f"the plugin {plugin}@{market} is installed at {printable(str(have))}, not at {commit}")
+            raise Refused(
+                f"the plugin {plugin}@{market} is installed at {printable(str(have))}, not at {commit}"
+            )
         return f"Plugin {plugin}@{market} at {commit}."
 
     def node(self, major):
@@ -345,16 +432,30 @@ class Installs:
             return "Node.js was installed already."
         scratch = self.as_user("mktemp", "-d", what="mktemp").strip()
         index = os.path.join(scratch, "index.json")
-        self.as_user("curl", "-fsS", "-o", index, f"{NODE_DIST}/index.json", what="downloading Node.js's index")
+        self.as_user(
+            "curl", "-fsS", "-o", index, f"{NODE_DIST}/index.json", what="downloading Node.js's index"
+        )
         releases = read_json(index)
-        version = next((r.get("version") for r in releases if isinstance(r, dict)
-                        and str(r.get("version", "")).startswith(f"v{major}.") and r.get("lts")), None)
+        version = next(
+            (
+                r.get("version")
+                for r in releases
+                if isinstance(r, dict) and str(r.get("version", "")).startswith(f"v{major}.") and r.get("lts")
+            ),
+            None,
+        )
         if not version or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
             raise Refused(f"nodejs.org lists no LTS release of Node.js {major}")
         tarball = f"node-{version}-linux-x64.tar.xz"
         for name in (tarball, "SHASUMS256.txt"):
-            self.as_user("curl", "-fsS", "-o", os.path.join(scratch, name), f"{NODE_DIST}/{version}/{name}",
-                         what=f"downloading {name}")
+            self.as_user(
+                "curl",
+                "-fsS",
+                "-o",
+                os.path.join(scratch, name),
+                f"{NODE_DIST}/{version}/{name}",
+                what=f"downloading {name}",
+            )
         with open(os.path.join(scratch, "SHASUMS256.txt"), encoding="ascii", errors="replace") as f:
             sums = dict(reversed(line.split()) for line in f if len(line.split()) == 2)
         digest = hashlib.sha256()
@@ -369,8 +470,13 @@ class Installs:
         self.as_user("tar", "-xJf", os.path.join(scratch, tarball), "-C", lib, what="unpacking Node.js")
         self.as_user("rm", "-r", "--", scratch, what="removing the download")
         for b in ("node", "npm", "npx"):
-            self.as_user("ln", "-sfn", os.path.join(lib, f"node-{version}-linux-x64", "bin", b),
-                         os.path.join(local_bin, b), what=f"linking {b}")
+            self.as_user(
+                "ln",
+                "-sfn",
+                os.path.join(lib, f"node-{version}-linux-x64", "bin", b),
+                os.path.join(local_bin, b),
+                what=f"linking {b}",
+            )
         return f"Node.js {version} installed, checksum verified."
 
     def user_status(self, *cmd):
@@ -388,23 +494,43 @@ class Installs:
                 packages = NEWER_PYTHON[tool]
                 if tool == "apt":
                     run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
-                    run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages],
-                        f"apt-get install {' '.join(packages)}", ROOT_ENV)
+                    run(
+                        ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages],
+                        f"apt-get install {' '.join(packages)}",
+                        ROOT_ENV,
+                    )
                 else:
-                    run(["dnf", "install", "-y", "-q", *packages], f"dnf install {' '.join(packages)}", ROOT_ENV)
-        raise Refused("no Python 3.11 or later with venv and ensurepip for pre-commit (tried "
-                      f"{', '.join(PRE_COMMIT_PYTHONS)}, after installing {' '.join(NEWER_PYTHON.get(tool, []))})")
+                    run(
+                        ["dnf", "install", "-y", "-q", *packages],
+                        f"dnf install {' '.join(packages)}",
+                        ROOT_ENV,
+                    )
+        raise Refused(
+            "no Python 3.11 or later with venv and ensurepip for pre-commit (tried "
+            f"{', '.join(PRE_COMMIT_PYTHONS)}, after installing {' '.join(NEWER_PYTHON.get(tool, []))})"
+        )
 
     def pre_commit(self, version, tool):
         link = os.path.join(self.home, ".local", "bin", "pre-commit")
-        if os.path.exists(link) and self.user_status(link, "--version") == 0 and \
-                self.as_user(link, "--version", what="pre-commit --version").split()[-1:] == [version]:
+        if (
+            os.path.exists(link)
+            and self.user_status(link, "--version") == 0
+            and self.as_user(link, "--version", what="pre-commit --version").split()[-1:] == [version]
+        ):
             return f"pre-commit {version} was installed already."
         python = self.pre_commit_python(tool)
         env = os.path.join(self.home, ".local", "lib", "pre-commit")
         self.as_user(python, "-m", "venv", "--clear", env, what="the virtual environment of pre-commit")
-        self.as_user(os.path.join(env, "bin", "python"), "-m", "pip", "install", "--quiet",
-                     "--disable-pip-version-check", f"pre-commit=={version}", what=f"pip install pre-commit=={version}")
+        self.as_user(
+            os.path.join(env, "bin", "python"),
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--disable-pip-version-check",
+            f"pre-commit=={version}",
+            what=f"pip install pre-commit=={version}",
+        )
         self.as_user("mkdir", "-p", os.path.dirname(link), what="mkdir ~/.local/bin")
         self.as_user("ln", "-sfn", os.path.join(env, "bin", "pre-commit"), link, what="linking pre-commit")
         said = self.as_user(link, "--version", what="pre-commit --version").strip()
@@ -412,14 +538,23 @@ class Installs:
 
     def gitleaks(self, version, sha256):
         target = os.path.join(self.home, ".local", "bin", "gitleaks")
-        if os.path.exists(target) and self.user_status(target, "version") == 0 and \
-                self.as_user(target, "version", what="gitleaks version").strip() == version:
+        if (
+            os.path.exists(target)
+            and self.user_status(target, "version") == 0
+            and self.as_user(target, "version", what="gitleaks version").strip() == version
+        ):
             return f"gitleaks {version} was installed already."
         archive = f"gitleaks_{version}_linux_x64.tar.gz"
         scratch = self.as_user("mktemp", "-d", what="mktemp").strip()
         path = os.path.join(scratch, archive)
-        self.as_user("curl", "-fsSL", "-o", path, f"{GITLEAKS_RELEASES}/v{version}/{archive}",
-                     what=f"downloading {archive}")
+        self.as_user(
+            "curl",
+            "-fsSL",
+            "-o",
+            path,
+            f"{GITLEAKS_RELEASES}/v{version}/{archive}",
+            what=f"downloading {archive}",
+        )
         digest = hashlib.sha256()
         with open(path, "rb") as f:
             for block in iter(lambda: f.read(1 << 20), b""):
@@ -428,7 +563,9 @@ class Installs:
             raise Refused(f"{archive} does not match the SHA256 of enrolment/installs; nothing was unpacked")
         self.as_user("tar", "-xzf", path, "-C", scratch, "gitleaks", what="unpacking gitleaks")
         self.as_user("mkdir", "-p", os.path.dirname(target), what="mkdir ~/.local/bin")
-        self.as_user("install", "-m", "755", os.path.join(scratch, "gitleaks"), target, what="installing gitleaks")
+        self.as_user(
+            "install", "-m", "755", os.path.join(scratch, "gitleaks"), target, what="installing gitleaks"
+        )
         self.as_user("rm", "-r", "--", scratch, what="removing the download")
         said = self.as_user(target, "version", what="gitleaks version").strip()
         if said != version:
@@ -436,20 +573,35 @@ class Installs:
         return f"gitleaks {version} installed in ~/.local/bin, checksum verified."
 
     def path_line(self):
-        self.as_user("python3", "-I", "-c", TOP_OF_BASHRC, os.path.join(self.home, ".bashrc"), PATH_LINE,
-                     what="the PATH line in ~/.bashrc")
+        self.as_user(
+            "python3",
+            "-I",
+            "-c",
+            TOP_OF_BASHRC,
+            os.path.join(self.home, ".bashrc"),
+            PATH_LINE,
+            what="the PATH line in ~/.bashrc",
+        )
         return "~/.local/bin is on the PATH of every shell of the user (the line at the top of ~/.bashrc)."
 
     def npm(self, package):
-        self.as_user("python3", "-I", "-c", TOP_OF_BASHRC, os.path.join(self.home, ".bashrc"), TELEMETRY_LINE,
-                     what="OPENSPEC_TELEMETRY=0 in ~/.bashrc")
+        self.as_user(
+            "python3",
+            "-I",
+            "-c",
+            TOP_OF_BASHRC,
+            os.path.join(self.home, ".bashrc"),
+            TELEMETRY_LINE,
+            what="OPENSPEC_TELEMETRY=0 in ~/.bashrc",
+        )
         if os.path.exists(os.path.join(self.home, ".local", "bin", "openspec")):
             return f"{package} was installed already; telemetry off."
         npm = os.path.join(self.home, ".local", "bin", "npm")
         self.as_user(npm, "config", "set", "prefix", os.path.join(self.home, ".local"), what="npm config")
         self.as_user(npm, "install", "-g", "--no-fund", package, what=f"npm install {package}")
-        version = self.as_user(os.path.join(self.home, ".local", "bin", "openspec"), "--version",
-                               what="openspec --version").strip()
+        version = self.as_user(
+            os.path.join(self.home, ".local", "bin", "openspec"), "--version", what="openspec --version"
+        ).strip()
         return f"{package} {printable(version)} installed; telemetry off."
 
 
@@ -495,8 +647,10 @@ def install(plan, user, home, say=say_now, tool=None):
     the output reaches the person only as it is flushed (uellue-bot/werkstatt#46). TOOL is the machine's
     package tool, apt or dnf (package_tool)."""
     if tool not in ("apt", "dnf"):
-        raise Refused("this machine's /etc/os-release names neither Debian, Ubuntu nor RHEL or Fedora, whose "
-                      "package tools (apt, dnf) the enrolment uses")
+        raise Refused(
+            "this machine's /etc/os-release names neither Debian, Ubuntu nor RHEL or Fedora, whose "
+            "package tools (apt, dnf) the enrolment uses"
+        )
     i = Installs(user, home)
     items = [("the PATH line at the top of ~/.bashrc", i.path_line, ())]
     if plan[tool]:
@@ -529,11 +683,16 @@ def main(argv):
     parser.parse_args(argv)
     user = os.environ.get("SUDO_USER", "")
     if os.geteuid() != 0:
-        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing installed.",
-              file=sys.stderr)
+        print(
+            f"{STEP}: must run as root (the machine half runs it with sudo); nothing installed.",
+            file=sys.stderr,
+        )
         return 1
     if not user or user == "root":
-        print(f"{STEP}: SUDO_USER names no user other than root; run it through the machine half.", file=sys.stderr)
+        print(
+            f"{STEP}: SUDO_USER names no user other than root; run it through the machine half.",
+            file=sys.stderr,
+        )
         return 1
     os.umask(0o022)
     try:

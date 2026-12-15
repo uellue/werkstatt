@@ -6,6 +6,9 @@
 target-version = "py39"
 # A frozen record: its scripts are kept as they ran (design/README.md)
 extend-exclude = ["design/record"]
+# The formatter's line length: about what the code was written with; ruff's 88 would change about
+# 10,900 lines, 110 about 6,300 (the principal, 2026-12-15: "line length 110 sounds about right")
+line-length = 110
 
 [lint]
 select = ["E4", "E7", "E9", "F"]

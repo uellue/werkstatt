@@ -23,6 +23,7 @@ w2-several-repositories, D5); every step gets every pair, in the order given.
 Exit status: 0 when every step ended well; 3 when a step was skipped for want of the checkout
 (clone it and run setup-dev again); 1 when a step failed; 2 on wrong arguments.
 """
+
 import argparse
 import os
 import re
@@ -43,14 +44,14 @@ FULL_ID = re.compile(r"[0-9a-f]{40}")
 STEP_WORDS = {
     "10-machine": "the record, the bot's identity and signing key, the checkouts' remotes and hooks",
     "20-installs": "packages, gh, Claude Code, plugins, pre-commit, gitleaks, Node.js, OpenSpec; the longest "
-                   "step, a few minutes",
+    "step, a few minutes",
     "30-claudes-home": "Claude's home: the placed settings and instruction text, werkstatt-claude",
     "40-reading-helper": "werkstatt-read, its hook and the principal's account",
     "50-submodules": "the checkouts' submodules",
 }
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
 SKIPPED = 3
-MAX_PAIRS = 32     # repositories of one machine
+MAX_PAIRS = 32  # repositories of one machine
 
 
 class Stop(Exception):
@@ -67,8 +68,10 @@ def store_token():
     except UnicodeDecodeError:
         raise Stop("the Claude token on standard input is not ASCII; nothing was stored")
     if not TOKEN.fullmatch(token):
-        raise Stop("standard input holds no Claude token (one line of letters, digits and . _ ~ + / = -, "
-                   "as claude setup-token prints it); nothing was stored")
+        raise Stop(
+            "standard input holds no Claude token (one line of letters, digits and . _ ~ + / = -, "
+            "as claude setup-token prints it); nothing was stored"
+        )
     folder = os.path.dirname(TOKEN_FILE)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".token-")
@@ -88,8 +91,13 @@ def steps():
         names = sorted(os.listdir(PLACE_D))
     except OSError:
         raise Stop(f"the tree has no folder {PLACE_D}")
-    return [n for n in names if not n.startswith(".") and os.path.isfile(os.path.join(PLACE_D, n))
-            and os.access(os.path.join(PLACE_D, n), os.X_OK)]
+    return [
+        n
+        for n in names
+        if not n.startswith(".")
+        and os.path.isfile(os.path.join(PLACE_D, n))
+        and os.access(os.path.join(PLACE_D, n), os.X_OK)
+    ]
 
 
 def read_record():
@@ -103,8 +111,15 @@ def read_record():
 def github_login():
     """Whether gh in the machine reports a login to github.com; its output is not shown."""
     try:
-        return subprocess.run([GH, "auth", "status", "--hostname", "github.com"], stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=GH_SECONDS).returncode == 0
+        return (
+            subprocess.run(
+                [GH, "auth", "status", "--hostname", "github.com"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=GH_SECONDS,
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -115,38 +130,58 @@ def closing_lines(args, done, skipped, token_stored):
     lines = ["", f"The enrolment of {vm} ran these steps: {', '.join(done + skipped)}."]
     missing = [(c, u) for c, u in args.pairs if not os.path.isdir(os.path.join(c, ".git"))] or [args.pairs[0]]
     if skipped:
-        lines.append(f"Skipped for want of the checkout {', '.join(c for c, _ in missing)}: {', '.join(skipped)}.")
+        lines.append(
+            f"Skipped for want of the checkout {', '.join(c for c, _ in missing)}: {', '.join(skipped)}."
+        )
     if token_stored:
-        lines.append(f"The Claude token is in this machine, in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
-                     "if it leaks, remove it in the Claude account's list of tokens, which is the remedy.")
+        lines.append(
+            f"The Claude token is in this machine, in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
+            "if it leaks, remove it in the Claude account's list of tokens, which is the remedy."
+        )
     else:
-        lines.append("No Claude token was handed over, and none was asked for. Make one on the workstation "
-                     f"with claude setup-token and run there: devvm -n {vm} setup-dev --claude-token-file FILE")
+        lines.append(
+            "No Claude token was handed over, and none was asked for. Make one on the workstation "
+            f"with claude setup-token and run there: devvm -n {vm} setup-dev --claude-token-file FILE"
+        )
     for n in range(1, len(args.pairs) + 1):
         suffix = "" if n == 1 else f"_{n}"
         if rec.get("upstream_is_bot_fork" + suffix) == "yes":
-            lines.append(f"Upstream is the bot's fork ({rec.get('upstream' + suffix, args.pairs[n - 1][1])}): origin "
-                         "and upstream name that one repository. The session's rules come from the fork's default "
-                         "branch, which the bot's token can change, and werkstatt-incoming counts every commit on "
-                         "the fork as from upstream.")
-    lines += ["Not proved by this enrolment: this machine's signing key is in no key list and not on the bot's "
-              "account, so GitHub shows its commits as unverified and nobody outside the machine can tell "
-              "which machine signed; every line above is the machine's own word. After devvm reset, run "
-              "devvm setup-dev again.",
-              "Next:"]
+            lines.append(
+                f"Upstream is the bot's fork ({rec.get('upstream' + suffix, args.pairs[n - 1][1])}): origin "
+                "and upstream name that one repository. The session's rules come from the fork's default "
+                "branch, which the bot's token can change, and werkstatt-incoming counts every commit on "
+                "the fork as from upstream."
+            )
+    lines += [
+        "Not proved by this enrolment: this machine's signing key is in no key list and not on the bot's "
+        "account, so GitHub shows its commits as unverified and nobody outside the machine can tell "
+        "which machine signed; every line above is the machine's own word. After devvm reset, run "
+        "devvm setup-dev again.",
+        "Next:",
+    ]
     todo = []
     if not github_login():
-        typed = ("Put the bot's GitHub token in the machine (gh auth login, gh auth setup-git): werkstatt create "
-                 "does it at its step token-in, after this enrolment, as \"Enrolling an agent machine\" in "
-                 "Werkstatt's README says; the reasons for its permissions are in design/runbooks/agent-account.md.")
-        todo.append(typed if skipped else typed + " Until the host half exists, that is the one secret typed in "
-                    "the machine, the one exception to \"no step asks for a secret\".")
+        typed = (
+            "Put the bot's GitHub token in the machine (gh auth login, gh auth setup-git): werkstatt create "
+            'does it at its step token-in, after this enrolment, as "Enrolling an agent machine" in '
+            "Werkstatt's README says; the reasons for its permissions are in design/runbooks/agent-account.md."
+        )
+        todo.append(
+            typed
+            if skipped
+            else typed + " Until the host half exists, that is the one secret typed in "
+            'the machine, the one exception to "no step asks for a secret".'
+        )
     if skipped:
-        todo += [f"Clone the work repository: {'; '.join(f'git clone {u} {c}' for c, u in missing)}",
-                 f"On the workstation, run devvm -n {vm} setup-dev again."]
+        todo += [
+            f"Clone the work repository: {'; '.join(f'git clone {u} {c}' for c, u in missing)}",
+            f"On the workstation, run devvm -n {vm} setup-dev again.",
+        ]
     else:
-        todo.append(("Then run" if todo else "Run") + " werkstatt-done in the machine; it says whether the "
-                    "enrolment is complete.")
+        todo.append(
+            ("Then run" if todo else "Run") + " werkstatt-done in the machine; it says whether the "
+            "enrolment is complete."
+        )
     lines += [f"  {n}. {line}" for n, line in enumerate(todo, 1)]
     return lines
 
@@ -168,8 +203,12 @@ def main(argv):
         if len(order) > 2 * MAX_PAIRS:
             raise Stop(f"more than {MAX_PAIRS} --checkout/--upstream pairs")
         args.pairs = list(zip(args.checkout, args.upstream))
-        for name, value in (("--vm", args.vm), ("--params", args.params or ""),
-                            *(("--checkout", c) for c, _ in args.pairs), *(("--upstream", u) for _, u in args.pairs)):
+        for name, value in (
+            ("--vm", args.vm),
+            ("--params", args.params or ""),
+            *(("--checkout", c) for c, _ in args.pairs),
+            *(("--upstream", u) for _, u in args.pairs),
+        ):
             if any(ord(c) < 32 or ord(c) == 127 for c in value):
                 raise Stop(f"{name} holds a control character, such as a line break")
         if not FULL_ID.fullmatch(args.commit):
@@ -201,8 +240,11 @@ def main(argv):
         words = STEP_WORDS.get(name)
         print(f"== enrolment step {name}" + (f": {words}" if words else ""), flush=True)
         try:
-            rc = subprocess.run([SUDO, "-n", "--", os.path.join(PLACE_D, name), *step_args], cwd=TREE,
-                                stdin=subprocess.DEVNULL).returncode
+            rc = subprocess.run(
+                [SUDO, "-n", "--", os.path.join(PLACE_D, name), *step_args],
+                cwd=TREE,
+                stdin=subprocess.DEVNULL,
+            ).returncode
         except OSError as e:
             rc, why = 1, str(e)
         else:
@@ -213,11 +255,15 @@ def main(argv):
             skipped.append(name)
         else:
             print(f"\nThe enrolment stopped at step {name} ({why}); no later step ran.")
-            print(f"Placed before it: {', '.join(done + skipped) or 'nothing'}"
-                  + (" (and the Claude token)." if token_stored else "."))
-            print(f"Not run: {', '.join(names[names.index(name) + 1:]) or 'none'}.")
-            print(f"Mend what the step said above and run devvm -n {args.vm} setup-dev again; the signing key "
-                  "and the token are kept or replaced, not added.")
+            print(
+                f"Placed before it: {', '.join(done + skipped) or 'nothing'}"
+                + (" (and the Claude token)." if token_stored else ".")
+            )
+            print(f"Not run: {', '.join(names[names.index(name) + 1 :]) or 'none'}.")
+            print(
+                f"Mend what the step said above and run devvm -n {args.vm} setup-dev again; the signing key "
+                "and the token are kept or replaced, not added."
+            )
             return 1
     print("\n".join(closing_lines(args, done, skipped, token_stored)))
     return SKIPPED if skipped else 0

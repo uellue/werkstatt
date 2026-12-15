@@ -58,6 +58,7 @@ werkstatt-claude --resume ID  for it, or for the id given with --resume (not aft
 the Claude token. SIGTERM and SIGHUP reach claude too. Exit status: claude's (128 + n after signal
 n), or 1 when no session was started.
 """
+
 import os
 import re
 import signal
@@ -77,13 +78,27 @@ OID = re.compile(r"[0-9a-f]{40}")
 PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
-REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
-           "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
+REMOVED = {
+    "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD",
+    "CLAUDE_CODE_SHELL_PREFIX",
+    "CLAUDE_CODE_PLUGIN_DIRS",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_MANAGED_SETTINGS_PATH",
+}
 # Another account, endpoint or mode than the machine's token gives (env-vars.md, read 2026-12-03);
 # removed and named in one line, so that the person learns it.
-ANOTHER_ACCOUNT = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
-                   "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE",
-                   "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_SIMPLE")
+ANOTHER_ACCOUNT = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_SIMPLE",
+)
 
 
 class NoSession(Exception):
@@ -99,12 +114,15 @@ def read_record(path):
                 if sep:
                     values[name] = value
     except FileNotFoundError:
-        raise NoSession(f"{path} is missing: the enrolment has not placed Claude's home in this machine. "
-                        "Run it on the workstation: devvm -n VM setup-dev")
+        raise NoSession(
+            f"{path} is missing: the enrolment has not placed Claude's home in this machine. "
+            "Run it on the workstation: devvm -n VM setup-dev"
+        )
     for name in ("vm", "checkout", "upstream", "rules_commit", "rules_blob"):
         if not values.get(name):
-            raise NoSession(f"{path} names no {name}; run the enrolment again on the workstation: "
-                            "devvm -n VM setup-dev")
+            raise NoSession(
+                f"{path} names no {name}; run the enrolment again on the workstation: devvm -n VM setup-dev"
+            )
     return values
 
 
@@ -115,19 +133,28 @@ def read_token(path):
     except (FileNotFoundError, UnicodeDecodeError):
         token = ""
     if not token:
-        raise NoSession(f"No Claude token in {path}, so no session starts and no login is offered. "
-                        "Make a token on the workstation with  claude setup-token  and hand it over "
-                        "from there with  devvm -n VM setup-dev --claude-token-file FILE")
+        raise NoSession(
+            f"No Claude token in {path}, so no session starts and no login is offered. "
+            "Make a token on the workstation with  claude setup-token  and hand it over "
+            "from there with  devvm -n VM setup-dev --claude-token-file FILE"
+        )
     return token
 
 
-GIT = "/usr/bin/git"     # by its path: a git earlier on PATH is not the starter's
+GIT = "/usr/bin/git"  # by its path: a git earlier on PATH is not the starter's
 
 
 def git_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C", PATH="/usr/bin:/bin")
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        GIT_ASKPASS="/bin/false",
+        SSH_ASKPASS="/bin/false",
+        LC_ALL="C",
+        PATH="/usr/bin:/bin",
+    )
     return env
 
 
@@ -135,14 +162,28 @@ def upstream_head(url):
     """(commit, blob id of CLAUDE.md or 'none') at the head of upstream's default branch; reads no blob."""
     with tempfile.TemporaryDirectory(prefix="werkstatt-claude-") as scratch:
         repo = os.path.join(scratch, "upstream.git")
-        steps = [[GIT, "clone", "--quiet", "--bare", "--depth", "1", "--filter=blob:none", "--no-tags",
-                  "--", url, repo],
-                 [GIT, "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"],
-                 [GIT, "-C", repo, "ls-tree", "HEAD", "--", "CLAUDE.md"]]
+        steps = [
+            [
+                GIT,
+                "clone",
+                "--quiet",
+                "--bare",
+                "--depth",
+                "1",
+                "--filter=blob:none",
+                "--no-tags",
+                "--",
+                url,
+                repo,
+            ],
+            [GIT, "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"],
+            [GIT, "-C", repo, "ls-tree", "HEAD", "--", "CLAUDE.md"],
+        ]
         out = []
         for cmd in steps:
-            proc = subprocess.run(cmd, env=git_env(), stdin=subprocess.DEVNULL, capture_output=True,
-                                  timeout=COMPARE_SECONDS)
+            proc = subprocess.run(
+                cmd, env=git_env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=COMPARE_SECONDS
+            )
             if proc.returncode != 0:
                 raise OSError(f"git {cmd[1] if cmd[1] != '-C' else cmd[3]} failed")
             out.append(proc.stdout.decode("ascii", "replace"))
@@ -162,10 +203,14 @@ def repositories(record):
         suffix = "" if n == 1 else f"_{n}"
         if n > 1 and not record.get("checkout" + suffix):
             return out
-        entry = {k: record.get(k + suffix, "") for k in ("checkout", "upstream", "rules_commit", "rules_blob")}
+        entry = {
+            k: record.get(k + suffix, "") for k in ("checkout", "upstream", "rules_commit", "rules_blob")
+        }
         if not all(entry.values()):
-            raise NoSession(f"{RECORD} names no complete repository {n}; run the enrolment again on the "
-                            "workstation: devvm -n VM setup-dev")
+            raise NoSession(
+                f"{RECORD} names no complete repository {n}; run the enrolment again on the "
+                "workstation: devvm -n VM setup-dev"
+            )
         entry["rules_placed"] = record.get("rules_placed" + suffix, "yes")
         out.append(entry)
         n += 1
@@ -177,14 +222,18 @@ def rules_line(vm, repo, several):
     try:
         commit, blob = upstream_head(repo["upstream"])
     except (OSError, subprocess.SubprocessError) as e:
-        return (f"werkstatt-claude: could not compare the placed rules{which} with upstream's CLAUDE.md ({e}); "
-                f"the session starts with the rules placed from {repo['rules_commit']}.")
+        return (
+            f"werkstatt-claude: could not compare the placed rules{which} with upstream's CLAUDE.md ({e}); "
+            f"the session starts with the rules placed from {repo['rules_commit']}."
+        )
     if blob == repo["rules_blob"]:
         return None
-    return (f"werkstatt-claude: the placed rules{which} are behind: upstream's CLAUDE.md changed since the "
-            f"enrolment (placed from {repo['rules_commit']}, upstream is now at {commit}). The session "
-            f"starts with the placed rules; to place the new ones, run on the workstation: "
-            f"devvm -n {vm} setup-dev")
+    return (
+        f"werkstatt-claude: the placed rules{which} are behind: upstream's CLAUDE.md changed since the "
+        f"enrolment (placed from {repo['rules_commit']}, upstream is now at {commit}). The session "
+        f"starts with the placed rules; to place the new ones, run on the workstation: "
+        f"devvm -n {vm} setup-dev"
+    )
 
 
 def prepare(argv, environ):
@@ -192,8 +241,10 @@ def prepare(argv, environ):
     record = read_record(RECORD)
     token = read_token(TOKEN_FILE)
     if not (os.path.isfile(CLAUDE) and os.access(CLAUDE, os.X_OK)):
-        raise NoSession(f"Claude Code is not installed at {CLAUDE}, where the enrolment installs it. Run "
-                        "the enrolment again on the workstation: devvm -n VM setup-dev --claude-token-file FILE")
+        raise NoSession(
+            f"Claude Code is not installed at {CLAUDE}, where the enrolment installs it. Run "
+            "the enrolment again on the workstation: devvm -n VM setup-dev --claude-token-file FILE"
+        )
     lines = []
     repos = repositories(record)
     for repo in repos:
@@ -207,12 +258,16 @@ def prepare(argv, environ):
     if record.get("plugin_dir"):
         plugin = os.path.join(checkout, record["plugin_dir"])
         args += ["--plugin-dir", plugin]
-        lines.append(f"werkstatt-claude: plugin_dir is set: the plugin in {plugin} is loaded with "
-                     "--plugin-dir; its skills, agents, commands and hooks come from the work branch.")
+        lines.append(
+            f"werkstatt-claude: plugin_dir is set: the plugin in {plugin} is loaded with "
+            "--plugin-dir; its skills, agents, commands and hooks come from the work branch."
+        )
     other = [name for name in ANOTHER_ACCOUNT if name in environ]
     if other:
-        lines.append(f"werkstatt-claude: removed from the environment, so that the session runs on this "
-                     f"machine's Claude token in the usual mode: {', '.join(other)}")
+        lines.append(
+            f"werkstatt-claude: removed from the environment, so that the session runs on this "
+            f"machine's Claude token in the usual mode: {', '.join(other)}"
+        )
     env = {k: v for k, v in environ.items() if k not in REMOVED and k not in ANOTHER_ACCOUNT}
     env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     return args + list(argv), env, lines
@@ -231,19 +286,22 @@ def main(argv):
         print(line, file=sys.stderr)
     os.chdir(START_DIR)
     session, new = session_of(argv)
-    if new:   # before the person's arguments, which may end in a prompt
-        args[len(args) - len(argv):len(args) - len(argv)] = ["--session-id", session]
+    if new:  # before the person's arguments, which may end in a prompt
+        args[len(args) - len(argv) : len(args) - len(argv)] = ["--session-id", session]
     try:
-        status = run_claude(CLAUDE, args, env)   # a path: no lookup on PATH
+        status = run_claude(CLAUDE, args, env)  # a path: no lookup on PATH
     except OSError as e:
         print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
         return 1
     # A new session exists only once it has a message
     if session and (not new or os.path.exists(os.path.join(sessions_folder(), session + ".jsonl"))):
-        print(f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
-              "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
-              "werkstatt-claude sets up)", file=sys.stderr)
-    return status if status >= 0 else 128 - status   # ended by signal n: 128 + n, as a shell says
+        print(
+            f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
+            "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
+            "werkstatt-claude sets up)",
+            file=sys.stderr,
+        )
+    return status if status >= 0 else 128 - status  # ended by signal n: 128 + n, as a shell says
 
 
 def at_terminal():
@@ -290,13 +348,44 @@ def sessions_folder():
 
 
 # claude's commands (claude --help, 2.1.336): no session of their own
-COMMANDS = {"agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp",
-            "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update",
-            "upgrade"}
+COMMANDS = {
+    "agents",
+    "attach",
+    "auth",
+    "auto-mode",
+    "doctor",
+    "gateway",
+    "import",
+    "install",
+    "logs",
+    "mcp",
+    "plugin",
+    "plugins",
+    "purge",
+    "respawn",
+    "rm",
+    "setup-token",
+    "stop",
+    "kill",
+    "ultrareview",
+    "update",
+    "upgrade",
+}
 # Arguments after which the starter does not know the session's id, or there is none: the newest session
 # (--continue), a session without a terminal (-p), a new id for a resumed one (--fork-session), the
 # person's own id, the version or help
-NO_ID = {"-c", "--continue", "-p", "--print", "--fork-session", "--session-id", "-v", "--version", "-h", "--help"}
+NO_ID = {
+    "-c",
+    "--continue",
+    "-p",
+    "--print",
+    "--fork-session",
+    "--session-id",
+    "-v",
+    "--version",
+    "-h",
+    "--help",
+}
 
 
 def session_of(argv):

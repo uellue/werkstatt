@@ -1,6 +1,7 @@
 """Tests of the clean-up of tests/vm/enrolment-whole.sh, the test of the whole (the review of the
 build, finding 5), with a stand-in devvm that records its calls; no VM, no network.
 """
+
 import os
 import shutil
 import subprocess
@@ -24,7 +25,6 @@ exit 0
 
 
 class Whole(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-whole-")
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -40,12 +40,22 @@ class Whole(unittest.TestCase):
         with open(self.token, "w") as f:
             f.write("not a token\n")
         os.chmod(self.token, 0o600)
-        self.env = {"PATH": "/usr/bin:/bin", "HOME": home, "TMPDIR": self.tmp, "DEVVM": self.stub,
-                    "VM_LOCK": os.path.join(self.tmp, "vm.lock")}
+        self.env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": home,
+            "TMPDIR": self.tmp,
+            "DEVVM": self.stub,
+            "VM_LOCK": os.path.join(self.tmp, "vm.lock"),
+        }
 
     def run_script(self):
-        proc = subprocess.run(["bash", SCRIPT, "1" * 40, self.token], env=self.env, capture_output=True,
-                              timeout=60, stdin=subprocess.DEVNULL)
+        proc = subprocess.run(
+            ["bash", SCRIPT, "1" * 40, self.token],
+            env=self.env,
+            capture_output=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
         with open(os.path.join(self.tmp, "calls")) as f:
             calls = f.read()
         return proc.returncode, calls

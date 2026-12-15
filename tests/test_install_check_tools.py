@@ -2,6 +2,7 @@
 the principal's answer Q2: the release binary, its checksum checked). The downloads are stood in for: curl is a
 stub that writes a file of its own. The real downloads were tried by hand (openspec/changes/pre-commit/tasks.md).
 """
+
 import os
 import shutil
 import subprocess
@@ -19,7 +20,6 @@ done
 
 
 class InstallCheckTools(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-install-check-tools-")
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -31,15 +31,19 @@ class InstallCheckTools(unittest.TestCase):
 
     def run_script(self, *args):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp}
-        return subprocess.run(["/bin/sh", SCRIPT, *args], env=env, capture_output=True, text=True, check=False,
-                              timeout=60)
+        return subprocess.run(
+            ["/bin/sh", SCRIPT, *args], env=env, capture_output=True, text=True, check=False, timeout=60
+        )
 
     def test_an_archive_with_another_checksum_is_not_unpacked(self):
         target = os.path.join(self.tmp, "tools")
         p = self.run_script(target)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn("gitleaks_8.30.1_linux_x64.tar.gz does not match the SHA256 of enrolment/installs; nothing "
-                      "was unpacked", p.stderr)
+        self.assertIn(
+            "gitleaks_8.30.1_linux_x64.tar.gz does not match the SHA256 of enrolment/installs; nothing "
+            "was unpacked",
+            p.stderr,
+        )
         self.assertEqual(os.listdir(os.path.join(target, "bin")), [])
 
     def test_the_folder_must_be_an_absolute_path(self):

@@ -27,6 +27,7 @@ item alone does not fail the check. The last lines say what the check does not p
 Nothing is pushed; the test commit is made in a scratch folder that is removed. Exit status 0
 when no item failed, 1 otherwise.
 """
+
 import os
 import re
 import stat
@@ -42,22 +43,26 @@ GIT = "/usr/bin/git"
 PUSH_GIT = "/usr/bin/git"
 GH = "/usr/bin/gh"
 LOCAL_BIN = os.path.join(os.path.expanduser("~"), ".local", "bin")
-COMMANDS = {"werkstatt-incoming": "/usr/local/bin/werkstatt-incoming",
-            "werkstatt-done": "/usr/local/bin/werkstatt-done",
-            "werkstatt-claude": "/usr/local/bin/werkstatt-claude",
-            "werkstatt-loaded": "/usr/local/bin/werkstatt-loaded",
-            "werkstatt-read": "/usr/local/bin/werkstatt-read",
-            "werkstatt-board": "/usr/local/bin/werkstatt-board",
-            "claude": os.path.join(LOCAL_BIN, "claude"),
-            "gh": "/usr/bin/gh",
-            "openspec": os.path.join(LOCAL_BIN, "openspec")}
+COMMANDS = {
+    "werkstatt-incoming": "/usr/local/bin/werkstatt-incoming",
+    "werkstatt-done": "/usr/local/bin/werkstatt-done",
+    "werkstatt-claude": "/usr/local/bin/werkstatt-claude",
+    "werkstatt-loaded": "/usr/local/bin/werkstatt-loaded",
+    "werkstatt-read": "/usr/local/bin/werkstatt-read",
+    "werkstatt-board": "/usr/local/bin/werkstatt-board",
+    "claude": os.path.join(LOCAL_BIN, "claude"),
+    "gh": "/usr/bin/gh",
+    "openspec": os.path.join(LOCAL_BIN, "openspec"),
+}
 SECONDS = 60
 PROBE_BRANCH = "refs/heads/werkstatt-done-check"
 # The canonical forms of an address on GitHub (as enrolment/place.d/10-machine takes them)
 _OWNER, _REPO = r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))", r"([A-Za-z0-9._-]+?)(?:\.git)?"
-GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
-                re.compile(rf"git@github\.com:{_OWNER}/{_REPO}"),
-                re.compile(rf"ssh://git@github\.com/{_OWNER}/{_REPO}")]
+GITHUB_FORMS = [
+    re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
+    re.compile(rf"git@github\.com:{_OWNER}/{_REPO}"),
+    re.compile(rf"ssh://git@github\.com/{_OWNER}/{_REPO}"),
+]
 
 
 def refused(url, err):
@@ -75,15 +80,23 @@ def refused(url, err):
     if not m:
         return None
     name = re.escape(f"{m.group(1)}/{m.group(2)}")
-    found = re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.IGNORECASE | re.MULTILINE)
+    found = re.search(
+        rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$",
+        err,
+        re.IGNORECASE | re.MULTILINE,
+    )
     if found:
         return "permission denied to the token's account", found.group(0)
     base = re.escape(url.removesuffix(".git"))
     found = re.search(r"^remote: Write access to repository not granted\.$", err, re.MULTILINE)
-    if found and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
-                           err, re.MULTILINE):
+    if found and re.search(
+        rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
+        err,
+        re.MULTILINE,
+    ):
         return "no write access granted to this token", found.group(0)
     return None
+
 
 LIMITS = [
     "What this check does not prove, while the key list and the host half do not exist:",
@@ -97,7 +110,7 @@ LIMITS = [
     "to repositories of other owners; an upstream that the bot owns is one of its repositories, and it can write "
     "there too.",
     "- werkstatt-incoming is a safeguard that root in this machine can change, and it knows a foreign "
-    "commit only as \"not mine, not upstream\", not whose it is.",
+    'commit only as "not mine, not upstream", not whose it is.',
 ]
 
 
@@ -118,8 +131,9 @@ def env(own_config=True):
 
 def run(cmd, cwd=None, own_config=True):
     try:
-        proc = subprocess.run(cmd, cwd=cwd, env=env(own_config), stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=SECONDS)
+        proc = subprocess.run(
+            cmd, cwd=cwd, env=env(own_config), stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS
+        )
     except subprocess.TimeoutExpired:
         return 124, "", f"did not finish within {SECONDS} seconds"
     except OSError as e:
@@ -133,15 +147,25 @@ def read_record():
         with open(RECORD, encoding="utf-8") as f:
             text = f.read()
     except OSError:
-        return None, "FAILED", f"{RECORD} is missing: run the enrolment (devvm -n VM setup-dev on the workstation)"
+        return (
+            None,
+            "FAILED",
+            f"{RECORD} is missing: run the enrolment (devvm -n VM setup-dev on the workstation)",
+        )
     values = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
     missing = [n for n in ("vm", "commit", "upstream", "fork", "checkout") if not values.get(n)]
     if st.st_uid != ROOT_UID:
         return values, "FAILED", f"{RECORD} is not owned by root"
     if missing:
         return values, "FAILED", f"{RECORD} names no {', '.join(missing)}: run the enrolment again"
-    return values, "passed", (f"{RECORD}: {printable(values['vm'])} at Werkstatt {printable(values['commit'])}, "
-                              f"enrolled {printable(values.get('enrolled', '?'))}")
+    return (
+        values,
+        "passed",
+        (
+            f"{RECORD}: {printable(values['vm'])} at Werkstatt {printable(values['commit'])}, "
+            f"enrolled {printable(values.get('enrolled', '?'))}"
+        ),
+    )
 
 
 def identity():
@@ -159,11 +183,24 @@ def signed_commit():
             rc, _, err = run([GIT, "commit", "-q", "--allow-empty", "-m", "werkstatt-done test"], cwd=scratch)
         if rc != 0:
             return "FAILED", f"git commit failed: {printable(err.strip())}"
-        rc, out, err = run([GIT, "-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={OWN_KEY}",
-                            "log", "-1", "--format=%G?"], cwd=scratch)
+        rc, out, err = run(
+            [
+                GIT,
+                "-c",
+                "gpg.format=ssh",
+                "-c",
+                f"gpg.ssh.allowedSignersFile={OWN_KEY}",
+                "log",
+                "-1",
+                "--format=%G?",
+            ],
+            cwd=scratch,
+        )
         if out.strip() != "G":
-            return "FAILED", (f"the test commit does not verify under {OWN_KEY} (git's %G? is "
-                              f"{printable(out.strip() or '?')})")
+            return "FAILED", (
+                f"the test commit does not verify under {OWN_KEY} (git's %G? is "
+                f"{printable(out.strip() or '?')})"
+            )
     return "passed", f"a commit signed by git's settings verifies under {OWN_KEY}"
 
 
@@ -171,10 +208,16 @@ def claude_token():
     try:
         st = os.stat(TOKEN_FILE, follow_symlinks=False)
     except OSError:
-        return "FAILED", (f"{TOKEN_FILE} is missing: make a token with claude setup-token on the workstation "
-                          "and run devvm -n VM setup-dev --claude-token-file FILE there")
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600 \
-            or st.st_size == 0:
+        return "FAILED", (
+            f"{TOKEN_FILE} is missing: make a token with claude setup-token on the workstation "
+            "and run devvm -n VM setup-dev --claude-token-file FILE there"
+        )
+    if (
+        not stat.S_ISREG(st.st_mode)
+        or st.st_uid != os.getuid()
+        or stat.S_IMODE(st.st_mode) != 0o600
+        or st.st_size == 0
+    ):
         return "FAILED", f"{TOKEN_FILE} must be a non-empty file of this user with mode 600"
     return "passed", f"{TOKEN_FILE}, mode 600"
 
@@ -187,8 +230,22 @@ def command(path):
 
 def push(url, checkout):
     """(status, stderr) of a dry-run push of the checkout's HEAD to url, with gh's token."""
-    return run([PUSH_GIT, "-c", "credential.helper=", "-c", f"credential.helper=!{GH} auth git-credential",
-                "push", "--dry-run", "--no-verify", url, f"HEAD:{PROBE_BRANCH}"], cwd=checkout, own_config=False)
+    return run(
+        [
+            PUSH_GIT,
+            "-c",
+            "credential.helper=",
+            "-c",
+            f"credential.helper=!{GH} auth git-credential",
+            "push",
+            "--dry-run",
+            "--no-verify",
+            url,
+            f"HEAD:{PROBE_BRANCH}",
+        ],
+        cwd=checkout,
+        own_config=False,
+    )
 
 
 def entries(record):
@@ -199,7 +256,9 @@ def entries(record):
         suffix = "" if n == 1 else f"_{n}"
         if not any(record.get(k + suffix) for k in ("checkout", "upstream", "fork")):
             break
-        out.append({k: record.get(k + suffix, "") for k in ("checkout", "upstream", "fork", "upstream_is_bot_fork")})
+        out.append(
+            {k: record.get(k + suffix, "") for k in ("checkout", "upstream", "fork", "upstream_is_bot_fork")}
+        )
         n += 1
     return out
 
@@ -208,8 +267,10 @@ def pushes(record):
     """The pair of pushes per repository of the record, each item naming its checkout."""
     listed = entries(record)
     if not listed:
-        return [("FAILED", "a push to upstream", "no enrolment record"),
-                ("FAILED", "a push to the fork", "no enrolment record")]
+        return [
+            ("FAILED", "a push to upstream", "no enrolment record"),
+            ("FAILED", "a push to the fork", "no enrolment record"),
+        ]
     rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
     token = rc == 0
     items = []
@@ -222,29 +283,49 @@ def pushes_of(record, token):
     checkout = record.get("checkout", "")
     up, fork = f"a push to upstream ({printable(checkout)})", f"a push to the fork ({printable(checkout)})"
     if not record.get("upstream") or not record.get("fork"):
-        return [("FAILED", up, "the enrolment record names no upstream or fork"),
-                ("FAILED", fork, "the enrolment record names no upstream or fork")]
+        return [
+            ("FAILED", up, "the enrolment record names no upstream or fork"),
+            ("FAILED", fork, "the enrolment record names no upstream or fork"),
+        ]
     if not os.path.isdir(os.path.join(checkout, ".git")):
         why = f"no checkout at {printable(checkout)}"
         return [("FAILED", up, why), ("FAILED", fork, why)]
     if not token:
-        why = ("no GitHub token yet: werkstatt create puts it in at its step token-in, as \"Enrolling an agent "
-               "machine\" in Werkstatt's README says; by hand: gh auth login, gh auth setup-git")
+        why = (
+            'no GitHub token yet: werkstatt create puts it in at its step token-in, as "Enrolling an agent '
+            "machine\" in Werkstatt's README says; by hand: gh auth login, gh auth setup-git"
+        )
         return [("FAILED", up, why), ("FAILED", fork, why)]
     items = []
     if record.get("upstream_is_bot_fork") == "yes":
-        items.append(("not checked", up,
-                      f"upstream is the bot's fork ({printable(record['upstream'])}), so this machine "
-                      "cannot show that its token is kept out of the principal's repository"))
+        items.append(
+            (
+                "not checked",
+                up,
+                f"upstream is the bot's fork ({printable(record['upstream'])}), so this machine "
+                "cannot show that its token is kept out of the principal's repository",
+            )
+        )
     else:
         rc, _, err = push(record["upstream"], checkout)
         if rc == 0:
-            items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
-                                        "write to the principal's repository. Make a token for the fork only"))
+            items.append(
+                (
+                    "FAILED",
+                    up,
+                    f"{printable(record['upstream'])} would accept a push: the token can "
+                    "write to the principal's repository. Make a token for the fork only",
+                )
+            )
         elif found := refused(record["upstream"], err):
             words, said = found
-            items.append(("passed", up, f"refused by {printable(record['upstream'])}: {words}; GitHub said: "
-                                        f"{printable(said)}"))
+            items.append(
+                (
+                    "passed",
+                    up,
+                    f"refused by {printable(record['upstream'])}: {words}; GitHub said: {printable(said)}",
+                )
+            )
         else:
             first = printable(err.strip().splitlines()[-1] if err.strip() else "")
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))
@@ -267,8 +348,11 @@ def main(argv):
     items = []
     record, status, why = read_record()
     items.append((status, "the enrolment record", why))
-    for item, check in (("the bot's identity", identity), ("a signed test commit", signed_commit),
-                        ("the Claude token", claude_token)):
+    for item, check in (
+        ("the bot's identity", identity),
+        ("a signed test commit", signed_commit),
+        ("the Claude token", claude_token),
+    ):
         status, why = check()
         items.append((status, item, why))
     for name, path in COMMANDS.items():

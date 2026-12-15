@@ -54,6 +54,7 @@ compare with (no enrolment record, run outside its checkouts, no remote with the
 whose history git reads rewritten (a grafts file, a shallow clone). Replace refs (refs/replace/)
 are not followed.
 """
+
 import datetime
 import os
 import re
@@ -69,20 +70,30 @@ SSH_KEYGEN = "/usr/bin/ssh-keygen"
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 # The user's git configuration, where url.<base>.insteadOf would rewrite where a fetch goes
-USER_CONFIGS = [os.path.join(os.path.expanduser("~"), ".gitconfig"),
-                os.path.join(os.path.expanduser("~"), ".config", "git", "config")]
+USER_CONFIGS = [
+    os.path.join(os.path.expanduser("~"), ".gitconfig"),
+    os.path.join(os.path.expanduser("~"), ".config", "git", "config"),
+]
 REPO_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 GIT_SECONDS = 120
-MAX_COMMITS = 20000      # commits of HEAD..REF the check sorts; more is refused
-MAX_SHOWN = 50           # foreign commits printed in full
-MAX_FIELD = 120          # characters of a name, address or subject printed
-MAX_TEXT = 500           # characters of the principal's sentence
-BOT_FORK_LINE = ("Note: upstream is the bot's fork ({url}). Every commit on a branch of that fork "
-                 "counts as from upstream, so a status of 0 says nothing about who wrote them.")
-SIGNATURES = {"G": "signed with this machine's key", "N": "unsigned",
-              "U": "signed, not with this machine's key", "B": "bad signature",
-              "X": "signed, the signature has expired", "Y": "signed, the key has expired",
-              "R": "signed, the key was revoked", "E": "signed, the signature cannot be checked here"}
+MAX_COMMITS = 20000  # commits of HEAD..REF the check sorts; more is refused
+MAX_SHOWN = 50  # foreign commits printed in full
+MAX_FIELD = 120  # characters of a name, address or subject printed
+MAX_TEXT = 500  # characters of the principal's sentence
+BOT_FORK_LINE = (
+    "Note: upstream is the bot's fork ({url}). Every commit on a branch of that fork "
+    "counts as from upstream, so a status of 0 says nothing about who wrote them."
+)
+SIGNATURES = {
+    "G": "signed with this machine's key",
+    "N": "unsigned",
+    "U": "signed, not with this machine's key",
+    "B": "bad signature",
+    "X": "signed, the signature has expired",
+    "Y": "signed, the key has expired",
+    "R": "signed, the key was revoked",
+    "E": "signed, the signature cannot be checked here",
+}
 
 
 class Stop(Exception):
@@ -98,8 +109,14 @@ def printable(text, limit=MAX_FIELD):
 def git_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     # GIT_NO_REPLACE_OBJECTS: a refs/replace/ ref could make a foreign commit read as another one
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-               GIT_NO_REPLACE_OBJECTS="1", LC_ALL="C", PATH="/usr/bin:/bin")
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        GIT_NO_REPLACE_OBJECTS="1",
+        LC_ALL="C",
+        PATH="/usr/bin:/bin",
+    )
     return env
 
 
@@ -109,28 +126,51 @@ def refuse_rewritten_history(repo):
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip()
     for name in ("info/grafts", "shallow"):
         if os.path.lexists(os.path.join(common, name)):
-            raise Stop(f"the checkout has {os.path.join(common, name)}, which changes the parents git reads; "
-                       "the check cannot sort its commits. Remove the grafts file, or for a shallow clone run "
-                       "git fetch --unshallow, then check again")
+            raise Stop(
+                f"the checkout has {os.path.join(common, name)}, which changes the parents git reads; "
+                "the check cannot sort its commits. Remove the grafts file, or for a shallow clone run "
+                "git fetch --unshallow, then check again"
+            )
     # Remotes of the old files .git/remotes/ and .git/branches/ fetch into any ref, and git's
     # configuration never shows them (review of w2, 3a)
     for name in ("remotes", "branches"):
         folder = os.path.join(common, name)
         if os.path.isdir(folder) and os.listdir(folder):
-            raise Stop(f"the checkout has files in {os.path.join(common, name)}, remotes of git's old form that "
-                       "can fetch into the refs of upstream and that git config does not show; move them away "
-                       "(as remotes of git config, if they are needed), then check again")
+            raise Stop(
+                f"the checkout has files in {os.path.join(common, name)}, remotes of git's old form that "
+                "can fetch into the refs of upstream and that git config does not show; move them away "
+                "(as remotes of git config, if they are needed), then check again"
+            )
 
 
 def git(repo, *args, check=True):
     """git in repo, with the signature check fixed to ssh-keygen and the own-key file."""
-    config = ["-c", "core.fsmonitor=false", "-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={SSH_KEYGEN}",
-              "-c", f"gpg.ssh.allowedSignersFile={OWN_KEY}", "-c", "gpg.ssh.revocationFile=",
-              "-c", "gpg.openpgp.program=/bin/false", "-c", "gpg.x509.program=/bin/false",
-              "-c", "log.showSignature=false"]
+    config = [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "gpg.format=ssh",
+        "-c",
+        f"gpg.ssh.program={SSH_KEYGEN}",
+        "-c",
+        f"gpg.ssh.allowedSignersFile={OWN_KEY}",
+        "-c",
+        "gpg.ssh.revocationFile=",
+        "-c",
+        "gpg.openpgp.program=/bin/false",
+        "-c",
+        "gpg.x509.program=/bin/false",
+        "-c",
+        "log.showSignature=false",
+    ]
     try:
-        proc = subprocess.run([GIT, "-C", repo, *config, *args], env=git_env(), stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=GIT_SECONDS)
+        proc = subprocess.run(
+            [GIT, "-C", repo, *config, *args],
+            env=git_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=GIT_SECONDS,
+        )
     except subprocess.TimeoutExpired:
         raise Stop(f"git did not finish within {GIT_SECONDS} seconds")
     if check and proc.returncode != 0:
@@ -147,8 +187,10 @@ def read_record():
                 if sep:
                     values[name] = value
     except OSError:
-        raise Stop(f"there is no enrolment record {RECORD}: run the enrolment (devvm setup-dev on the "
-                   "workstation) first")
+        raise Stop(
+            f"there is no enrolment record {RECORD}: run the enrolment (devvm setup-dev on the "
+            "workstation) first"
+        )
     for name in ("upstream", "checkout"):
         if not values.get(name):
             raise Stop(f"the enrolment record {RECORD} names no {name}; run the enrolment again")
@@ -169,11 +211,19 @@ def entries(record):
         if n > 1:
             folder = os.path.basename(record["checkout" + suffix].rstrip("/"))
             if not REPO_FOLDER.fullmatch(folder):
-                raise Stop(f"the checkout{suffix} of the enrolment record is not a folder name of letters, "
-                           "digits, . _ -; run the enrolment again")
+                raise Stop(
+                    f"the checkout{suffix} of the enrolment record is not a folder name of letters, "
+                    "digits, . _ -; run the enrolment again"
+                )
             accepted = f"{ACCEPTED}-{folder}"
-        out.append({"checkout": record["checkout" + suffix], "upstream": record["upstream" + suffix],
-                    "bot_fork": record.get("upstream_is_bot_fork" + suffix) == "yes", "accepted": accepted})
+        out.append(
+            {
+                "checkout": record["checkout" + suffix],
+                "upstream": record["upstream" + suffix],
+                "bot_fork": record.get("upstream_is_bot_fork" + suffix) == "yes",
+                "accepted": accepted,
+            }
+        )
         n += 1
 
 
@@ -182,17 +232,20 @@ def entry_here(record):
     worktree of it: its git directory is the checkout's own. Anything else stops, naming them."""
     listed = entries(record)
     names = ", ".join(printable(e["checkout"], 300) for e in listed)
-    proc = git(os.getcwd(), "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel",
-               check=False)
+    proc = git(
+        os.getcwd(), "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", check=False
+    )
     found = proc.stdout.decode("utf-8", "replace").splitlines() if proc.returncode == 0 else []
     if len(found) == 2:
         common, top = (os.path.realpath(p) for p in found)
         for e in listed:
             if os.path.realpath(os.path.join(e["checkout"], ".git")) == common:
                 return e, top
-    raise Stop(f"run it in a checkout of the enrolment record, or in a worktree of one: {names}. This folder "
-               "is none of them (a submodule's folder neither: check the submodule's commits in the checkout "
-               "of its project)")
+    raise Stop(
+        f"run it in a checkout of the enrolment record, or in a worktree of one: {names}. This folder "
+        "is none of them (a submodule's folder neither: check the submodule's commits in the checkout "
+        "of its project)"
+    )
 
 
 def upstream_remotes(repo, url):
@@ -201,7 +254,7 @@ def upstream_remotes(repo, url):
     names = []
     for line in proc.stdout.decode("utf-8", "replace").splitlines():
         key, _, value = line.partition(" ")
-        name = key[len("remote."):-len(".url")]
+        name = key[len("remote.") : -len(".url")]
         if value == url and REMOTE_NAME.fullmatch(name):
             names.append(name)
     return names
@@ -212,26 +265,38 @@ def refuse_other_addresses(repo, names, url):
     from the first of several remote.<name>.url values, and url.<base>.insteadOf of the checkout or of
     the user's configuration rewrites the address. pushurl and pushInsteadOf change only pushes."""
     for name in names:
-        values = git(repo, "config", "--get-all", f"remote.{name}.url", check=False).stdout.decode(
-            "utf-8", "replace").splitlines()
+        values = (
+            git(repo, "config", "--get-all", f"remote.{name}.url", check=False)
+            .stdout.decode("utf-8", "replace")
+            .splitlines()
+        )
         if values != [url]:
-            raise Stop(f"the remote {printable(name)} has the addresses {printable(', '.join(values), 300)}; git "
-                       f"fetches from the first, so nothing can pass as from upstream. Keep one, "
-                       f"{printable(url, 300)} (git remote set-url {printable(name)} URL), then fetch and check again")
+            raise Stop(
+                f"the remote {printable(name)} has the addresses {printable(', '.join(values), 300)}; git "
+                f"fetches from the first, so nothing can pass as from upstream. Keep one, "
+                f"{printable(url, 300)} (git remote set-url {printable(name)} URL), then fetch and check again"
+            )
     sources = [("the checkout's configuration", ["-C", repo, "config", "--local"])]
     sources += [(path, ["config", "--file", path]) for path in USER_CONFIGS if os.path.isfile(path)]
     for where, args in sources:
         try:
-            proc = subprocess.run([GIT, *args, "--get-regexp", r"^url\..*\.insteadof$"], env=git_env(),
-                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_SECONDS)
+            proc = subprocess.run(
+                [GIT, *args, "--get-regexp", r"^url\..*\.insteadof$"],
+                env=git_env(),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=GIT_SECONDS,
+            )
         except subprocess.TimeoutExpired:
             raise Stop(f"git did not finish within {GIT_SECONDS} seconds")
         for line in proc.stdout.decode("utf-8", "replace").splitlines():
             key, _, prefix = line.partition(" ")
             if prefix and url.startswith(prefix):
-                raise Stop(f"{printable(where, 300)} rewrites the upstream address with {printable(key, 300)} = "
-                           f"{printable(prefix, 300)}, so git fetches upstream from elsewhere; remove that line "
-                           "(git config --unset), then fetch and check again")
+                raise Stop(
+                    f"{printable(where, 300)} rewrites the upstream address with {printable(key, 300)} = "
+                    f"{printable(prefix, 300)}, so git fetches upstream from elsewhere; remove that line "
+                    "(git config --unset), then fetch and check again"
+                )
 
 
 def fetch_destinations(repo):
@@ -241,7 +306,7 @@ def fetch_destinations(repo):
     proc = git(repo, "config", "--get-regexp", r"^remote\..*\.(url|fetch|pushurl)$", check=False)
     for line in proc.stdout.decode("utf-8", "replace").splitlines():
         key, _, value = line.partition(" ")
-        name, _, field = key[len("remote."):].rpartition(".")
+        name, _, field = key[len("remote.") :].rpartition(".")
         dests = found.setdefault(name, [])
         if field == "fetch" and not value.startswith("^"):
             dests.append(value.lstrip("+").partition(":")[2])
@@ -266,10 +331,16 @@ def tracking_refs(repo, names):
             if other in names:
                 continue
             if other.startswith(name + "/") or any(overlaps(d, prefix) for d in theirs):
-                raise Stop(f"the remote {printable(other)} can write refs under {prefix}, where the upstream remote "
-                           f"{printable(name)} keeps its refs, so nothing there can pass as from upstream; remove or "
-                           f"rename that remote (git remote remove {printable(other)}), or correct its fetch line")
-        patterns = [re.compile(re.escape(d).replace(r"\*", ".*")) for d in dests.get(name, []) if d.startswith("refs/")]
+                raise Stop(
+                    f"the remote {printable(other)} can write refs under {prefix}, where the upstream remote "
+                    f"{printable(name)} keeps its refs, so nothing there can pass as from upstream; remove or "
+                    f"rename that remote (git remote remove {printable(other)}), or correct its fetch line"
+                )
+        patterns = [
+            re.compile(re.escape(d).replace(r"\*", ".*"))
+            for d in dests.get(name, [])
+            if d.startswith("refs/")
+        ]
         out = git(repo, "for-each-ref", "--format=%(refname)", prefix).stdout.decode()
         refs += [r for r in out.splitlines() if r and any(p.fullmatch(r) for p in patterns)]
     return refs
@@ -302,28 +373,34 @@ def check(ref, entry, repo):
     refuse_rewritten_history(repo)
     names = upstream_remotes(repo, url)
     if not names:
-        raise Stop(f"the checkout has no remote with the upstream URL {printable(url, 300)}, so nothing can "
-                   "pass as from upstream; add it with git remote add upstream URL and git fetch upstream")
+        raise Stop(
+            f"the checkout has no remote with the upstream URL {printable(url, 300)}, so nothing can "
+            "pass as from upstream; add it with git remote add upstream URL and git fetch upstream"
+        )
     refuse_other_addresses(repo, names, url)
     upstream_refs = tracking_refs(repo, names)
     if not upstream_refs:
-        raise Stop(f"the remote {' '.join(names)} has no remote-tracking refs; run git fetch {names[0]} first")
+        raise Stop(
+            f"the remote {' '.join(names)} has no remote-tracking refs; run git fetch {names[0]} first"
+        )
     proc = git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}", check=False)
     if proc.returncode != 0:
         raise Stop(f"{printable(ref)} is not a commit of the checkout")
     tip = proc.stdout.decode().strip()
     if git(repo, "merge-base", "--is-ancestor", tip, "HEAD", check=False).returncode == 0:
-        lines += [f"The checkout already holds {printable(ref)} at {tip} (HEAD reaches it), so nothing is "
-                  "compared and the count below says nothing about its commits.",
-                  "To check a branch before you merge it, check out the branch you would merge into, for "
-                  "example the default branch, and run this again."]
+        lines += [
+            f"The checkout already holds {printable(ref)} at {tip} (HEAD reaches it), so nothing is "
+            "compared and the count below says nothing about its commits.",
+            "To check a branch before you merge it, check out the branch you would merge into, for "
+            "example the default branch, and run this again.",
+        ]
     total = len(rev_list(repo, tip, "--not", "HEAD"))
     not_upstream = rev_list(repo, tip, "--not", "HEAD", *upstream_refs)
     # One field per call, one line per commit: "<id> <field>". A commit's header and subject hold no
     # line break, so no text of a commit can move into another field or another commit's line.
     details = {c: ["?", "?", "?", "?"] for c in not_upstream}
     for start in range(0, len(not_upstream), 500):
-        chunk = not_upstream[start:start + 500]
+        chunk = not_upstream[start : start + 500]
         for i, field in enumerate(("%G?", "%an <%ae>", "%cn <%ce>", "%s")):
             out = git(repo, "log", "--no-walk=unsorted", f"--format=%H {field}", *chunk).stdout
             seen = set()
@@ -335,47 +412,60 @@ def check(ref, entry, repo):
     own = [c for c in not_upstream if details.get(c, ["?"])[0] == "G"]
     own_set = set(own)
     not_own = [c for c in not_upstream if c not in own_set]
-    tips = [t for t in read_accepted(entry["accepted"])
-            if git(repo, "cat-file", "-e", t + "^{commit}", check=False).returncode == 0]
+    tips = [
+        t
+        for t in read_accepted(entry["accepted"])
+        if git(repo, "cat-file", "-e", t + "^{commit}", check=False).returncode == 0
+    ]
     if tips and not_own:
         outside = set(rev_list(repo, tip, "--not", "HEAD", *upstream_refs, *tips))
         foreign = [c for c in not_own if c in outside]
     else:
         foreign = not_own
     accepted = len(not_own) - len(foreign)
-    counts = (f"{total} commits in HEAD..{printable(ref)}: {total - len(not_upstream)} from upstream, "
-              f"{len(own)} own, {accepted} accepted, {len(foreign)} foreign.")
+    counts = (
+        f"{total} commits in HEAD..{printable(ref)}: {total - len(not_upstream)} from upstream, "
+        f"{len(own)} own, {accepted} accepted, {len(foreign)} foreign."
+    )
     if not foreign:
         lines.append(counts)
         return 0, lines
     for c in foreign[:MAX_SHOWN]:
         sig, author, committer, subject = details.get(c, ["?", "?", "?", "?"])
-        lines += [f"foreign commit {c}",
-                  f"  author:    {printable(author)}",
-                  f"  committer: {printable(committer)}",
-                  f"  signature: {SIGNATURES.get(sig, 'unknown state ' + printable(sig, 3))}",
-                  f"  subject:   {printable(subject)}"]
+        lines += [
+            f"foreign commit {c}",
+            f"  author:    {printable(author)}",
+            f"  committer: {printable(committer)}",
+            f"  signature: {SIGNATURES.get(sig, 'unknown state ' + printable(sig, 3))}",
+            f"  subject:   {printable(subject)}",
+        ]
     if len(foreign) > MAX_SHOWN:
         lines.append(f"... and {len(foreign) - MAX_SHOWN} more foreign commits.")
-    lines += [counts,
-              "Do not merge it before the principal accepts it. If the principal accepts this branch at its "
-              "present commit, run:",
-              f"werkstatt-incoming --accept {tip} --because \"<the principal's sentence>\""]
+    lines += [
+        counts,
+        "Do not merge it before the principal accepts it. If the principal accepts this branch at its "
+        "present commit, run:",
+        f'werkstatt-incoming --accept {tip} --because "<the principal\'s sentence>"',
+    ]
     return 1, lines
 
 
 def accept(full_id, text, entry, repo):
     lines = []
     if not FULL_ID.fullmatch(full_id or ""):
-        raise Stop("--accept needs the full commit id, 40 hexadecimal digits in lower case, as the last line "
-                   "of the check printed it (werkstatt-incoming REF). A short id is not taken even when it "
-                   "is unique here: another machine with the bot's token could push a commit whose id starts "
-                   "with the same digits. Nothing was written")
+        raise Stop(
+            "--accept needs the full commit id, 40 hexadecimal digits in lower case, as the last line "
+            "of the check printed it (werkstatt-incoming REF). A short id is not taken even when it "
+            "is unique here: another machine with the bot's token could push a commit whose id starts "
+            "with the same digits. Nothing was written"
+        )
     if text is None or not text.strip():
         raise Stop("--because needs the principal's sentence that accepted this tip. Nothing was written")
     if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text) or len(text) > MAX_TEXT:
-        raise Stop(f"--because takes one line of at most {MAX_TEXT} characters, without control or "
-                   "invisible characters. Nothing was written")
+        raise Stop(
+            f"--because takes one line of at most {MAX_TEXT} characters, without control or "
+            "invisible characters. Nothing was written"
+        )
     proc = git(repo, "cat-file", "-t", full_id, check=False)
     if proc.returncode != 0 or proc.stdout.decode().strip() != "commit":
         raise Stop(f"{full_id} is not a commit of the checkout; fetch the branch first. Nothing was written")
@@ -387,8 +477,10 @@ def accept(full_id, text, entry, repo):
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError as e:
-        raise Stop(f"the list of accepted tips {path} cannot be written ({e.strerror}); it must be a file. "
-                   "Nothing was written")
+        raise Stop(
+            f"the list of accepted tips {path} cannot be written ({e.strerror}); it must be a file. "
+            "Nothing was written"
+        )
     lines += [f"Accepted for {printable(entry['checkout'], 300)}, appended to {path}:", line]
     return 0, lines
 
@@ -412,8 +504,10 @@ def main(argv):
         elif len(argv) == 1:
             status, lines = check(argv[0], entry, repo)
         else:
-            raise Stop("use: werkstatt-incoming REF, or werkstatt-incoming --accept FULL-ID --because TEXT "
-                       "(--help says more)")
+            raise Stop(
+                "use: werkstatt-incoming REF, or werkstatt-incoming --accept FULL-ID --because TEXT "
+                "(--help says more)"
+            )
     except Stop as e:
         print(f"werkstatt-incoming: {e}.", file=sys.stderr)
         return 2

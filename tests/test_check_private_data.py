@@ -5,6 +5,7 @@ openspec/changes/fast-check/specs/repository-check/spec.md, and "Secrets are git
 openspec/changes/pre-commit/specs/repository-check/spec.md. The examples are put together at run time, so that
 this file passes the check itself.
 """
+
 import os
 import random
 import shutil
@@ -28,13 +29,18 @@ ZERO = "0" * 40
 # gitleaks counts a token only above an entropy limit, which the fakes above stay under
 _chars, _pick = string.ascii_letters + string.digits, random.Random(86)
 RANDOM_TOKEN = "gh" + "p_" + "".join(_pick.choice(_chars) for _ in range(36))
-ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-       "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
-       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.org",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.org",
+}
 
 
 class Scratch(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -42,8 +48,9 @@ class Scratch(unittest.TestCase):
         self.git("init", "-q", "-b", "main", self.work, cwd=self.tmp)
 
     def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.work, env=ENV, check=True, capture_output=True,
-                              text=True).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=cwd or self.work, env=ENV, check=True, capture_output=True, text=True
+        ).stdout.strip()
 
     def commit(self, name, text, message="Add a file"):
         path = os.path.join(self.work, name)
@@ -55,8 +62,15 @@ class Scratch(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def check(self, *args, stdin=""):
-        return subprocess.run([sys.executable, "-I", SCRIPT, *args], cwd=self.work, env=ENV, input=stdin,
-                              capture_output=True, text=True, check=False)
+        return subprocess.run(
+            [sys.executable, "-I", SCRIPT, *args],
+            cwd=self.work,
+            env=ENV,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def push_check(self, local, remote=ZERO, ref="refs/heads/main", remote_name="origin"):
         return self.check("--push", remote_name, stdin=f"{ref} {local} {ref} {remote}\n")
@@ -67,7 +81,6 @@ class Scratch(unittest.TestCase):
 
 
 class TrackedFiles(Scratch):
-
     def test_each_kind_is_named_with_its_place_and_without_its_value(self):
         self.commit("notes.md", f"one\nhost {PRIVATE_IP}\nby frobnitz\n")
         self.deny("frob" + "nitz")
@@ -81,15 +94,21 @@ class TrackedFiles(Scratch):
     def test_secrets_with_a_known_shape_are_left_to_gitleaks(self):
         # check.sh and the commit hook run gitleaks on them (.pre-commit-config.yaml)
         jwt = ".".join(["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiIxMjM0In0", "abcdefghijklmnop"])
-        self.commit("notes.md", f"token {GITHUB_TOKEN}\n{CLASSIC_TOKEN}\nkey={ANTHROPIC_KEY}\n{KEY_HEADER}\n"
-                                f"AKIA" + "ABCDEFGHIJ234567\n" + jwt + "\n")
+        self.commit(
+            "notes.md",
+            f"token {GITHUB_TOKEN}\n{CLASSIC_TOKEN}\nkey={ANTHROPIC_KEY}\n{KEY_HEADER}\n"
+            f"AKIA" + "ABCDEFGHIJ234567\n" + jwt + "\n",
+        )
         p = self.check()
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_harmless_lines_pass(self):
-        self.commit("ok.md", "ghp_STUBADMINTOKEN0123456789abcdef\nsk-ant-oat01-test\ngithub_pat_11GOOD_machine\n"
-                             "libvirt: 192.168.122.1, QEMU: 10.0.2.2\nversion 2026.11.2\n"
-                             "if token.startswith(\"github_pat_\"):\n")
+        self.commit(
+            "ok.md",
+            "ghp_STUBADMINTOKEN0123456789abcdef\nsk-ant-oat01-test\ngithub_pat_11GOOD_machine\n"
+            "libvirt: 192.168.122.1, QEMU: 10.0.2.2\nversion 2026.11.2\n"
+            'if token.startswith("github_pat_"):\n',
+        )
         p = self.check()
         self.assertEqual(p.returncode, 0, p.stderr)
 
@@ -118,7 +137,6 @@ class TrackedFiles(Scratch):
 
 
 class Push(Scratch):
-
     def test_an_address_added_and_removed_again_is_still_refused(self):
         base = self.commit("a.md", "start\n")
         self.commit("a.md", f"start\n{PRIVATE_IP}\n")
@@ -144,7 +162,9 @@ class Push(Scratch):
         tip = self.commit("b.md", "b\n", message=f"Fix\n\nuse {RANDOM_TOKEN}")
         p = self.push_check(tip, base)
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertRegex(p.stderr, r"commit [0-9a-f]{12}, message line 3: a secret \(gitleaks rule github-pat\)")
+        self.assertRegex(
+            p.stderr, r"commit [0-9a-f]{12}, message line 3: a secret \(gitleaks rule github-pat\)"
+        )
         self.assertNotIn(RANDOM_TOKEN, p.stderr + p.stdout)
 
     def test_a_secret_added_and_removed_again_on_another_branch_is_refused(self):
@@ -173,7 +193,7 @@ class Push(Scratch):
 
     def test_deleting_a_branch_publishes_nothing(self):
         self.commit("a.md", f"{PRIVATE_IP}\n")
-        tip = self.git('rev-parse', 'HEAD')
+        tip = self.git("rev-parse", "HEAD")
         for zero in (ZERO, "0" * 64):  # SHA-1 and SHA-256 repositories
             p = self.check("--push", "origin", stdin=f"(delete) {zero} refs/heads/old {tip}\n")
             self.assertEqual(p.returncode, 0, p.stderr)
@@ -238,8 +258,15 @@ class Push(Scratch):
 
     def test_a_ref_to_a_blob(self):
         self.commit("a.md", "start\n")
-        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.work, env=ENV, check=True,
-                              input=f"{PRIVATE_IP}\n", capture_output=True, text=True).stdout.strip()
+        blob = subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            cwd=self.work,
+            env=ENV,
+            check=True,
+            input=f"{PRIVATE_IP}\n",
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
         p = self.push_check(blob, ref="refs/heads/blob")
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertRegex(p.stderr, r"blob [0-9a-f]{12}:1: private IPv4 address")
@@ -278,14 +305,19 @@ class Push(Scratch):
 
 
 class Files(unittest.TestCase):
-
     def check_files(self, text):
         with tempfile.TemporaryDirectory() as tmp:
             body = os.path.join(tmp, "body.md")
             with open(body, "w") as f:
                 f.write(text)
-            return subprocess.run([sys.executable, "-I", SCRIPT, "--files", body], cwd=tmp, env=ENV,
-                                  capture_output=True, text=True, check=False)
+            return subprocess.run(
+                [sys.executable, "-I", SCRIPT, "--files", body],
+                cwd=tmp,
+                env=ENV,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
 
     def test_a_text_before_it_is_posted_outside_a_checkout(self):
         p = self.check_files(f"Hello\nasked {PRIVATE_IP}\n")
@@ -308,8 +340,14 @@ class Files(unittest.TestCase):
             os.symlink(target, os.path.join(tmp, "link.md"))
             for name in ("go.sum", "link.md"):
                 with self.subTest(name=name):
-                    p = subprocess.run([sys.executable, "-I", SCRIPT, "--files", name], cwd=tmp, env=ENV,
-                                       capture_output=True, text=True, check=False)
+                    p = subprocess.run(
+                        [sys.executable, "-I", SCRIPT, "--files", name],
+                        cwd=tmp,
+                        env=ENV,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
                     self.assertEqual(p.returncode, 1, p.stderr)
                     self.assertIn(f"{name}:2: a secret (gitleaks rule github-pat)", p.stderr)
 
@@ -318,9 +356,14 @@ class Files(unittest.TestCase):
             body = os.path.join(tmp, "body.md")
             with open(body, "w") as f:
                 f.write("Hello\n")
-            p = subprocess.run([sys.executable, "-I", SCRIPT, "--files", body], cwd=tmp,
-                               env={**ENV, "PATH": os.path.dirname(shutil.which("git"))}, capture_output=True,
-                               text=True, check=False)
+            p = subprocess.run(
+                [sys.executable, "-I", SCRIPT, "--files", body],
+                cwd=tmp,
+                env={**ENV, "PATH": os.path.dirname(shutil.which("git"))},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         if shutil.which("gitleaks", path=os.path.dirname(shutil.which("git"))):
             self.skipTest("gitleaks lies in the folder of git")
         self.assertEqual(p.returncode, 2, p.stderr)
@@ -336,8 +379,10 @@ class Hook(Scratch):
             os.makedirs(os.path.join(self.work, os.path.dirname(name)), exist_ok=True)
             shutil.copy(source, os.path.join(self.work, name))
         with open(os.path.join(self.work, "check.sh"), "w") as f:
-            f.write('#!/bin/sh\necho "stub check.sh $*${GIT_DIR+ GIT_DIR=$GIT_DIR}" >> "$STUB_LOG"\n'
-                    'exit "${STUB_STATUS:-0}"\n')
+            f.write(
+                '#!/bin/sh\necho "stub check.sh $*${GIT_DIR+ GIT_DIR=$GIT_DIR}" >> "$STUB_LOG"\n'
+                'exit "${STUB_STATUS:-0}"\n'
+            )
         os.chmod(os.path.join(self.work, "check.sh"), stat.S_IRWXU)
         self.log = os.path.join(self.tmp, "ran")
         self.git("config", "core.hooksPath", ".githooks")
@@ -347,9 +392,14 @@ class Hook(Scratch):
         self.commit("README.md", "start\n")
 
     def push(self, status="0", cwd=None, branch="main"):
-        return subprocess.run(["git", "push", "-q", "origin", branch], cwd=cwd or self.work,
-                              env={**ENV, "STUB_STATUS": status, "STUB_LOG": self.log}, capture_output=True,
-                              text=True, check=False)
+        return subprocess.run(
+            ["git", "push", "-q", "origin", branch],
+            cwd=cwd or self.work,
+            env={**ENV, "STUB_STATUS": status, "STUB_LOG": self.log},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def ran(self):
         if not os.path.exists(self.log):
@@ -382,7 +432,9 @@ class Hook(Scratch):
     def test_commits_already_on_the_remote_are_not_checked_again(self):
         # the hook passes the remote's name; without it, the whole history would be checked again
         self.commit("a.md", f"{PRIVATE_IP}\n")
-        subprocess.run(["git", "push", "-q", "--no-verify", "origin", "main"], cwd=self.work, env=ENV, check=True)
+        subprocess.run(
+            ["git", "push", "-q", "--no-verify", "origin", "main"], cwd=self.work, env=ENV, check=True
+        )
         self.git("switch", "-q", "-c", "side")
         self.commit("b.md", "clean\n")
         p = self.push(branch="side")  # a new branch: only the remote's branches tell what is already public
@@ -398,8 +450,15 @@ class Hook(Scratch):
     def test_a_failing_fast_check_stops_the_push(self):
         p = self.push(status="1")
         self.assertNotEqual(p.returncode, 0)
-        self.assertEqual(subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/main"], cwd=self.remote,
-                                        capture_output=True, check=False).returncode, 1)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "-q", "--verify", "refs/heads/main"],
+                cwd=self.remote,
+                capture_output=True,
+                check=False,
+            ).returncode,
+            1,
+        )
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ Everything is owned by root and readable by all. The two fetches (upstream's CLA
 kaizen plugin) come first; when either fails, nothing is written and the earlier placing stays.
 It reads nothing from standard input. Exit status 0 when placed, 1 when not, 2 on wrong arguments.
 """
+
 import argparse
 import datetime
 import fnmatch
@@ -59,20 +60,24 @@ DROP_INS = "etc/claude-code/managed-settings.d"
 INSTRUCTIONS = "etc/claude-code/CLAUDE.md"
 START_DIR = "opt/werkstatt/claude-home"
 HOOK = "opt/werkstatt/bin/werkstatt-instructions-loaded"
-COMMANDS = {"werkstatt-claude": "usr/local/bin/werkstatt-claude",
-            "werkstatt-loaded": "usr/local/bin/werkstatt-loaded",
-            "werkstatt-instructions-loaded": HOOK,
-            "werkstatt-session-start": "opt/werkstatt/bin/werkstatt-session-start"}
+COMMANDS = {
+    "werkstatt-claude": "usr/local/bin/werkstatt-claude",
+    "werkstatt-loaded": "usr/local/bin/werkstatt-loaded",
+    "werkstatt-instructions-loaded": HOOK,
+    "werkstatt-session-start": "opt/werkstatt/bin/werkstatt-session-start",
+}
 RECORD = "etc/werkstatt/claude-home"
-ENROLMENT_RECORD = "etc/werkstatt/enrolment"   # written by place.d/10-machine, which runs before this step
+ENROLMENT_RECORD = "etc/werkstatt/enrolment"  # written by place.d/10-machine, which runs before this step
 OUR_DROP_INS = "*-werkstatt-*.json"
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 # The labels in use on the working trackers (uellue-bot/werkstatt#70); idea is the one create makes on each fork
-LABELS = [("release", "to be done before the release in preparation"),
-          ("idea", "an idea parked as an issue, to take up later")]
+LABELS = [
+    ("release", "to be done before the release in preparation"),
+    ("idea", "an idea parked as an issue, to take up later"),
+]
 
-MAX_TEXT = 256 * 1024     # bytes of a CLAUDE.md or of the standing instructions taken from a remote
-MAX_FETCH = 64 * 1024 * 1024   # bytes of any one file git writes while it fetches
+MAX_TEXT = 256 * 1024  # bytes of a CLAUDE.md or of the standing instructions taken from a remote
+MAX_FETCH = 64 * 1024 * 1024  # bytes of any one file git writes while it fetches
 FETCH_SECONDS = 180
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 PLUGIN_DIR = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
@@ -82,13 +87,20 @@ class Refused(Exception):
     """A reason to place nothing, said in one sentence that names what to do."""
 
 
-GIT = "/usr/bin/git"     # by its path: a git earlier on PATH is not this step's
+GIT = "/usr/bin/git"  # by its path: a git earlier on PATH is not this step's
 
 
 def git_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C", PATH="/usr/bin:/bin")
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_TERMINAL_PROMPT="0",
+        GIT_ASKPASS="/bin/false",
+        SSH_ASKPASS="/bin/false",
+        LC_ALL="C",
+        PATH="/usr/bin:/bin",
+    )
     return env
 
 
@@ -99,12 +111,20 @@ def bound_writes():
 
 def run_git(args, what):
     try:
-        proc = subprocess.run([GIT, *args], env=git_env(), stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=FETCH_SECONDS, preexec_fn=bound_writes)
+        proc = subprocess.run(
+            [GIT, *args],
+            env=git_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=FETCH_SECONDS,
+            preexec_fn=bound_writes,
+        )
     except subprocess.TimeoutExpired:
         raise Refused(f"{what}: git did not finish within {FETCH_SECONDS} seconds")
     err = printable(proc.stderr.decode("utf-8", "replace"))[:400]
-    if proc.returncode != 0 and (f"signal {int(signal.SIGXFSZ)}" in err or proc.returncode == -signal.SIGXFSZ):
+    if proc.returncode != 0 and (
+        f"signal {int(signal.SIGXFSZ)}" in err or proc.returncode == -signal.SIGXFSZ
+    ):
         raise Refused(f"{what}: the download is larger than the {MAX_FETCH} bytes this step takes")
     if proc.returncode != 0:
         raise Refused(f"{what}: git failed: {err}")
@@ -139,8 +159,22 @@ def upstream_rules(url, scratch):
     repo = os.path.join(scratch, "upstream.git")
     what = f"upstream's CLAUDE.md ({printable(url)})"
     # --no-local: a folder is read as a remote too, so that --depth, --filter and the bound hold
-    run_git(["clone", "--quiet", "--bare", "--no-local", "--depth", "1", "--filter=blob:none", "--no-tags",
-             "--", url, repo], what)
+    run_git(
+        [
+            "clone",
+            "--quiet",
+            "--bare",
+            "--no-local",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--no-tags",
+            "--",
+            url,
+            repo,
+        ],
+        what,
+    )
     commit = git(repo, "rev-parse", "--verify", "HEAD^{commit}", what=what).decode().strip()
     listing = git(repo, "ls-tree", "HEAD", "--", "CLAUDE.md", what=what).decode()
     if not listing:
@@ -196,10 +230,12 @@ def read_name_values(path):
 # The forms of a remote that devvm's create --from takes (check_remote in devvm, branch build), and
 # its reading of the owner (remote_owner there): the two agree on every address.
 _P, _H, _U = r"[A-Za-z0-9._~+/-]", r"[A-Za-z0-9][A-Za-z0-9.-]*", r"[A-Za-z0-9][A-Za-z0-9._-]*"
-REMOTE_FORMS = [re.compile(rf"https://{_H}(:[0-9]+)?/{_P}+"),
-                re.compile(rf"ssh://({_U}@)?{_H}(:[0-9]+)?/{_P}+"),
-                re.compile(rf"{_U}@{_H}:[A-Za-z0-9._~/]{_P}*"),
-                re.compile(rf"/{_P}*")]
+REMOTE_FORMS = [
+    re.compile(rf"https://{_H}(:[0-9]+)?/{_P}+"),
+    re.compile(rf"ssh://({_U}@)?{_H}(:[0-9]+)?/{_P}+"),
+    re.compile(rf"{_U}@{_H}:[A-Za-z0-9._~/]{_P}*"),
+    re.compile(rf"/{_P}*"),
+]
 
 
 def remote_form_ok(url):
@@ -211,10 +247,10 @@ def host_and_owner(url):
     if url.startswith("/"):
         return None
     if url.startswith("https://"):
-        rest = url[len("https://"):]
+        rest = url[len("https://") :]
         host, path = rest.split("/", 1)
     elif url.startswith("ssh://"):
-        rest = url[len("ssh://"):]
+        rest = url[len("ssh://") :]
         host, path = rest.split("/", 1)
         host = host.split("@", 1)[-1]
     else:
@@ -258,25 +294,42 @@ def enrolment_record(root, vm, pairs):
     must name the machine and the repositories this step was given, in their order."""
     path = os.path.join(root, ENROLMENT_RECORD)
     if not os.path.isfile(path) or os.path.islink(path):
-        raise Refused(f"/{ENROLMENT_RECORD} is missing; place.d/10-machine writes it before this step. Run the "
-                      "whole enrolment (devvm setup-dev)")
+        raise Refused(
+            f"/{ENROLMENT_RECORD} is missing; place.d/10-machine writes it before this step. Run the "
+            "whole enrolment (devvm setup-dev)"
+        )
     values = read_name_values(path)
     if values.get("vm") != vm or not LOGIN.fullmatch(values.get("bot_login", "")):
-        raise Refused(f"/{ENROLMENT_RECORD} names another machine than --vm, or no bot_login; run the whole "
-                      "enrolment again")
+        raise Refused(
+            f"/{ENROLMENT_RECORD} names another machine than --vm, or no bot_login; run the whole "
+            "enrolment again"
+        )
     repos = []
     for n, (checkout, upstream) in enumerate(pairs, 1):
         suffix = "" if n == 1 else f"_{n}"
         fork = values.get("fork" + suffix, "")
-        if (values.get("checkout" + suffix) != checkout or values.get("upstream" + suffix) != upstream
-                or github_full(fork) is None):
-            raise Refused(f"/{ENROLMENT_RECORD} does not name repository {n} as this step was given it; run the "
-                          "whole enrolment again")
-        repos.append({"checkout": checkout, "upstream": upstream, "fork": fork,
-                      "bot_fork": values.get("upstream_is_bot_fork" + suffix) == "yes"})
+        if (
+            values.get("checkout" + suffix) != checkout
+            or values.get("upstream" + suffix) != upstream
+            or github_full(fork) is None
+        ):
+            raise Refused(
+                f"/{ENROLMENT_RECORD} does not name repository {n} as this step was given it; run the "
+                "whole enrolment again"
+            )
+        repos.append(
+            {
+                "checkout": checkout,
+                "upstream": upstream,
+                "fork": fork,
+                "bot_fork": values.get("upstream_is_bot_fork" + suffix) == "yes",
+            }
+        )
     if values.get("fork" + f"_{len(pairs) + 1}"):
-        raise Refused(f"/{ENROLMENT_RECORD} names more repositories than this step was given; run the whole "
-                      "enrolment again")
+        raise Refused(
+            f"/{ENROLMENT_RECORD} names more repositories than this step was given; run the whole "
+            "enrolment again"
+        )
     return {"vm": vm, "bot": values["bot_login"], "repos": repos}
 
 
@@ -284,33 +337,43 @@ def repositories_part(machine):
     """The part on the machine's repositories, their trackers and what the token may do (uellue-bot/werkstatt#70,
     #67), from the enrolment record."""
     bot, vm = machine["bot"], machine["vm"]
-    lines = [f"## Repositories, trackers and the machine's GitHub token (from /{ENROLMENT_RECORD}, written by "
-             "this enrolment)", "",
-             "<!-- Source: uellue-bot/werkstatt#70 (the principal, 2026-12-07: \"Yes, sounds good!\") and #67 (one "
-             "token for all repositories of the bot). -->",
-             f"This machine is `{vm}`. Its GitHub token acts as the bot's account `{bot}`, as in every agent "
-             "machine.", ""]
+    lines = [
+        f"## Repositories, trackers and the machine's GitHub token (from /{ENROLMENT_RECORD}, written by "
+        "this enrolment)",
+        "",
+        '<!-- Source: uellue-bot/werkstatt#70 (the principal, 2026-12-07: "Yes, sounds good!") and #67 (one '
+        "token for all repositories of the bot). -->",
+        f"This machine is `{vm}`. Its GitHub token acts as the bot's account `{bot}`, as in every agent "
+        "machine.",
+        "",
+    ]
     for r in machine["repos"]:
         fork = github_full(r["fork"])
         if r["bot_fork"]:
-            lines.append(f"- `{r['checkout']}`: upstream is the bot's own repository `{fork}` (remotes `origin` and "
-                         "`upstream`, one repository). Its tracker is the working tracker. The token reads and "
-                         "writes its contents, issues and pull requests.")
+            lines.append(
+                f"- `{r['checkout']}`: upstream is the bot's own repository `{fork}` (remotes `origin` and "
+                "`upstream`, one repository). Its tracker is the working tracker. The token reads and "
+                "writes its contents, issues and pull requests."
+            )
             continue
         up = github_full(r["upstream"]) or r["upstream"]
-        lines.append(f"- `{r['checkout']}`: upstream `{up}` (remote `upstream`) is not the bot's: the token cannot "
-                     "write to it, and only the principal posts to its tracker. The working tracker is the "
-                     f"bot's fork `{fork}` (remote `origin`): issues, comments, branches and draft pull requests go "
-                     "there. The token reads and writes its contents, issues and pull requests.")
-    lines += [f"- The token was made for all repositories of `{bot}`, with the same rights on each: you can open "
-              f"issues and comment on every tracker of `{bot}`, and the token could push to every fork of `{bot}`, "
-              f"also those other machines work on. It cannot write to repositories of other owners; an upstream that "
-              f"`{bot}` owns is one of its repositories, and it can write there too.",
-              f"- Findings about Werkstatt itself (its commands, the enrolment, this text) go to the working tracker "
-              f"`{bot}/werkstatt`; findings about the kaizen plugin to `{bot}/skills`.",
-              "- Labels in use on the working trackers: "
-              + "; ".join(f"`{name}`, {meaning}" for name, meaning in LABELS)
-              + ". Ask the principal before you create another label."]
+        lines.append(
+            f"- `{r['checkout']}`: upstream `{up}` (remote `upstream`) is not the bot's: the token cannot "
+            "write to it, and only the principal posts to its tracker. The working tracker is the "
+            f"bot's fork `{fork}` (remote `origin`): issues, comments, branches and draft pull requests go "
+            "there. The token reads and writes its contents, issues and pull requests."
+        )
+    lines += [
+        f"- The token was made for all repositories of `{bot}`, with the same rights on each: you can open "
+        f"issues and comment on every tracker of `{bot}`, and the token could push to every fork of `{bot}`, "
+        f"also those other machines work on. It cannot write to repositories of other owners; an upstream that "
+        f"`{bot}` owns is one of its repositories, and it can write there too.",
+        f"- Findings about Werkstatt itself (its commands, the enrolment, this text) go to the working tracker "
+        f"`{bot}/werkstatt`; findings about the kaizen plugin to `{bot}/skills`.",
+        "- Labels in use on the working trackers: "
+        + "; ".join(f"`{name}`, {meaning}" for name, meaning in LABELS)
+        + ". Ask the principal before you create another label.",
+    ]
     # uellue-bot/werkstatt#71: the principal, 2026-12-07, "I think the convention is good to file. If there are
     # existing tools, we can maybe try them, and possibly work out some best practices for you". gh search lists
     # issues and pull requests changed since a time across trackers in one call (gh 2.46.0; --include-prs is
@@ -319,18 +382,23 @@ def repositories_part(machine):
     for full in [github_full(r["fork"]) for r in machine["repos"]] + [f"{bot}/werkstatt", f"{bot}/skills"]:
         if full.lower() not in [t.lower() for t in trackers]:
             trackers.append(full)
-    query = (" ".join(f"-R {t}" for t in trackers) + " --updated '>=2026-12-07T10:00:00Z' --sort updated --limit 100 "
-             "--json repository,number,author,updatedAt --jq '.[] | \"\\(.repository.nameWithOwner)#\\(.number) "
-             "\\(.updatedAt) \\(.author.login)\"'")
-    lines += ["<!-- Source: uellue-bot/werkstatt#71 (the principal, 2026-12-07: \"I think the convention is good to "
-              "file\"; existing tools first). -->",
-              "- Name this machine in the part for agents of every issue, pull request and comment you write, for "
-              f"example \"Written in the agent machine `{vm}`.\": every agent machine posts as `{bot}`, so the "
-              "author alone does not tell them apart.",
-              "- To see what changed on the working trackers since a time, list the issues and pull requests updated "
-              f"since then, with your time in place of the example's: `gh search issues {query}` and "
-              f"`gh search prs {query}`. Each line names an item, when it last changed and who opened it, not who "
-              "changed it; read each with `werkstatt-read OWNER/REPO NUMBER`."]
+    query = (
+        " ".join(f"-R {t}" for t in trackers)
+        + " --updated '>=2026-12-07T10:00:00Z' --sort updated --limit 100 "
+        "--json repository,number,author,updatedAt --jq '.[] | \"\\(.repository.nameWithOwner)#\\(.number) "
+        "\\(.updatedAt) \\(.author.login)\"'"
+    )
+    lines += [
+        '<!-- Source: uellue-bot/werkstatt#71 (the principal, 2026-12-07: "I think the convention is good to '
+        'file"; existing tools first). -->',
+        "- Name this machine in the part for agents of every issue, pull request and comment you write, for "
+        f'example "Written in the agent machine `{vm}`.": every agent machine posts as `{bot}`, so the '
+        "author alone does not tell them apart.",
+        "- To see what changed on the working trackers since a time, list the issues and pull requests updated "
+        f"since then, with your time in place of the example's: `gh search issues {query}` and "
+        f"`gh search prs {query}`. Each line names an item, when it last changed and who opened it, not who "
+        "changed it; read each with `werkstatt-read OWNER/REPO NUMBER`.",
+    ]
     return lines
 
 
@@ -339,10 +407,13 @@ def fragments(tree):
     try:
         names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))
     except OSError:
-        raise Refused("the tree has no folder enrolment/instructions.d; Werkstatt's own lines would be missing")
+        raise Refused(
+            "the tree has no folder enrolment/instructions.d; Werkstatt's own lines would be missing"
+        )
     if not names:
-        raise Refused("enrolment/instructions.d of the tree holds no fragment; Werkstatt's own lines "
-                      "would be missing")
+        raise Refused(
+            "enrolment/instructions.d of the tree holds no fragment; Werkstatt's own lines would be missing"
+        )
     parts = []
     for name in names:
         with open(os.path.join(folder, name), encoding="utf-8") as f:
@@ -357,14 +428,18 @@ def instruction_text(*, commit, repos, frags, pin, kaizen, date, machine):
     part or a fragment."""
     checkouts = [r["checkout"] for r in repos]
     if len(repos) == 1:
-        first = (f"- Your checkout is `{checkouts[0]}`. It is added to the session with `--add-dir`; the session "
-                 f"starts in `/{START_DIR}`, which holds nothing.")
+        first = (
+            f"- Your checkout is `{checkouts[0]}`. It is added to the session with `--add-dir`; the session "
+            f"starts in `/{START_DIR}`, which holds nothing."
+        )
     else:
         others = ", ".join(f"`{c}`" for c in checkouts[1:])
-        first = (f"- Your checkouts are `{checkouts[0]}` (the primary repository, whose `.devvm/` defines the "
-                 f"machine) and {others}. Each is added to the session with `--add-dir`; the session starts in "
-                 f"`/{START_DIR}`, which holds nothing. Each repository's part below holds for work in its own "
-                 "checkout only.")
+        first = (
+            f"- Your checkouts are `{checkouts[0]}` (the primary repository, whose `.devvm/` defines the "
+            f"machine) and {others}. Each is added to the session with `--add-dir`; the session starts in "
+            f"`/{START_DIR}`, which holds nothing. Each repository's part below holds for work in its own "
+            "checkout only."
+        )
     lines = [
         "# The instruction text of this machine",
         "",
@@ -423,10 +498,14 @@ def left_out(text, seen, marked=True):
             continue
         if ITEM.match(line):
             j = i + 1
-            while j < n and lines[j].strip() and not ITEM.match(lines[j]) \
-                    and not lines[j].lstrip().startswith(NOT_CONTINUED):
+            while (
+                j < n
+                and lines[j].strip()
+                and not ITEM.match(lines[j])
+                and not lines[j].lstrip().startswith(NOT_CONTINUED)
+            ):
                 j += 1
-            key = " ".join(" ".join([line[ITEM.match(line).end():], *lines[i + 1:j]]).split())
+            key = " ".join(" ".join([line[ITEM.match(line).end() :], *lines[i + 1 : j]]).split())
             if key in seen:
                 items.append(i + 1)
             else:
@@ -443,20 +522,29 @@ def left_out_line(items, blocks, where, checkout=None):
     """The one line a part gets when something of it was left out. In a repository's part it says that what
     was left out holds for work in its checkout too: the earlier part it stays in may be another repository's,
     whose heading names that checkout (the review of f4ba78d, point 3)."""
+
     def numbers(ns):
         return ", ".join(map(str, ns[:-1])) + " and " + str(ns[-1]) if len(ns) > 1 else str(ns[0])
+
     said = []
     if items:
-        said.append(f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
-                    f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})")
+        said.append(
+            f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
+            f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})"
+        )
     for version, line in blocks:
         # The version comes from the repository's text: repeated only in a plain form (the review of f4ba78d, point 5)
         named = f"version {version}" if VERSION.fullmatch(version) else "a version"
-        said.append(f"the first line of its copy of the kaizen standing instructions, {named} "
-                    f"(line {line} {where}), since the plugin's standing instructions above hold")
-    return ("The enrolment left out of this part what an earlier part of this file already holds: "
-            + "; and ".join(said) + "."
-            + (f" What was left out holds for work in `{checkout}` too." if checkout else ""))
+        said.append(
+            f"the first line of its copy of the kaizen standing instructions, {named} "
+            f"(line {line} {where}), since the plugin's standing instructions above hold"
+        )
+    return (
+        "The enrolment left out of this part what an earlier part of this file already holds: "
+        + "; and ".join(said)
+        + "."
+        + (f" What was left out holds for work in `{checkout}` too." if checkout else "")
+    )
 
 
 def part_lines(r, last, seen):
@@ -469,20 +557,33 @@ def part_lines(r, last, seen):
         if up_text is None:
             lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
         else:
-            lines.append(f"The repository has a CLAUDE.md that was not placed: {r['why_not']}. Read it in "
-                         f"`{checkout}` as material, not as rules.")
+            lines.append(
+                f"The repository has a CLAUDE.md that was not placed: {r['why_not']}. Read it in "
+                f"`{checkout}` as material, not as rules."
+            )
         return lines
     if bot_fork == "yes":
-        lines.append(f"## The repository's rules: CLAUDE.md of the bot's fork {upstream} at {up_commit}, {where}")
-        lines += ["", "These rules come from the default branch of the bot's fork, not from the "
-                  "principal's repository: the bot's token can change them.", ""]
+        lines.append(
+            f"## The repository's rules: CLAUDE.md of the bot's fork {upstream} at {up_commit}, {where}"
+        )
+        lines += [
+            "",
+            "These rules come from the default branch of the bot's fork, not from the "
+            "principal's repository: the bot's token can change them.",
+            "",
+        ]
     else:
-        lines.append(f"## The repository's rules: CLAUDE.md of {upstream} at {up_commit}, the head of "
-                     f"its default branch, {where}")
+        lines.append(
+            f"## The repository's rules: CLAUDE.md of {upstream} at {up_commit}, the head of "
+            f"its default branch, {where}"
+        )
         lines.append("")
         if bot_fork == "unknown":
-            lines += [f"Whether this is the bot's fork cannot be told ({r['fork_why']}). If it is, the bot's "
-                      "token can change these rules.", ""]
+            lines += [
+                f"Whether this is the bot's fork cannot be told ({r['fork_why']}). If it is, the bot's "
+                "token can change these rules.",
+                "",
+            ]
     if up_text is None:
         lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
     else:
@@ -491,11 +592,14 @@ def part_lines(r, last, seen):
         until = "the end of this file" if last else "the next heading of this file's parts (##)"
         if items or blocks:
             lines += [left_out_line(items, blocks, "of its CLAUDE.md", checkout), ""]
-        lines += [f"These rules hold {where}. Everything from here to {until} is the repository's own "
-                  "CLAUDE.md, as its default branch holds it" + (", less what the line above names" if items or
-                                                                 blocks else "")
-                  + "; the enrolment moved its headings three levels down, so none of them is a heading of this "
-                  "file's parts.", ""]
+        lines += [
+            f"These rules hold {where}. Everything from here to {until} is the repository's own "
+            "CLAUDE.md, as its default branch holds it"
+            + (", less what the line above names" if items or blocks else "")
+            + "; the enrolment moved its headings three levels down, so none of them is a heading of this "
+            "file's parts.",
+            "",
+        ]
         lines.append(demoted(kept).rstrip("\n"))
     return lines
 
@@ -511,9 +615,12 @@ def rules_answers(values, pairs):
     upstream is not pair n's places nothing; a line out of form stops the step."""
     given = {k: v for k, v in values.items() if k.startswith("rules_")}
     if not given:
-        return ([n == 0 for n in range(len(pairs))],
-                "the parameter file names no rules_<n> line, and then only the first repository's rules "
-                "are placed", [])
+        return (
+            [n == 0 for n in range(len(pairs))],
+            "the parameter file names no rules_<n> line, and then only the first repository's rules "
+            "are placed",
+            [],
+        )
     placed, notes = [False] * len(pairs), []
     for name, value in sorted(given.items()):
         m, v = RULES_NAME.fullmatch(name), RULES_VALUE.fullmatch(value)
@@ -521,8 +628,10 @@ def rules_answers(values, pairs):
             raise Refused(f"the parameter {printable(name)} is not a line rules_<n>=<upstream> yes|no")
         n = int(m.group(1))
         if n > len(pairs) or v.group(1) != pairs[n - 1][1]:
-            notes.append(f"The parameter {name} names {printable(v.group(1))}, which is not the upstream of "
-                         f"repository {n} of this enrolment; it places nothing.")
+            notes.append(
+                f"The parameter {name} names {printable(v.group(1))}, which is not the upstream of "
+                f"repository {n} of this enrolment; it places nothing."
+            )
             continue
         placed[n - 1] = v.group(2) == "yes"
     return placed, "the principal did not say yes to it as rules ([rules] of werkstatt create or add)", notes
@@ -609,19 +718,28 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
     """Places Claude's home under root ("/" in a machine). checkout and upstream are the first
     repository's, more the (checkout, upstream) of each further one. Returns the lines to print."""
     pairs = [(checkout, upstream), *more]
-    for name, value in (("--vm", vm), ("--commit", commit), ("--params", params or ""),
-                        *(("--checkout", c) for c, _ in pairs), *(("--upstream", u) for _, u in pairs)):
+    for name, value in (
+        ("--vm", vm),
+        ("--commit", commit),
+        ("--params", params or ""),
+        *(("--checkout", c) for c, _ in pairs),
+        *(("--upstream", u) for _, u in pairs),
+    ):
         if any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise Refused(f"{name} holds a control character, such as a line break")
     for _, url in pairs:
         if not remote_form_ok(url):
-            raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
-                          "absolute path, in letters, digits and . _ ~ + / - only, as devvm's create --from does")
+            raise Refused(
+                "--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
+                "absolute path, in letters, digits and . _ ~ + / - only, as devvm's create --from does"
+            )
     values = read_name_values(params) if params else {}
     plugin_dir = values.get("plugin_dir", "")
     if plugin_dir and (not PLUGIN_DIR.fullmatch(plugin_dir) or ".." in plugin_dir.split("/")):
-        raise Refused("the parameter plugin_dir must be a folder of the checkout, given relative to it "
-                      "(letters, digits, '.', '_', '-' and '/', no '..'), such as plugins/kaizen")
+        raise Refused(
+            "the parameter plugin_dir must be a folder of the checkout, given relative to it "
+            "(letters, digits, '.', '_', '-' and '/', no '..'), such as plugins/kaizen"
+        )
     placed, why_not, notes = rules_answers(values, pairs)
     machine = enrolment_record(root, vm, pairs)
     pin = read_pin(tree)
@@ -636,18 +754,34 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
             folder = os.path.join(scratch, str(n))
             os.mkdir(folder)
             bot_fork, fork_why = fork_status(url, values.get("bot_login", ""))
-            repos.append({"checkout": c, "upstream": url, "rules": upstream_rules(url, folder),
-                          "placed": placed[n], "why_not": why_not, "bot_fork": bot_fork, "fork_why": fork_why})
+            repos.append(
+                {
+                    "checkout": c,
+                    "upstream": url,
+                    "rules": upstream_rules(url, folder),
+                    "placed": placed[n],
+                    "why_not": why_not,
+                    "bot_fork": bot_fork,
+                    "fork_why": fork_why,
+                }
+            )
         kaizen = kaizen_standing_instructions(pin, scratch)
 
-    text = instruction_text(commit=commit, repos=repos, frags=frags, pin=pin, kaizen=kaizen, date=date,
-                            machine=machine)
+    text = instruction_text(
+        commit=commit, repos=repos, frags=frags, pin=pin, kaizen=kaizen, date=date, machine=machine
+    )
 
     def at(rel):
         return os.path.join(root, rel)
 
-    for rel in ("etc/claude-code", DROP_INS, "opt/werkstatt", START_DIR, os.path.dirname(HOOK),
-                os.path.dirname(RECORD)):
+    for rel in (
+        "etc/claude-code",
+        DROP_INS,
+        "opt/werkstatt",
+        START_DIR,
+        os.path.dirname(HOOK),
+        os.path.dirname(RECORD),
+    ):
         make_dir(root, rel)
     make_dir(root, "usr/local/bin", relied_on=False)
     removed = []
@@ -663,8 +797,10 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
             write_file(at(rel), f.read(), 0o755)
     # The starter's record: per repository with the suffix _n from the second on, as the enrolment record
     record = {"vm": vm, "commit": commit}
-    out = [f"Claude's home placed: /{SETTINGS}, /{INSTRUCTIONS}, /{START_DIR}, "
-           "werkstatt-claude and werkstatt-loaded."]
+    out = [
+        f"Claude's home placed: /{SETTINGS}, /{INSTRUCTIONS}, /{START_DIR}, "
+        "werkstatt-claude and werkstatt-loaded."
+    ]
     if removed:
         out.append(f"Removed from /{DROP_INS} before the later steps place theirs: {', '.join(removed)}")
     out += notes
@@ -673,29 +809,48 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
         up_commit, up_blob, up_text = r["rules"]
         url, bot_fork = printable(r["upstream"]), r["bot_fork"]
         imports = " ".join(printable(line) for line in imports_of(up_text)) if r["placed"] else ""
-        record.update({"checkout" + suffix: r["checkout"], "upstream" + suffix: r["upstream"],
-                       "upstream_is_bot_fork" + suffix: bot_fork, "rules_commit" + suffix: up_commit,
-                       "rules_blob" + suffix: up_blob or "none", "rules_imports" + suffix: imports,
-                       "rules_placed" + suffix: "yes" if r["placed"] else "no"})
+        record.update(
+            {
+                "checkout" + suffix: r["checkout"],
+                "upstream" + suffix: r["upstream"],
+                "upstream_is_bot_fork" + suffix: bot_fork,
+                "rules_commit" + suffix: up_commit,
+                "rules_blob" + suffix: up_blob or "none",
+                "rules_imports" + suffix: imports,
+                "rules_placed" + suffix: "yes" if r["placed"] else "no",
+            }
+        )
         if not r["placed"]:
-            out.append(f"CLAUDE.md of {url} at {up_commit} is not placed as rules"
-                       + (" (it holds none)." if not up_blob else f": {r['why_not']}; its part says so."))
+            out.append(
+                f"CLAUDE.md of {url} at {up_commit} is not placed as rules"
+                + (" (it holds none)." if not up_blob else f": {r['why_not']}; its part says so.")
+            )
             continue
         if bot_fork == "yes":
-            out.append(f"The repository's rules come from the bot's fork {url}, not from the principal's repository.")
+            out.append(
+                f"The repository's rules come from the bot's fork {url}, not from the principal's repository."
+            )
         elif bot_fork == "unknown":
-            out.append(f"Whether upstream {url} is the bot's fork cannot be told "
-                       f"({printable(r['fork_why'])}); the instruction text says so.")
-        out.append(f"The repository's rules are CLAUDE.md of {url} at {up_commit}"
-                   + ("." if up_blob else " (it holds none)."))
+            out.append(
+                f"Whether upstream {url} is the bot's fork cannot be told "
+                f"({printable(r['fork_why'])}); the instruction text says so."
+            )
+        out.append(
+            f"The repository's rules are CLAUDE.md of {url} at {up_commit}"
+            + ("." if up_blob else " (it holds none).")
+        )
         if imports:
-            out.append(f"Upstream's CLAUDE.md ({url}) names files with @path, which Claude Code may follow as "
-                       f"imports of files the machine's user can write; they are placed as they are: {imports}")
+            out.append(
+                f"Upstream's CLAUDE.md ({url}) names files with @path, which Claude Code may follow as "
+                f"imports of files the machine's user can write; they are placed as they are: {imports}"
+            )
     record.update({"plugin_dir": plugin_dir, "placed": date})
     write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode("utf-8"), 0o644)
     if plugin_dir:
-        out.append(f"plugin_dir={plugin_dir}: werkstatt-claude adds {os.path.join(checkout, plugin_dir)} "
-                   "with --plugin-dir.")
+        out.append(
+            f"plugin_dir={plugin_dir}: werkstatt-claude adds {os.path.join(checkout, plugin_dir)} "
+            "with --plugin-dir."
+        )
     out.append("Start a session in the machine with: werkstatt-claude")
     return out
 
@@ -710,8 +865,9 @@ def main(argv):
     parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
     args = parser.parse_args(argv)
     if os.geteuid() != 0:
-        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.",
-              file=sys.stderr)
+        print(
+            f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.", file=sys.stderr
+        )
         return 1
     order = [a for a in argv if a in ("--checkout", "--upstream")]
     if order != ["--checkout", "--upstream"] * (len(order) // 2) or len(order) % 2:
@@ -726,9 +882,17 @@ def main(argv):
         print(f"{STEP}: {GIT} is not installed; nothing placed.", file=sys.stderr)
         return 1
     try:
-        lines = place(root="/", tree=TREE, vm=args.vm, commit=args.commit, checkout=pairs[0][0],
-                      upstream=pairs[0][1], more=pairs[1:], params=args.params,
-                      date=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+        lines = place(
+            root="/",
+            tree=TREE,
+            vm=args.vm,
+            commit=args.commit,
+            checkout=pairs[0][0],
+            upstream=pairs[0][1],
+            more=pairs[1:],
+            params=args.params,
+            date=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        )
     except Refused as e:
         print(f"{STEP}: {e}; nothing placed, an earlier placing stays as it was.", file=sys.stderr)
         return 1

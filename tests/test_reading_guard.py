@@ -8,6 +8,7 @@ openspec/changes/4-reading-helper/specs/tracker-reading-guard/spec.md. What need
 (that Claude Code acts on the hook's answer and on the deny rules) is tried in a VM; see the
 change's probes.md.
 """
+
 import importlib.machinery
 import importlib.util
 import json
@@ -38,9 +39,16 @@ guard = load(HOOK, "werkstatt_reading_guard")
 
 
 def event(tool, **tool_input):
-    return {"session_id": "abc123", "transcript_path": "/home/dev/.claude/projects/x/abc123.jsonl",
-            "cwd": "/opt/werkstatt/claude-home", "permission_mode": "default", "hook_event_name": "PreToolUse",
-            "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_01ABC"}
+    return {
+        "session_id": "abc123",
+        "transcript_path": "/home/dev/.claude/projects/x/abc123.jsonl",
+        "cwd": "/opt/werkstatt/claude-home",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool,
+        "tool_input": tool_input,
+        "tool_use_id": "toolu_01ABC",
+    }
 
 
 def bash(command):
@@ -57,7 +65,9 @@ class HookRun(unittest.TestCase):
     def run_hook(self, stdin):
         env = dict(os.environ, XDG_STATE_HOME=self.state)
         data = stdin if isinstance(stdin, bytes) else json.dumps(stdin).encode()
-        proc = subprocess.run([sys.executable, "-I", HOOK], input=data, capture_output=True, env=env, timeout=30)
+        proc = subprocess.run(
+            [sys.executable, "-I", HOOK], input=data, capture_output=True, env=env, timeout=30
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.decode()
 
@@ -78,7 +88,6 @@ class HookRun(unittest.TestCase):
 
 
 class Denied(HookRun):
-
     def test_the_plain_command(self):
         # Scenario "The plain command": denied, and the reason names the helper and how to call it.
         reason = self.denied(bash("gh issue view 1 -R uellue-bot/sandbox"))
@@ -92,7 +101,9 @@ class Denied(HookRun):
 
     def test_the_web_fetch_tool_on_an_issue_page(self):
         # Scenario "The web fetch tool on an issue page".
-        self.denied(event("WebFetch", url="https://github.com/uellue-bot/sandbox/issues/1", prompt="Summarize"))
+        self.denied(
+            event("WebFetch", url="https://github.com/uellue-bot/sandbox/issues/1", prompt="Summarize")
+        )
 
     def test_gh_output_with_text_fields(self):
         # Scenario "gh output with text fields".
@@ -100,8 +111,12 @@ class Denied(HookRun):
 
     def test_a_graphql_query(self):
         # Scenario "A GraphQL query".
-        self.denied(bash("gh api graphql -f query='{ repository(owner:\"uellue-bot\",name:\"sandbox\") "
-                         "{ issue(number:1) { body } } }'"))
+        self.denied(
+            bash(
+                'gh api graphql -f query=\'{ repository(owner:"uellue-bot",name:"sandbox") '
+                "{ issue(number:1) { body } } }'"
+            )
+        )
 
     def test_commit_comments(self):
         # Scenario "Commit comments".
@@ -129,11 +144,15 @@ class Denied(HookRun):
 
     def test_input_that_is_not_valid(self):
         # Scenario "Input that is not valid": a denial that says the call could not be checked.
-        for stdin in (b"not json", b"\xff\xfe", json.dumps([1]).encode(),
-                      json.dumps({"tool_name": "Bash", "tool_input": "x"}).encode(),
-                      json.dumps(event("Bash", command=["gh"])).encode(),
-                      json.dumps(event("WebFetch", url=None)).encode(),
-                      b"{" * (2 * 1024 * 1024)):
+        for stdin in (
+            b"not json",
+            b"\xff\xfe",
+            json.dumps([1]).encode(),
+            json.dumps({"tool_name": "Bash", "tool_input": "x"}).encode(),
+            json.dumps(event("Bash", command=["gh"])).encode(),
+            json.dumps(event("WebFetch", url=None)).encode(),
+            b"{" * (2 * 1024 * 1024),
+        ):
             with self.subTest(stdin=stdin[:40]):
                 self.assertIn("could not check this call", self.denied(stdin))
         self.assertTrue(all(line.endswith(" unreadable call") for line in self.notes()))
@@ -159,7 +178,7 @@ BLOCKED = [
     "gh api repos/uellue-bot/energymanager/issues/3/comments",
     "gh api 'repos/uellue-bot/energymanager/issues/comments?since=2026-11-22T00:00:00Z'",
     "gh api repos/uellue/energymanager/pulls/2/reviews --jq '.[].body'",
-    "gh api graphql -f query='{ repository(owner:\"a\",name:\"b\") { issue(number:1) { body } } }'",
+    'gh api graphql -f query=\'{ repository(owner:"a",name:"b") { issue(number:1) { body } } }\'',
     "gh api graphql -F query=@q.graphql",
     "gh api graphql -f query='mutation { x } query Q { y }' -f operationName=Q",
     "curl -s https://api.github.com/repos/uellue/energymanager/issues/3/comments",
@@ -178,7 +197,7 @@ BLOCKED = [
     "{ gh issue view 3; }",
     "echo 3 | xargs gh issue view",
     "bash -c 'gh issue view 3'",
-    "sh -c \"gh pr view 3\"",
+    'sh -c "gh pr view 3"',
     "gh api \\\n  repos/o/r/issues/3/comments",
     "gh api 'graphql' -f query='query{repository(owner:\"o\",name:\"r\"){issue(number:1){body}}}'",
     "gh api -X POST graphql -f query='query{viewer{login}}'",
@@ -190,7 +209,7 @@ BLOCKED = [
     "gh api https://api.github.com/repos/o/r/issues/3",
     "gh api notifications",
     "gh status",
-    "gh issue list --json \"title, body\"",
+    'gh issue list --json "title, body"',
     "curl https://www.github.com/o/r/issues/3",
     "curl https://api.github.com/repositories/123/issues/3",
     "curl -s API.GITHUB.COM/repos/o/r/issues/3",
@@ -202,7 +221,7 @@ BLOCKED = [
     "g\\h issue view 3",
     "\"gh\" 'pr' view 3",
     "sudo -u dev gh issue view 3",
-    "eval \"gh issue view 3\"",
+    'eval "gh issue view 3"',
     "nohup gh issue view 3 > out.txt",
     "werkstatt-read o/r 3; gh issue view 3",
     "werkstatt-read o/r 3 && curl https://api.github.com/repos/o/r/issues/3",
@@ -220,7 +239,7 @@ BLOCKED = [
     # the store's name in quotes, and interpreters (second look at piece 4, finding 4)
     "cat ~/.local/state/werkstatt/'first'-\"seen\"/IC_a.json",
     "python3 -m mytool https://api.github.com/repos/o/r/issues/1",
-    "python3 -Ic \"import urllib.request\" https://api.github.com/repos/o/r/issues/1",
+    'python3 -Ic "import urllib.request" https://api.github.com/repos/o/r/issues/1',
     "python3 - https://github.com/o/r/issues/1 < get.py",
     "python3 <<EOF\nimport urllib.request\nurllib.request.urlopen('https://api.github.com/repos/o/r/issues/1')\nEOF",
     "echo 'print(1)' https://api.github.com/repos/o/r/issues/1 | python3",
@@ -309,8 +328,9 @@ class Project(HookRun):
 
     def test_a_write_that_would_print_the_item(self):
         # Scenario "A write through gh project" (E68: writes go through werkstatt-board)
-        reason = self.denied(bash("gh project item-edit --id ID --project-id PID --field-id FID "
-                                  "--single-select-option-id OID"))
+        reason = self.denied(
+            bash("gh project item-edit --id ID --project-id PID --field-id FID --single-select-option-id OID")
+        )
         self.assertIn("werkstatt-board", reason)
 
     def test_the_rest_way_to_the_cards(self):
@@ -339,7 +359,7 @@ PROJECT_BLOCKED = [
     "gh project item-create 1 --owner uellue-bot --title '-quick note'",
     "gh api users/uellue-bot/projectsV2/1/items",
     "gh api /users/uellue-bot/projectsV2/1/items --jq '.[].content.title'",
-    "curl -s -H \"Authorization: Bearer $(cat ~/.config/werkstatt/project-token)\" "
+    'curl -s -H "Authorization: Bearer $(cat ~/.config/werkstatt/project-token)" '
     "https://api.github.com/users/uellue-bot/projectsV2/1/items",
 ]
 PROJECT_ALLOWED = [
@@ -352,13 +372,12 @@ PROJECT_ALLOWED = [
     # labels and assignees of a pull request: gh 2.46's gh pr edit fails on Projects (classic) (E75)
     "gh issue edit 42 -R uellue-bot/werkstatt --add-label ws:release-install",
     "gh issue edit 42 -R uellue-bot/werkstatt --remove-label ws:release-install --add-assignee uellue-bot",
-    "gh api graphql -f query='mutation { addProjectV2ItemById(input: {projectId: \"P\", contentId: \"C\"}) "
+    'gh api graphql -f query=\'mutation { addProjectV2ItemById(input: {projectId: "P", contentId: "C"}) '
     "{ item { id } } }'",
 ]
 
 
 class Forms(unittest.TestCase):
-
     def test_project_forms(self):
         for command in PROJECT_BLOCKED:
             with self.subTest(command=command):
@@ -380,10 +399,22 @@ class Forms(unittest.TestCase):
 
     def test_gh_api_and_a_fetcher_judge_an_address_alike(self):
         # Review of piece 4, point 7: curl on users/X/events and /issues passed where gh api was denied.
-        for path in ("users/x/events", "issues", "user/issues", "orgs/o/issues", "networks/o/r/events",
-                     "repos/o/r/issues/3", "repos/o/r/pulls/2/comments", "search/issues?q=x", "notifications",
-                     "gists/1/comments", "repos/o/r/releases/latest", "users/x", "repos/o/r",
-                     "repos/o/r/commits/abc"):
+        for path in (
+            "users/x/events",
+            "issues",
+            "user/issues",
+            "orgs/o/issues",
+            "networks/o/r/events",
+            "repos/o/r/issues/3",
+            "repos/o/r/pulls/2/comments",
+            "search/issues?q=x",
+            "notifications",
+            "gists/1/comments",
+            "repos/o/r/releases/latest",
+            "users/x",
+            "repos/o/r",
+            "repos/o/r/commits/abc",
+        ):
             with self.subTest(path=path):
                 via_gh = guard.decide(bash(f"gh api '{path}'")) is not None
                 for fetch in (f"curl -s 'https://api.github.com/{path}'", f"wget -qO- api.github.com/{path}"):
@@ -392,13 +423,23 @@ class Forms(unittest.TestCase):
             self.assertIsNotNone(guard.decide(bash(f"curl https://api.github.com/{path}")), path)
 
     def test_web_fetch(self):
-        for url in ("https://api.github.com/repos/o/r/releases/latest", "https://api.github.com/",
-                    "https://github.com/o/r/pull/2", "github.com/o/r/issues/1", "https://GitHub.com./o/r/issues/1",
-                    "https://user@github.com/o/r/discussions/4", "https://github.com/o/r/pull/2/files"):
+        for url in (
+            "https://api.github.com/repos/o/r/releases/latest",
+            "https://api.github.com/",
+            "https://github.com/o/r/pull/2",
+            "github.com/o/r/issues/1",
+            "https://GitHub.com./o/r/issues/1",
+            "https://user@github.com/o/r/discussions/4",
+            "https://github.com/o/r/pull/2/files",
+        ):
             with self.subTest(url=url):
                 self.assertIsNotNone(guard.decide(event("WebFetch", url=url, prompt="p")))
-        for url in ("https://docs.github.com/en/rest", "https://github.com/o/r/blob/main/README.md",
-                    "https://code.claude.com/docs/en/hooks", "https://example.org/github.com/o/r/issues/1"):
+        for url in (
+            "https://docs.github.com/en/rest",
+            "https://github.com/o/r/blob/main/README.md",
+            "https://code.claude.com/docs/en/hooks",
+            "https://example.org/github.com/o/r/issues/1",
+        ):
             with self.subTest(url=url):
                 self.assertIsNone(guard.decide(event("WebFetch", url=url, prompt="p")))
 
@@ -416,7 +457,7 @@ KNOWN_TO_PASS = [
     "gh pr diff 2",
     "gh run view 1 --log",
     "gh api -X PATCH repos/o/r/issues/1 -f state=open",
-    "gh api graphql -f query='mutation { addReaction(input: {subjectId: \"I_x\", content: HOORAY}) "
+    'gh api graphql -f query=\'mutation { addReaction(input: {subjectId: "I_x", content: HOORAY}) '
     "{ subject { ... on Issue { body } } } }'",
     # review of piece 4, point 8
     "gh my-alias 3",
@@ -436,13 +477,23 @@ KNOWN_TO_PASS = [
 
 # What the README names under "What passes the hook", one phrase for each kind above and for those
 # that are not commands (review of piece 4, point 8).
-README_PASSES = ["aliases", "extensions", "`gh issue status`", "`gh pr status`", "`gh pr list --json commits`",
-                 "`gh api …/commits`", "--input f.json`", "`git log`", "MCP", "mirror", "search, milestone and label pages",
-                 "script file"]
+README_PASSES = [
+    "aliases",
+    "extensions",
+    "`gh issue status`",
+    "`gh pr status`",
+    "`gh pr list --json commits`",
+    "`gh api …/commits`",
+    "--input f.json`",
+    "`git log`",
+    "MCP",
+    "mirror",
+    "search, milestone and label pages",
+    "script file",
+]
 
 
 class KnownLimits(unittest.TestCase):
-
     def test_forms_known_to_pass(self):
         for command in KNOWN_TO_PASS:
             with self.subTest(command=command):
@@ -451,8 +502,8 @@ class KnownLimits(unittest.TestCase):
     def test_the_readme_names_them(self):
         with open(os.path.join(REPO, "docs", "reading-helper.md")) as f:
             text = f.read()
-        passes = text[text.index("**What passes the hook.**"):]
-        passes = passes[:passes.index("\n\n")]
+        passes = text[text.index("**What passes the hook.**") :]
+        passes = passes[: passes.index("\n\n")]
         for phrase in README_PASSES:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, passes)
@@ -486,11 +537,20 @@ class Settings(unittest.TestCase):
     def test_the_rules(self):
         # Scenario "The rules without the hook": the rule for gh pr view is in the file; and the
         # helper's store is not read with the file tools (review of piece 4, point 3).
-        self.assertEqual(self.settings["permissions"]["deny"],
-                         ["Bash(gh issue view *)", "Bash(gh pr view *)", "Bash(gh status *)",
-                          "Bash(gh issue -R * view *)", "Bash(gh issue --repo * view *)",
-                          "Bash(gh pr -R * view *)", "Bash(gh pr --repo * view *)",
-                          "WebFetch(domain:api.github.com)", "Read(~/.local/state/werkstatt/first-seen/**)"])
+        self.assertEqual(
+            self.settings["permissions"]["deny"],
+            [
+                "Bash(gh issue view *)",
+                "Bash(gh pr view *)",
+                "Bash(gh status *)",
+                "Bash(gh issue -R * view *)",
+                "Bash(gh issue --repo * view *)",
+                "Bash(gh pr -R * view *)",
+                "Bash(gh pr --repo * view *)",
+                "WebFetch(domain:api.github.com)",
+                "Read(~/.local/state/werkstatt/first-seen/**)",
+            ],
+        )
 
     def test_no_key_of_the_template_of_claudes_home(self):
         with open(os.path.join(REPO, "enrolment", "claudes-home", "managed-settings.json")) as f:
@@ -503,13 +563,21 @@ class Settings(unittest.TestCase):
 
 
 class Fragment(unittest.TestCase):
-
     def test_six_lines_of_the_design(self):
         with open(FRAGMENT) as f:
             lines = [line for line in f.read().splitlines() if line.startswith("- ")]
         self.assertEqual(len(lines), 6)
-        for line, words in zip(lines, ("werkstatt-read OWNER/REPO NUMBER", "`[principal]`", "id and version",
-                                       "DOUBTFUL", "hidden in the browser", "denied")):
+        for line, words in zip(
+            lines,
+            (
+                "werkstatt-read OWNER/REPO NUMBER",
+                "`[principal]`",
+                "id and version",
+                "DOUBTFUL",
+                "hidden in the browser",
+                "denied",
+            ),
+        ):
             self.assertIn(words, line)
 
     def test_what_the_lines_mean(self):
@@ -524,7 +592,6 @@ class Fragment(unittest.TestCase):
 
 
 class PlacingStep(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-place-reading-")
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -566,11 +633,16 @@ class PlacingStep(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(drop_in).st_mode), 0o644)
         with open(self.at("etc/claude-code/managed-settings.json")) as f:
             self.assertEqual(f.read(), '{"template": true}\n')
-        for rel, mode in (("usr/local/bin/werkstatt-read", 0o755), ("opt/werkstatt/bin/werkstatt-reading-guard", 0o755),
-                          ("etc/werkstatt/principal-accounts", 0o644)):
+        for rel, mode in (
+            ("usr/local/bin/werkstatt-read", 0o755),
+            ("opt/werkstatt/bin/werkstatt-reading-guard", 0o755),
+            ("etc/werkstatt/principal-accounts", 0o644),
+        ):
             self.assertEqual(stat.S_IMODE(os.stat(self.at(rel)).st_mode), mode, rel)
         with open(self.at("etc/werkstatt/principal-accounts")) as f:
-            self.assertEqual([line for line in f.read().splitlines() if not line.startswith("#")], ["1001 egg"])
+            self.assertEqual(
+                [line for line in f.read().splitlines() if not line.startswith("#")], ["1001 egg"]
+            )
         self.assertTrue(any("egg (1001)" in line for line in out))
 
     def test_a_second_enrolment(self):
@@ -579,12 +651,16 @@ class PlacingStep(unittest.TestCase):
         first = self.snapshot()
         self.place()
         self.assertEqual(self.snapshot(), first)
-        self.assertEqual(os.listdir(self.at("etc/claude-code/managed-settings.d")), ["40-werkstatt-reading-helper.json"])
+        self.assertEqual(
+            os.listdir(self.at("etc/claude-code/managed-settings.d")), ["40-werkstatt-reading-helper.json"]
+        )
 
     def test_the_programs_are_the_trees(self):
         self.place()
-        for name, rel in (("werkstatt-read", "usr/local/bin/werkstatt-read"),
-                          ("werkstatt-reading-guard", "opt/werkstatt/bin/werkstatt-reading-guard")):
+        for name, rel in (
+            ("werkstatt-read", "usr/local/bin/werkstatt-read"),
+            ("werkstatt-reading-guard", "opt/werkstatt/bin/werkstatt-reading-guard"),
+        ):
             with open(os.path.join(FILES, name), "rb") as f, open(self.at(rel), "rb") as g:
                 self.assertEqual(f.read(), g.read())
 
@@ -596,8 +672,12 @@ class PlacingStep(unittest.TestCase):
         self.assertTrue(any("principal_id" in line and "run the enrolment again" in line for line in out))
 
     def test_a_wrong_account_number_places_nothing(self):
-        for text in ("principal_id=egg\nprincipal_login=egg\n", "principal_id=1001\nprincipal_login=a b\n",
-                     "principal_id=1001\n", "principal_id=1001\nprincipal_login=egg\\n2 x\n"):
+        for text in (
+            "principal_id=egg\nprincipal_login=egg\n",
+            "principal_id=1001\nprincipal_login=a b\n",
+            "principal_id=1001\n",
+            "principal_id=1001\nprincipal_login=egg\\n2 x\n",
+        ):
             with self.subTest(text=text):
                 self.write_params(text)
                 with self.assertRaises(self.step.Refused):
@@ -618,8 +698,23 @@ class PlacingStep(unittest.TestCase):
     def test_the_step_refuses_without_root(self):
         if os.geteuid() == 0:
             self.skipTest("runs as root")
-        proc = subprocess.run([sys.executable, "-I", STEP, "--vm", "w", "--commit", "1" * 40, "--checkout", "/x",
-                               "--upstream", "https://github.com/o/r"], capture_output=True, timeout=30)
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                STEP,
+                "--vm",
+                "w",
+                "--commit",
+                "1" * 40,
+                "--checkout",
+                "/x",
+                "--upstream",
+                "https://github.com/o/r",
+            ],
+            capture_output=True,
+            timeout=30,
+        )
         self.assertEqual(proc.returncode, 1)
         self.assertIn(b"must run as root", proc.stderr)
 

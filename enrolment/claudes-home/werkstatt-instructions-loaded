@@ -8,6 +8,7 @@ the time, the file's path, its kind (memory_type) and why it was loaded (load_re
 werkstatt-loaded prints the list. The hook ends with status 0 whatever happens: it never stops a
 session, and a fault is said on standard error.
 """
+
 import datetime
 import json
 import os
@@ -28,10 +29,12 @@ def main():
     session = str(event.get("session_id", ""))
     if not SESSION_ID.fullmatch(session):
         raise ValueError("the event names no usable session_id")
-    entry = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
-             "file_path": str(event.get("file_path", "")),
-             "memory_type": str(event.get("memory_type", "")),
-             "load_reason": str(event.get("load_reason", ""))}
+    entry = {
+        "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
+        "file_path": str(event.get("file_path", "")),
+        "memory_type": str(event.get("memory_type", "")),
+        "load_reason": str(event.get("load_reason", "")),
+    }
     folder = state_dir()
     os.makedirs(folder, mode=0o700, exist_ok=True)
     with open(os.path.join(folder, session + ".jsonl"), "a", encoding="utf-8") as f:

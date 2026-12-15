@@ -47,6 +47,7 @@ Exit status 2, with no list: wrong arguments; a name that is not a commit or fit
 ref (give the full ref name or the commit id); HEAD already part of BASE (swapped arguments).
 Exit status 1, with no list: git failed.
 """
+
 import collections
 import os
 import re
@@ -61,21 +62,49 @@ WRAPPED_LINE_MIN = 20
 LIST_HEADER = "Files that count as code"
 
 MODE_FILE, MODE_EXEC, MODE_LINK, MODE_SUBMODULE, MODE_NONE = (
-    "100644", "100755", "120000", "160000", "000000")
+    "100644",
+    "100755",
+    "120000",
+    "160000",
+    "000000",
+)
 
-REASONS = ("holds the quiet declaration", "loaded at a session's start",
-           "a tool runs it by its name", "script by its extension", "not declared quiet",
-           "unusual file mode", "file mode changed", "executable", "symbolic link", "submodule",
-           "starts with #!", "binary", "too large to read", "content could not be read", "encoded run",
-           "a line that runs or allows",
-           "quiet declaration could not be read")
+REASONS = (
+    "holds the quiet declaration",
+    "loaded at a session's start",
+    "a tool runs it by its name",
+    "script by its extension",
+    "not declared quiet",
+    "unusual file mode",
+    "file mode changed",
+    "executable",
+    "symbolic link",
+    "submodule",
+    "starts with #!",
+    "binary",
+    "too large to read",
+    "content could not be read",
+    "encoded run",
+    "a line that runs or allows",
+    "quiet declaration could not be read",
+)
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
 QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.MULTILINE)  # the plain form only
-LOADED_FOLDERS ={b".claude", b".claude-plugin"}
-RUN_BY_NAME = {b"makefile", b"gnumakefile", b"conftest.py", b".envrc", b"package.json",
-               b"pyproject.toml", b".pre-commit-config.yaml", b"tox.ini", b"justfile",
-               b"dockerfile", b".npmrc"}
+LOADED_FOLDERS = {b".claude", b".claude-plugin"}
+RUN_BY_NAME = {
+    b"makefile",
+    b"gnumakefile",
+    b"conftest.py",
+    b".envrc",
+    b"package.json",
+    b"pyproject.toml",
+    b".pre-commit-config.yaml",
+    b"tox.ini",
+    b"justfile",
+    b"dockerfile",
+    b".npmrc",
+}
 SCRIPT_EXTENSIONS = (b".sh", b".bash", b".py")
 ENCODED = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % RUN_LENGTH)
 ENCODED_LINE = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % WRAPPED_LINE_MIN)
@@ -106,14 +135,30 @@ def shown(data):
 
 def clean_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1",
-               GIT_ATTR_NOSYSTEM="1", GIT_PAGER="cat", PAGER="cat", LC_ALL="C", LANGUAGE="C")
+    env.update(
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_TERMINAL_PROMPT="0",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_ATTR_NOSYSTEM="1",
+        GIT_PAGER="cat",
+        PAGER="cat",
+        LC_ALL="C",
+        LANGUAGE="C",
+    )
     return env
 
 
 # Settings for every git call: no hooks, no fsmonitor, no user attributes file.
-SAFE_CONFIG = ["-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
-               "-c", "core.attributesFile=" + os.devnull, "-c", "core.pager=cat"]
+SAFE_CONFIG = [
+    "-c",
+    "core.hooksPath=" + os.devnull,
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.attributesFile=" + os.devnull,
+    "-c",
+    "core.pager=cat",
+]
 
 
 class Git:
@@ -122,8 +167,13 @@ class Git:
         self.env = env
 
     def run(self, *args, data=None, ok=(0,)):
-        proc = subprocess.run(["git", *SAFE_CONFIG, *self.prefix, *args], input=data,
-                              env=self.env, capture_output=True, check=False)
+        proc = subprocess.run(
+            ["git", *SAFE_CONFIG, *self.prefix, *args],
+            input=data,
+            env=self.env,
+            capture_output=True,
+            check=False,
+        )
         if proc.returncode not in ok:
             raise Failure("git %s failed: %s" % (args[0], shown(proc.stderr.strip())), 1)
         return proc
@@ -133,11 +183,21 @@ def resolve(target, name, what):
     """(full ref name or None, commit id) of a name; a name that fits more than one ref, or a
     ref and an object id, is refused: a fetched tag `origin/main` would otherwise win over the
     remote branch of that name."""
-    proc = target.run("-c", "core.warnAmbiguousRefs=true", "rev-parse", "--verify",
-                      "--end-of-options", name + "^{commit}", ok=(0, 1, 128))
+    proc = target.run(
+        "-c",
+        "core.warnAmbiguousRefs=true",
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        name + "^{commit}",
+        ok=(0, 1, 128),
+    )
     if b"ambiguous" in proc.stderr:
-        raise Failure("%s %s is ambiguous in the repository: give the full ref name, such as "
-                      "refs/remotes/origin/main, or the commit id." % (what, shown(name)), 2)
+        raise Failure(
+            "%s %s is ambiguous in the repository: give the full ref name, such as "
+            "refs/remotes/origin/main, or the commit id." % (what, shown(name)),
+            2,
+        )
     out = proc.stdout.decode("ascii", "replace").strip()
     if proc.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", out):
         raise Failure("%s %s is not a commit of the repository." % (what, shown(name)), 2)
@@ -153,13 +213,13 @@ def resolve(target, name, what):
 def open_repository(path):
     """Resolve names in the repository itself; read objects through a scratch git directory."""
     if "\n" in path:
-        raise Failure("%s: a repository path with a line break is not supported." % shown(path),
-                      2)
+        raise Failure("%s: a repository path with a line break is not supported." % shown(path), 2)
     if not os.path.isdir(path):
         raise Failure("%s is not a directory." % shown(path), 2)
     target = Git(["-C", path], clean_env())
-    proc = target.run("rev-parse", "--path-format=absolute", "--git-path", "objects",
-                      "--show-object-format", ok=(0, 128))
+    proc = target.run(
+        "rev-parse", "--path-format=absolute", "--git-path", "objects", "--show-object-format", ok=(0, 128)
+    )
     if proc.returncode != 0:
         raise Failure("%s is not a git repository." % shown(path), 2)
     lines = proc.stdout.decode("utf-8", "surrogateescape").splitlines()
@@ -175,16 +235,27 @@ def scratch_git(scratch, objects, object_format):
     env = clean_env()
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     Git([], env).run("init", "-q", "--bare", "--object-format=" + object_format, gitdir)
-    with open(os.path.join(gitdir, "objects", "info", "alternates"), "w", encoding="utf-8",
-              errors="surrogateescape") as f:
+    with open(
+        os.path.join(gitdir, "objects", "info", "alternates"), "w", encoding="utf-8", errors="surrogateescape"
+    ) as f:
         f.write(objects + "\n")
     return Git(["--git-dir=" + gitdir], env)
 
 
 def changed_entries(git, old, new):
     """[(old mode, new mode, old id, new id, path bytes)] between two tree-ish ids."""
-    out = git.run("diff-tree", "-r", "-z", "--no-renames", "--no-ext-diff", "--no-textconv",
-                  "--ignore-submodules=none", "--abbrev=64", old, new).stdout
+    out = git.run(
+        "diff-tree",
+        "-r",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--ignore-submodules=none",
+        "--abbrev=64",
+        old,
+        new,
+    ).stdout
     fields = out.split(b"\0")
     if fields and fields[-1] == b"":
         fields.pop()
@@ -200,8 +271,9 @@ def changed_entries(git, old, new):
 def renames(git, old, new):
     """{path: note} for the renames git finds between two tree-ish ids. Only for the reader: the
     list itself is built without rename detection, so both paths of a rename are judged."""
-    out = git.run("diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv",
-                  "--ignore-submodules=none", old, new).stdout
+    out = git.run(
+        "diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", old, new
+    ).stdout
     fields = out.split(b"\0")
     notes, i = {}, 0
     while i + 1 < len(fields):
@@ -312,8 +384,7 @@ COMMAND = re.compile(rb"!\s*`[^`]*`?")
 FENCED_COMMAND = re.compile(rb"```![\s\S]*?(?:```|\Z)")
 COMMAND_MARK = re.compile(rb"!\s*`|```!")
 # JavaScript's \s, which Claude Code's patterns use, and Python's extra white space.
-SPACE = ("\t\n\v\f\r             "
-         "     　﻿\x1c\x1d\x1e\x1f\x85")
+SPACE = "\t\n\v\f\r                  　﻿\x1c\x1d\x1e\x1f\x85"
 CLOSING_LINE = re.compile("^---[%s]*$" % re.escape(SPACE.replace("\n", "")), re.MULTILINE)
 KEY_LINE = re.compile(r"([A-Za-z0-9_-]+)[ \t]*:")
 ANCHOR = re.compile(r"(?:^|[\s\[{,])&\S", re.MULTILINE)
@@ -343,7 +414,7 @@ def frontmatter(data):
     m = CLOSING_LINE.search(text)
     if m is None:
         m = re.search("---", text)
-    return text if m is None else text[:m.start()]
+    return text if m is None else text[: m.start()]
 
 
 def frontmatter_entries(block):
@@ -378,8 +449,7 @@ def frontmatter_changed_beyond_text(old, new):
     new_entries = frontmatter_entries(new_block or "")
     if old_entries is None or new_entries is None:
         return True
-    changed = {k for k in set(old_entries) | set(new_entries)
-               if old_entries.get(k) != new_entries.get(k)}
+    changed = {k for k in set(old_entries) | set(new_entries) if old_entries.get(k) != new_entries.get(k)}
     return bool(changed - TEXT_KEYS)
 
 
@@ -445,8 +515,7 @@ def main(argv):
         print(__doc__.strip())
         return 0
     if len(argv) != 3:
-        print("usage: werkstatt-code-files REPOSITORY BASE HEAD (--help says more)",
-              file=sys.stderr)
+        print("usage: werkstatt-code-files REPOSITORY BASE HEAD (--help says more)", file=sys.stderr)
         return 2
     path, base_name, head_name = argv
     target, objects, object_format = open_repository(path)
@@ -455,8 +524,11 @@ def main(argv):
     proc = target.run("merge-base", "--all", base, head, ok=(0, 1))
     merge_bases = proc.stdout.decode("ascii").split()
     if head != base and merge_bases == [head]:
-        raise Failure("HEAD is already part of BASE, so nothing of it is left to read. Were BASE "
-                      "and HEAD given the other way round? The order is REPOSITORY BASE HEAD.", 2)
+        raise Failure(
+            "HEAD is already part of BASE, so nothing of it is left to read. Were BASE "
+            "and HEAD given the other way round? The order is REPOSITORY BASE HEAD.",
+            2,
+        )
 
     with tempfile.TemporaryDirectory(prefix="werkstatt-code-files-") as scratch:
         git = scratch_git(scratch, objects, object_format)
@@ -471,8 +543,11 @@ def main(argv):
         texts = declarations(git, base)
         declaration_read = texts is not None
         try:
-            quiet = (quiet_paths(git, base, sorted(by_path), os.path.join(scratch, "index"))
-                     if declaration_read else set())
+            quiet = (
+                quiet_paths(git, base, sorted(by_path), os.path.join(scratch, "index"))
+                if declaration_read
+                else set()
+            )
         except Failure:
             quiet, declaration_read = set(), False
         blobs = Blobs(git)
@@ -491,10 +566,8 @@ def main(argv):
                 notes.update(renames(git, old, head))
 
     print("Repository: %s" % shown(path))
-    for label, name, ref, oid in (("Base", base_name, base_ref, base),
-                                  ("Head", head_name, head_ref, head)):
-        print("%s: %s = %s%s" % (label, shown(name), "" if ref is None else shown(ref)[1:-1] + " = ",
-                                 oid))
+    for label, name, ref, oid in (("Base", base_name, base_ref, base), ("Head", head_name, head_ref, head)):
+        print("%s: %s = %s%s" % (label, shown(name), "" if ref is None else shown(ref)[1:-1] + " = ", oid))
     print("The quiet declaration is read from the base.")
     if not declaration_read:
         print("A .gitattributes of BASE could not be read: every changed file counts as code.")
@@ -503,17 +576,25 @@ def main(argv):
     if merge_bases:
         print("Merge base: %s" % ", ".join(merge_bases))
         if merge_bases != [base]:
-            print("HEAD does not contain BASE: it is compared with the merge base, as a pull "
-                  "request's page does.")
+            print(
+                "HEAD does not contain BASE: it is compared with the merge base, as a pull "
+                "request's page does."
+            )
     else:
-        print("Merge base: none, no merge base; every file of the head is compared with an "
-              "empty tree")
+        print("Merge base: none, no merge base; every file of the head is compared with an empty tree")
     if not by_path:
         print("0 files changed.")
     else:
-        print("%d %s changed: %d quiet, %d %s as code." %
-              (len(by_path), "file" if len(by_path) == 1 else "files",
-               len(by_path) - len(code), len(code), "counts" if len(code) == 1 else "count"))
+        print(
+            "%d %s changed: %d quiet, %d %s as code."
+            % (
+                len(by_path),
+                "file" if len(by_path) == 1 else "files",
+                len(by_path) - len(code),
+                len(code),
+                "counts" if len(code) == 1 else "count",
+            )
+        )
     print("The list points at the files to read line by line; it clears none.")
     print()
     if not by_path:

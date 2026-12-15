@@ -19,6 +19,7 @@ assembles. Everything is owned by root and readable by all. Without principal_id
 placed empty, the helper marks no text as the principal's, and the output says what to add. It
 reads nothing from standard input. Exit status 0 when placed, 1 when not, 2 on wrong arguments.
 """
+
 import argparse
 import json
 import os
@@ -33,9 +34,11 @@ SOURCE = os.path.join("enrolment", "reading-helper")
 DROP_INS = "etc/claude-code/managed-settings.d"
 SETTINGS = DROP_INS + "/40-werkstatt-reading-helper.json"
 ACCOUNTS = "etc/werkstatt/principal-accounts"
-PROGRAMS = {"werkstatt-read": "usr/local/bin/werkstatt-read",
-            "werkstatt-reading-guard": "opt/werkstatt/bin/werkstatt-reading-guard",
-            "werkstatt-board": "usr/local/bin/werkstatt-board"}
+PROGRAMS = {
+    "werkstatt-read": "usr/local/bin/werkstatt-read",
+    "werkstatt-reading-guard": "opt/werkstatt/bin/werkstatt-reading-guard",
+    "werkstatt-board": "usr/local/bin/werkstatt-board",
+}
 ACCOUNT_ID = re.compile(r"[1-9][0-9]{0,19}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
@@ -101,19 +104,28 @@ def accounts_list(values):
     """(the content of the list, a line for the output or None)."""
     pid, login = values.get("principal_id", ""), values.get("principal_login", "")
     if not pid and not login:
-        return ("# No principal_id in the enrolment's parameter file: no text is marked as the principal's.\n",
-                "The parameter file names no principal_id and principal_login: werkstatt-read marks no text "
-                "as the principal's. Add both lines to the parameter file on the workstation (the principal's "
-                "GitHub account number and login) and run the enrolment again.")
+        return (
+            "# No principal_id in the enrolment's parameter file: no text is marked as the principal's.\n",
+            "The parameter file names no principal_id and principal_login: werkstatt-read marks no text "
+            "as the principal's. Add both lines to the parameter file on the workstation (the principal's "
+            "GitHub account number and login) and run the enrolment again.",
+        )
     if not ACCOUNT_ID.fullmatch(pid):
-        raise Refused("the parameter principal_id must be the principal's GitHub account number, digits only "
-                      "(gh api users/LOGIN --jq .id on the workstation gives it)")
+        raise Refused(
+            "the parameter principal_id must be the principal's GitHub account number, digits only "
+            "(gh api users/LOGIN --jq .id on the workstation gives it)"
+        )
     if not LOGIN.fullmatch(login):
-        raise Refused("the parameter principal_login must be the principal's GitHub login (letters, digits "
-                      "and -), shown beside the number")
-    return (f"# The principal's GitHub accounts, one per line: <account number> <login>. Placed by the\n"
-            f"# enrolment ({STEP}) from the site's parameters; the number decides, the login is shown.\n"
-            f"{pid} {login}\n", None)
+        raise Refused(
+            "the parameter principal_login must be the principal's GitHub login (letters, digits "
+            "and -), shown beside the number"
+        )
+    return (
+        f"# The principal's GitHub accounts, one per line: <account number> <login>. Placed by the\n"
+        f"# enrolment ({STEP}) from the site's parameters; the number decides, the login is shown.\n"
+        f"{pid} {login}\n",
+        None,
+    )
 
 
 def place(*, root, tree, params):
@@ -143,13 +155,16 @@ def place(*, root, tree, params):
         write_file(at(rel), programs[name], 0o755)
     write_file(at(ACCOUNTS), accounts.encode("ascii"), 0o644)
     write_file(at(SETTINGS), settings, 0o644)
-    out = [f"Reading helper placed: /{PROGRAMS['werkstatt-read']}, its hook /{PROGRAMS['werkstatt-reading-guard']}, "
-           f"/{SETTINGS} and /{ACCOUNTS}."]
+    out = [
+        f"Reading helper placed: /{PROGRAMS['werkstatt-read']}, its hook /{PROGRAMS['werkstatt-reading-guard']}, "
+        f"/{SETTINGS} and /{ACCOUNTS}."
+    ]
     if warning:
         out.append(warning)
     else:
-        out.append(f"The principal's account: {printable(values['principal_login'])} "
-                   f"({values['principal_id']}).")
+        out.append(
+            f"The principal's account: {printable(values['principal_login'])} ({values['principal_id']})."
+        )
     out.append("werkstatt-read needs gh, logged in: GitHub answers its requests only with a token.")
     return out
 
@@ -164,17 +179,25 @@ def main(argv):
     parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
     args = parser.parse_args(argv)
     if os.geteuid() != 0:
-        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.", file=sys.stderr)
+        print(
+            f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.", file=sys.stderr
+        )
         return 1
     os.umask(0o022)
     try:
         lines = place(root="/", tree=TREE, params=args.params)
     except (Refused, ValueError) as e:
-        print(f"{STEP}: {printable(str(e))}; nothing placed, an earlier placing stays as it was.", file=sys.stderr)
+        print(
+            f"{STEP}: {printable(str(e))}; nothing placed, an earlier placing stays as it was.",
+            file=sys.stderr,
+        )
         return 1
     except OSError as e:
-        print(f"{STEP}: stopped: {printable(str(e))}. Some files may be placed and others not; run the "
-              "enrolment again from the workstation.", file=sys.stderr)
+        print(
+            f"{STEP}: stopped: {printable(str(e))}. Some files may be placed and others not; run the "
+            "enrolment again from the workstation.",
+            file=sys.stderr,
+        )
         return 1
     print("\n".join(lines))
     return 0

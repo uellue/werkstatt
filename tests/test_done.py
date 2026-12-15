@@ -6,6 +6,7 @@ The command is loaded as a module; its paths in the machine point into a scratch
 scratch home with its own git configuration and key, and git push and gh are stubs that refuse a
 path outside the test's folder.
 """
+
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -24,12 +25,20 @@ LIB_UPSTREAM = "https://github.com/principal/lib"
 LIB_FORK = "https://github.com/egg-bot/lib"
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+GIT_ENV.update(
+    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_NOSYSTEM="1",
+    GIT_AUTHOR_NAME="t",
+    GIT_AUTHOR_EMAIL="t@e",
+    GIT_COMMITTER_NAME="t",
+    GIT_COMMITTER_EMAIL="t@e",
+)
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True, check=True).stdout.decode()
+    return subprocess.run(
+        ["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True, check=True
+    ).stdout.decode()
 
 
 def load(path, name):
@@ -49,7 +58,7 @@ def write(path, text, mode=0o644):
 
 # A stand-in for git that answers only "push --dry-run" to the two URLs, as the file
 # push-answers in its own folder says (URL ok|denied|network), and refuses anything else.
-PUSH_STUB = r'''#!/usr/bin/python3 -I
+PUSH_STUB = r"""#!/usr/bin/python3 -I
 import os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
@@ -99,34 +108,38 @@ if answer == "otherrepo":
     sys.exit(128)
 print("fatal: unable to access '" + url + "/': Could not resolve host: github.com", file=sys.stderr)
 sys.exit(128)
-'''
+"""
 
-GH_STUB = r'''#!/bin/sh
+GH_STUB = r"""#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/gh-calls"
 [ "$1 $2" = "auth status" ] || { echo "stub gh: only auth status" >&2; exit 2; }
 exit "$(cat "$here/gh-status")"
-'''
+"""
 
 
 class Done(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-done-")
         self.addCleanup(shutil.rmtree, self.tmp)
         self.home = os.path.join(self.tmp, "home")
         os.makedirs(os.path.join(self.home, ".ssh"))
         key = os.path.join(self.home, ".ssh", "werkstatt-signing")
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "egg", "-f", key],
-                       check=True, stdin=subprocess.DEVNULL)
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "egg", "-f", key],
+            check=True,
+            stdin=subprocess.DEVNULL,
+        )
         with open(key + ".pub") as f:
             kind, blob = f.read().split()[:2]
         self.own_key = os.path.join(self.tmp, "etc", "own-key")
         write(self.own_key, f"egg@example.org {kind} {blob}\n")
-        write(os.path.join(self.home, ".gitconfig"),
-              f"[user]\n\tname = Egg Bot\n\temail = egg@example.org\n\tsigningkey = {key}.pub\n"
-              "[gpg]\n\tformat = ssh\n[commit]\n\tgpgSign = true\n"
-              f"[gpg \"ssh\"]\n\tallowedSignersFile = {self.own_key}\n")
+        write(
+            os.path.join(self.home, ".gitconfig"),
+            f"[user]\n\tname = Egg Bot\n\temail = egg@example.org\n\tsigningkey = {key}.pub\n"
+            "[gpg]\n\tformat = ssh\n[commit]\n\tgpgSign = true\n"
+            f'[gpg "ssh"]\n\tallowedSignersFile = {self.own_key}\n',
+        )
         self.key = key
         saved = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
@@ -164,9 +177,12 @@ class Done(unittest.TestCase):
 
     def write_record(self, bot_fork):
         upstream = FORK if bot_fork == "yes" else UPSTREAM
-        write(self.record, f"vm=egg-1\ncommit={'1' * 40}\nupstream={upstream}\nfork={FORK}\n"
-                           f"checkout={self.checkout}\nupstream_is_bot_fork={bot_fork}\n"
-                           "enrolled=2026-12-03 10:00 UTC\n")
+        write(
+            self.record,
+            f"vm=egg-1\ncommit={'1' * 40}\nupstream={upstream}\nfork={FORK}\n"
+            f"checkout={self.checkout}\nupstream_is_bot_fork={bot_fork}\n"
+            "enrolled=2026-12-03 10:00 UTC\n",
+        )
 
     def answers(self, upstream, fork):
         write(os.path.join(self.stubs, "push-answers"), f"{UPSTREAM} {upstream}\n{FORK} {fork}\n")
@@ -188,8 +204,15 @@ class Done(unittest.TestCase):
     def test_everything_in_place_passes(self):
         status, out = self.run_cmd()
         self.assertEqual(status, 0, out)
-        for item in ("the enrolment record", "the bot's identity", "a signed test commit",
-                     "the Claude token", "werkstatt-incoming", "a push to upstream", "a push to the fork"):
+        for item in (
+            "the enrolment record",
+            "the bot's identity",
+            "a signed test commit",
+            "the Claude token",
+            "werkstatt-incoming",
+            "a push to upstream",
+            "a push to the fork",
+        ):
             self.assertTrue(self.line(out, item).startswith("passed"), self.line(out, item))
         self.assertIn("Egg Bot <egg@example.org>", out)
         self.assertNotIn("sk-ant-oat01-test", out)
@@ -198,8 +221,10 @@ class Done(unittest.TestCase):
         status, out = self.run_cmd()
         self.assertIn("refused", self.line(out, "a push to upstream"))
         # The walk of 2026-12-04, issue 21, point 5: GitHub's own line that made it count
-        self.assertIn("GitHub said: remote: Permission to principal/project.git denied to egg-bot.",
-                      self.line(out, "a push to upstream"))
+        self.assertIn(
+            "GitHub said: remote: Permission to principal/project.git denied to egg-bot.",
+            self.line(out, "a push to upstream"),
+        )
         with open(os.path.join(self.stubs, "push-calls")) as f:
             calls = f.read()
         self.assertIn(UPSTREAM, calls)
@@ -223,16 +248,23 @@ class Done(unittest.TestCase):
         real = load(COMMAND, "werkstatt_done_real").COMMANDS
         place_d = os.path.join(REPO, "enrolment", "place.d")
         placed = {}
-        for step, table in (("10-machine", "COMMANDS"), ("30-claudes-home", "COMMANDS"),
-                            ("40-reading-helper", "PROGRAMS")):
-            for name, rel in getattr(load(os.path.join(place_d, step), step.replace("-", "_")), table).items():
+        for step, table in (
+            ("10-machine", "COMMANDS"),
+            ("30-claudes-home", "COMMANDS"),
+            ("40-reading-helper", "PROGRAMS"),
+        ):
+            for name, rel in getattr(
+                load(os.path.join(place_d, step), step.replace("-", "_")), table
+            ).items():
                 if rel.startswith("usr/local/bin/"):
                     placed[name] = "/" + rel
         installs = load(os.path.join(place_d, "20-installs"), "installs").read_installs(REPO)
         home_bin = os.path.join(os.path.expanduser("~"), ".local", "bin")
-        installed = {"claude": (installs["claude"] is not None, os.path.join(home_bin, "claude")),
-                     "gh": (installs["gh"] == "cli.github.com", "/usr/bin/gh"),
-                     "openspec": (installs["npm"] == "@fission-ai/openspec", os.path.join(home_bin, "openspec"))}
+        installed = {
+            "claude": (installs["claude"] is not None, os.path.join(home_bin, "claude")),
+            "gh": (installs["gh"] == "cli.github.com", "/usr/bin/gh"),
+            "openspec": (installs["npm"] == "@fission-ai/openspec", os.path.join(home_bin, "openspec")),
+        }
         for name, path in real.items():
             if name in installed:
                 self.assertTrue(installed[name][0], name)
@@ -279,7 +311,7 @@ class Done(unittest.TestCase):
             self.assertIn("no GitHub token yet", self.line(out, item))
             # The walk of 2026-12-04, issue 21, point 6: the README, not the runbook's step; the hallway
             # test of 2026-12-05, point 1: the README's section as it is named now
-            self.assertIn("\"Enrolling an agent machine\" in Werkstatt's README", self.line(out, item))
+            self.assertIn('"Enrolling an agent machine" in Werkstatt\'s README', self.line(out, item))
             self.assertNotIn("step 2 of", self.line(out, item))
             self.assertNotIn("runbook's step 4", self.line(out, item))
         self.assertFalse(os.path.exists(os.path.join(self.stubs, "push-calls")))
@@ -307,7 +339,10 @@ class Done(unittest.TestCase):
         self.assertTrue(self.line(out, "a signed test commit").startswith("FAILED"))
 
     def test_a_commit_signed_with_another_key_fails(self):
-        write(self.own_key, "egg@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOth\n")
+        write(
+            self.own_key,
+            "egg@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOth\n",
+        )
         status, out = self.run_cmd()
         self.assertNotEqual(status, 0)
         self.assertTrue(self.line(out, "a signed test commit").startswith("FAILED"))
@@ -346,19 +381,21 @@ class Done(unittest.TestCase):
         for logged_in in (True, False):
             self.gh_logged_in(logged_in)
             _, out = self.run_cmd()
-            for words in ("in no key list and not on the bot's account",
-                          "GitHub shows its commits as unverified",
-                          "othing was observed from the workstation",
-                          "the machine's own word",
-                          "scope and end date were set by hand",
-                          "checked only by the two pushes",
-                          "root in this machine can change",
-                          "not whose it is",
-                          # Issue 67: one token for all repositories of the bot, and what that means
-                          "reaches every repository of the bot",
-                          "can push to every fork of the bot, not only this machine's",
-                          # The review of f4ba78d, point 6: an upstream the bot owns is one of its repositories
-                          "an upstream that the bot owns is one of its repositories, and it can write there too"):
+            for words in (
+                "in no key list and not on the bot's account",
+                "GitHub shows its commits as unverified",
+                "othing was observed from the workstation",
+                "the machine's own word",
+                "scope and end date were set by hand",
+                "checked only by the two pushes",
+                "root in this machine can change",
+                "not whose it is",
+                # Issue 67: one token for all repositories of the bot, and what that means
+                "reaches every repository of the bot",
+                "can push to every fork of the bot, not only this machine's",
+                # The review of f4ba78d, point 6: an upstream the bot owns is one of its repositories
+                "an upstream that the bot owns is one of its repositories, and it can write there too",
+            ):
                 self.assertIn(words, out)
 
     # Tests the mutation pass of the review found missing
@@ -386,7 +423,9 @@ class Done(unittest.TestCase):
         with open(os.path.join(self.stubs, "push-calls")) as f:
             calls = f.read().splitlines()
         for call in calls:
-            self.assertIn(f"-c credential.helper= -c credential.helper=!{self.cmd.GH} auth git-credential push", call)
+            self.assertIn(
+                f"-c credential.helper= -c credential.helper=!{self.cmd.GH} auth git-credential push", call
+            )
         with open(os.path.join(self.stubs, "push-env")) as f:
             self.assertEqual(set(f.read().split()), {"GIT_TERMINAL_PROMPT=0"})
 
@@ -411,8 +450,10 @@ class Done(unittest.TestCase):
         git(self.lib, "init", "-q", "-b", "main")
         git(self.lib, "commit", "-q", "--allow-empty", "-m", "first of lib")
         with open(self.record, "a") as f:
-            f.write(f"upstream_2={LIB_UPSTREAM}\nfork_2={LIB_FORK}\ncheckout_2={self.lib}\n"
-                    "upstream_is_bot_fork_2=no\n")
+            f.write(
+                f"upstream_2={LIB_UPSTREAM}\nfork_2={LIB_FORK}\ncheckout_2={self.lib}\n"
+                "upstream_is_bot_fork_2=no\n"
+            )
         with open(os.path.join(self.stubs, "push-answers"), "a") as f:
             f.write(f"{LIB_UPSTREAM} {lib_upstream}\n{LIB_FORK} {lib_fork}\n")
 
@@ -423,7 +464,9 @@ class Done(unittest.TestCase):
         for checkout in (self.checkout, self.lib):
             self.assertTrue(self.line(out, f"a push to upstream ({checkout})").startswith("passed"), out)
             self.assertTrue(self.line(out, f"a push to the fork ({checkout})").startswith("passed"), out)
-        self.assertIn("Permission to principal/lib.git denied", self.line(out, f"a push to upstream ({self.lib})"))
+        self.assertIn(
+            "Permission to principal/lib.git denied", self.line(out, f"a push to upstream ({self.lib})")
+        )
         self.assertEqual(sum(1 for line in out.splitlines() if "the enrolment record" in line), 1)
         self.assertEqual(sum(1 for line in out.splitlines() if "the Claude token" in line), 1)
 

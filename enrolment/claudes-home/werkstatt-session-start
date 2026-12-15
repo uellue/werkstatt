@@ -6,6 +6,7 @@ what it prints to the session's context: the request to show, in the first reply
 werkstatt-loaded for this session's id. It ends with status 0 whatever happens: it never stops
 a session.
 """
+
 import json
 import re
 import sys
@@ -21,12 +22,16 @@ def main():
     except Exception:  # never stop a session
         session = ""
     if SESSION_ID.fullmatch(session):
-        print(f"Werkstatt: run the command /usr/local/bin/werkstatt-loaded {session} and show its output "
-              "unchanged in your first reply. It lists the instruction files this session loaded and marks "
-              "every file that the enrolment did not place.")
+        print(
+            f"Werkstatt: run the command /usr/local/bin/werkstatt-loaded {session} and show its output "
+            "unchanged in your first reply. It lists the instruction files this session loaded and marks "
+            "every file that the enrolment did not place."
+        )
     else:
-        print("Werkstatt: the SessionStart hook got no session id, so the instruction files this session "
-              "loaded cannot be listed. Say so in your first reply.")
+        print(
+            "Werkstatt: the SessionStart hook got no session id, so the instruction files this session "
+            "loaded cannot be listed. Say so in your first reply."
+        )
 
 
 if __name__ == "__main__":

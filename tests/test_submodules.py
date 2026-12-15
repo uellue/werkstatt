@@ -6,6 +6,7 @@ the machine's user is replaced by a clean environment with the test's HOME. Upst
 folders, so the tests let git fetch over file:// where the step allows HTTPS alone; the test of
 hostile addresses keeps the step's own rule. Nothing is fetched from a network.
 """
+
 import importlib.machinery
 import importlib.util
 import os
@@ -18,13 +19,23 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STEP = os.path.join(REPO, "enrolment", "place.d", "50-submodules")
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e", GIT_ALLOW_PROTOCOL="file")
+GIT_ENV.update(
+    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_NOSYSTEM="1",
+    GIT_AUTHOR_NAME="t",
+    GIT_AUTHOR_EMAIL="t@e",
+    GIT_COMMITTER_NAME="t",
+    GIT_COMMITTER_EMAIL="t@e",
+    GIT_ALLOW_PROTOCOL="file",
+)
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True,
-                          check=True).stdout.decode().strip()
+    return (
+        subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True, check=True)
+        .stdout.decode()
+        .strip()
+    )
 
 
 def load():
@@ -53,11 +64,18 @@ class Submodules(unittest.TestCase):
         self.docs_up = self.repo(os.path.join(up, "docs"), "docs: first")
         self.project_up = self.repo(os.path.join(up, "project"), "project: first")
         with open(os.path.join(self.project_up, ".gitmodules"), "w") as f:
-            f.write(f'[submodule "crawler"]\n\tpath = crawler\n\turl = ../crawler\n'
-                    f'[submodule "docs"]\n\tpath = docs\n\turl = {self.docs_up}\n')
+            f.write(
+                f'[submodule "crawler"]\n\tpath = crawler\n\turl = ../crawler\n'
+                f'[submodule "docs"]\n\tpath = docs\n\turl = {self.docs_up}\n'
+            )
         git(self.project_up, "update-index", "--add", "--cacheinfo", f"160000,{self.recorded},crawler")
-        git(self.project_up, "update-index", "--add", "--cacheinfo",
-            f"160000,{git(self.docs_up, 'rev-parse', 'HEAD')},docs")
+        git(
+            self.project_up,
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{git(self.docs_up, 'rev-parse', 'HEAD')},docs",
+        )
         git(self.project_up, "add", ".gitmodules")
         git(self.project_up, "commit", "-q", "-m", "project: submodules")
         # The machine's checkouts, cloned as devvm clones them: without submodules, origin the fork
@@ -65,10 +83,22 @@ class Submodules(unittest.TestCase):
         self.crawler = self.clone(self.crawler_up, "crawler")
         self.step = load()
         self.step.as_user_prefix = lambda user, home: [
-            "/usr/bin/env", "-i", f"HOME={home}", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "LC_ALL=C",
-            "GIT_TERMINAL_PROMPT=0"]
-        self.step.FETCH_PROTOCOLS = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                                     "-c", "protocol.file.allow=always"]
+            "/usr/bin/env",
+            "-i",
+            f"HOME={home}",
+            "PATH=/usr/bin:/bin",
+            "GIT_CONFIG_NOSYSTEM=1",
+            "LC_ALL=C",
+            "GIT_TERMINAL_PROMPT=0",
+        ]
+        self.step.FETCH_PROTOCOLS = [
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
+            "-c",
+            "protocol.file.allow=always",
+        ]
 
     def repo(self, path, message):
         os.makedirs(path)
@@ -84,8 +114,11 @@ class Submodules(unittest.TestCase):
         return path
 
     def place(self, *pairs):
-        return self.step.place(pairs=list(pairs or [(self.project, self.project_up), (self.crawler, self.crawler_up)]),
-                               user="egg", home=self.home)
+        return self.step.place(
+            pairs=list(pairs or [(self.project, self.project_up), (self.crawler, self.crawler_up)]),
+            user="egg",
+            home=self.home,
+        )
 
     def sub(self, name="crawler"):
         return os.path.join(self.project, name)
@@ -118,8 +151,11 @@ class Submodules(unittest.TestCase):
         self.assertEqual(git(self.project, "status", "--porcelain"), "")
         self.assertNotIn("changed", out)
         self.assertNotIn("Undo", out)
-        self.assertIn(f"The submodule {self.sub()} now has the remote local ({self.crawler}) and is at the commit "
-                      f"the outer repository records ({self.recorded}).", out)
+        self.assertIn(
+            f"The submodule {self.sub()} now has the remote local ({self.crawler}) and is at the commit "
+            f"the outer repository records ({self.recorded}).",
+            out,
+        )
 
     def test_the_order_does_not_matter(self):
         # The machine made from crawler, project added later: the pair is pointed at that enrolment
@@ -224,15 +260,27 @@ class Submodules(unittest.TestCase):
         self.assertEqual(self.head(self.sub()), self.recorded)
 
     def test_hostile_submodule_addresses(self):
-        self.step = load()   # the step's own rule: HTTPS alone
+        self.step = load()  # the step's own rule: HTTPS alone
         self.step.as_user_prefix = lambda user, home: [
-            "/usr/bin/env", "-i", f"HOME={home}", "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "LC_ALL=C",
-            "GIT_TERMINAL_PROMPT=0"]
+            "/usr/bin/env",
+            "-i",
+            f"HOME={home}",
+            "PATH=/usr/bin:/bin",
+            "GIT_CONFIG_NOSYSTEM=1",
+            "LC_ALL=C",
+            "GIT_TERMINAL_PROMPT=0",
+        ]
         marker = os.path.join(self.tmp, "x")
-        hostile = {"ext": f"ext::sh -c touch% {marker}", "file": "file:///etc", "ssh": "git@github.com:me/x",
-                   "path": os.path.join(self.tmp, "github", "me", "docs")}
+        hostile = {
+            "ext": f"ext::sh -c touch% {marker}",
+            "file": "file:///etc",
+            "ssh": "git@github.com:me/x",
+            "path": os.path.join(self.tmp, "github", "me", "docs"),
+        }
         with open(os.path.join(self.project_up, ".gitmodules"), "w") as f:
-            f.writelines(f'[submodule "{name}"]\n\tpath = {name}\n\turl = {url}\n' for name, url in hostile.items())
+            f.writelines(
+                f'[submodule "{name}"]\n\tpath = {name}\n\turl = {url}\n' for name, url in hostile.items()
+            )
         commit = git(self.docs_up, "rev-parse", "HEAD")
         git(self.project_up, "update-index", "--force-remove", "crawler", "docs")
         for name in hostile:
@@ -261,12 +309,17 @@ class Submodules(unittest.TestCase):
         self.assertTrue(same("https://github.com/me/crawler", "https://github.com/Me/crawler.git"))
         self.assertTrue(same("git@github.com:me/crawler.git", "https://github.com/me/crawler"))
         self.assertFalse(same("https://github.com/me/crawler", "https://github.com/other/crawler"))
-        self.assertEqual(self.step.resolved("../crawler", "https://github.com/me/project"),
-                         "https://github.com/me/crawler")
-        self.assertEqual(self.step.resolved("./sub", "https://github.com/me/project.git"),
-                         "https://github.com/me/project/sub")
-        self.assertEqual(self.step.resolved("https://github.com/x/y", "https://github.com/me/project"),
-                         "https://github.com/x/y")
+        self.assertEqual(
+            self.step.resolved("../crawler", "https://github.com/me/project"), "https://github.com/me/crawler"
+        )
+        self.assertEqual(
+            self.step.resolved("./sub", "https://github.com/me/project.git"),
+            "https://github.com/me/project/sub",
+        )
+        self.assertEqual(
+            self.step.resolved("https://github.com/x/y", "https://github.com/me/project"),
+            "https://github.com/x/y",
+        )
 
     # Mutants that survived the review of w2: a test each
 
@@ -303,13 +356,17 @@ class Submodules(unittest.TestCase):
             if "submodule" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, b"", b"")
             return orig(cmd, **kw)
+
         step.subprocess.run = run
         self.addCleanup(setattr, step.subprocess, "run", orig)
         step.place(pairs=[(self.project, self.project_up)], user="egg", home=self.home)
         update = [c for c in calls if "submodule" in c and "update" in c]
         self.assertEqual(len(update), 1, calls)
-        allows = [update[0][i + 1] for i, a in enumerate(update[0][:-1])
-                  if a == "-c" and update[0][i + 1].startswith("protocol.")]
+        allows = [
+            update[0][i + 1]
+            for i, a in enumerate(update[0][:-1])
+            if a == "-c" and update[0][i + 1].startswith("protocol.")
+        ]
         self.assertEqual(allows, ["protocol.allow=never", "protocol.https.allow=always"])
 
     def test_every_git_runs_as_the_machines_user_through_runuser(self):
@@ -321,16 +378,20 @@ class Submodules(unittest.TestCase):
         def run(cmd, **kw):
             calls.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
         orig = step.subprocess.run
         step.subprocess.run = run
         self.addCleanup(setattr, step.subprocess, "run", orig)
-        step.place(pairs=[(self.project, self.project_up), (self.crawler, self.crawler_up)], user="egg",
-                   home="/home/egg")
+        step.place(
+            pairs=[(self.project, self.project_up), (self.crawler, self.crawler_up)],
+            user="egg",
+            home="/home/egg",
+        )
         self.assertTrue(calls)
         for cmd in calls:
             self.assertEqual(cmd[:6], ["/usr/sbin/runuser", "-u", "egg", "--", "/usr/bin/env", "-i"], cmd)
             self.assertIn("HOME=/home/egg", cmd)
-            self.assertEqual(cmd[cmd.index("/usr/bin/git"):][:2], ["/usr/bin/git", "-C"], cmd)
+            self.assertEqual(cmd[cmd.index("/usr/bin/git") :][:2], ["/usr/bin/git", "-C"], cmd)
 
 
 if __name__ == "__main__":

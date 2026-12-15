@@ -3,6 +3,7 @@
 byte code, so that a syntax error is found before a test or a machine meets it; syntax newer than
 Python 3.9 counts as an error, as far as the parser tells it by version. Prints each error
 with its file and line; exits 1 if there is one. --root checks another repository (for the tests)."""
+
 import argparse
 import ast
 import os

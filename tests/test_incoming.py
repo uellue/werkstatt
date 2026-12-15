@@ -5,6 +5,7 @@ The command is loaded as a module; its paths in the machine (the enrolment recor
 file, the list of accepted tips) point into a scratch folder. Keys are made per test with
 ssh-keygen in that folder; git runs with the caller's global and system configuration off.
 """
+
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -19,9 +20,14 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMMAND = os.path.join(REPO, "enrolment", "commands", "werkstatt-incoming")
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+GIT_ENV.update(
+    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_NOSYSTEM="1",
+    GIT_AUTHOR_NAME="t",
+    GIT_AUTHOR_EMAIL="t@e",
+    GIT_COMMITTER_NAME="t",
+    GIT_COMMITTER_EMAIL="t@e",
+)
 
 
 def git(cwd, *args, env=None):
@@ -39,8 +45,11 @@ def load(path, name):
 
 def make_key(folder, name):
     path = os.path.join(folder, name)
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path],
-                   check=True, stdin=subprocess.DEVNULL)
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path],
+        check=True,
+        stdin=subprocess.DEVNULL,
+    )
     return path
 
 
@@ -73,12 +82,14 @@ class Incoming(unittest.TestCase):
         self.cmd.RECORD = self.record
         self.cmd.OWN_KEY = self.own_key_file
         self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
-        self.cmd.USER_CONFIGS = [os.path.join(self.home, ".gitconfig")]   # not the machine's own
+        self.cmd.USER_CONFIGS = [os.path.join(self.home, ".gitconfig")]  # not the machine's own
 
     def write_record(self, upstream, bot_fork):
         with open(self.record, "w") as f:
-            f.write(f"vm=egg-1\ncommit={'1' * 40}\nupstream={upstream}\ncheckout={self.checkout}\n"
-                    f"upstream_is_bot_fork={bot_fork}\nenrolled=2026-12-03 10:00 UTC\n")
+            f.write(
+                f"vm=egg-1\ncommit={'1' * 40}\nupstream={upstream}\ncheckout={self.checkout}\n"
+                f"upstream_is_bot_fork={bot_fork}\nenrolled=2026-12-03 10:00 UTC\n"
+            )
 
     def commit(self, repo, message, key=None, author="t"):
         args = ["-c", f"user.name={author}", "-c", "user.email=t@e"]
@@ -204,7 +215,13 @@ class Incoming(unittest.TestCase):
     def test_another_remotes_refspec_into_upstreams_refs_is_refused(self):
         fork, foreign = self.fork_with_a_foreign_commit()
         git(self.checkout, "remote", "set-url", "origin", fork)
-        git(self.checkout, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/upstream/fork/*")
+        git(
+            self.checkout,
+            "config",
+            "--add",
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/remotes/upstream/fork/*",
+        )
         git(self.checkout, "fetch", "-q", "origin")
         status, out, err = self.check("upstream/fork/main")
         self.assertEqual(status, 2, out + err)
@@ -213,7 +230,13 @@ class Incoming(unittest.TestCase):
     def test_a_ref_upstreams_refspecs_do_not_write_is_not_upstream(self):
         fork, foreign = self.fork_with_a_foreign_commit()
         git(self.checkout, "fetch", "-q", fork, "+refs/heads/main:refs/remotes/upstream/planted")
-        git(self.checkout, "config", "--replace-all", "remote.upstream.fetch", "+refs/heads/main:refs/remotes/upstream/main")
+        git(
+            self.checkout,
+            "config",
+            "--replace-all",
+            "remote.upstream.fetch",
+            "+refs/heads/main:refs/remotes/upstream/main",
+        )
         status, out, _ = self.check("upstream/planted")
         self.assertEqual(status, 1, out)
         self.assertIn(foreign, out)
@@ -301,9 +324,11 @@ class Incoming(unittest.TestCase):
         fork, foreign = self.fork_with_a_foreign_commit()
         user_config = os.path.join(self.home, ".gitconfig")
         self.cmd.USER_CONFIGS = [user_config]
-        for where, args in (("two addresses", ["remote.upstream.url"]),
-                            ("insteadOf", [f"url.{fork}.insteadOf", self.upstream]),
-                            ("insteadOf of the user", [f"url.{fork}.insteadOf", self.upstream])):
+        for where, args in (
+            ("two addresses", ["remote.upstream.url"]),
+            ("insteadOf", [f"url.{fork}.insteadOf", self.upstream]),
+            ("insteadOf of the user", [f"url.{fork}.insteadOf", self.upstream]),
+        ):
             if where == "two addresses":
                 git(self.checkout, "config", "--replace-all", "remote.upstream.url", fork)
                 git(self.checkout, "config", "--add", "remote.upstream.url", self.upstream)
@@ -311,15 +336,20 @@ class Incoming(unittest.TestCase):
                 git(self.checkout, "config", *args)
             else:
                 git(self.checkout, "config", "--file", user_config, *args)
-            git(self.checkout, "-c", "protocol.file.allow=always", "fetch", "-q", "upstream") \
-                if where != "insteadOf of the user" else None
+            git(
+                self.checkout, "-c", "protocol.file.allow=always", "fetch", "-q", "upstream"
+            ) if where != "insteadOf of the user" else None
             status, out, err = self.check("upstream/main")
             self.assertEqual(status, 2, (where, out, err))
             self.assertIn("upstream", err)
             # back to one address, no rewrite
             git(self.checkout, "config", "--replace-all", "remote.upstream.url", self.upstream)
-            subprocess.run(["git", "config", "--unset-all", f"url.{fork}.insteadOf"], cwd=self.checkout,
-                           env=GIT_ENV, capture_output=True)
+            subprocess.run(
+                ["git", "config", "--unset-all", f"url.{fork}.insteadOf"],
+                cwd=self.checkout,
+                env=GIT_ENV,
+                capture_output=True,
+            )
             if os.path.exists(user_config):
                 os.unlink(user_config)
         # A push address changes nothing of what is fetched
@@ -329,8 +359,10 @@ class Incoming(unittest.TestCase):
     def test_a_legacy_remote_file_stops_the_check(self):
         # Review of w2, 3a: a remote of .git/remotes/ that git's configuration never shows
         fork, foreign = self.fork_with_a_foreign_commit()
-        for folder, text in (("remotes", f"URL: {fork}\nPull: refs/heads/*:refs/remotes/upstream/old/*\n"),
-                             ("branches", f"{fork}#main\n")):
+        for folder, text in (
+            ("remotes", f"URL: {fork}\nPull: refs/heads/*:refs/remotes/upstream/old/*\n"),
+            ("branches", f"{fork}#main\n"),
+        ):
             path = os.path.join(self.checkout, ".git", folder, "old")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
@@ -341,7 +373,7 @@ class Incoming(unittest.TestCase):
             self.assertEqual(status, 2, (folder, out, err))
             self.assertIn(f".git/{folder}", err)
             os.unlink(path)
-        os.makedirs(os.path.join(self.checkout, ".git", "branches"), exist_ok=True)   # empty: no stop
+        os.makedirs(os.path.join(self.checkout, ".git", "branches"), exist_ok=True)  # empty: no stop
         self.assertEqual(self.check("main")[0], 0)
 
     def test_the_check_changes_nothing_in_the_repository(self):
@@ -423,12 +455,14 @@ class Incoming(unittest.TestCase):
         self.branch("build")
         tip = self.commit(self.checkout, "foreign")
         tree = git(self.checkout, "rev-parse", "HEAD^{tree}")
-        cases = [("--accept", "f" * 40, "--because", "take it"),        # not in the repository
-                 ("--accept", tree, "--because", "take it"),            # not a commit
-                 ("--accept", tip),                                     # no text
-                 ("--accept", tip, "--because", ""),                    # empty text
-                 ("--accept", tip, "--because", "   "),
-                 ("--accept", tip, "--because", "two\nlines")]
+        cases = [
+            ("--accept", "f" * 40, "--because", "take it"),  # not in the repository
+            ("--accept", tree, "--because", "take it"),  # not a commit
+            ("--accept", tip),  # no text
+            ("--accept", tip, "--because", ""),  # empty text
+            ("--accept", tip, "--because", "   "),
+            ("--accept", tip, "--because", "two\nlines"),
+        ]
         for argv in cases:
             status, out, err = self.run_cmd(*argv)
             self.assertNotEqual(status, 0, argv)
@@ -491,10 +525,22 @@ class Incoming(unittest.TestCase):
         parent = git(self.checkout, "rev-parse", "HEAD")
         tree = git(self.checkout, "rev-parse", "HEAD^{tree}")
         sig = "\n ".join(signature.splitlines())
-        body = (f"tree {tree}\nparent {parent}\nauthor t <t@e> 1700000000 +0000\n"
-                f"committer t <t@e> 1700000000 +0000\ngpgsig {sig}\n\nraw signed\n")
-        commit = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=self.checkout,
-                                env=GIT_ENV, input=body.encode(), capture_output=True, check=True).stdout.decode().strip()
+        body = (
+            f"tree {tree}\nparent {parent}\nauthor t <t@e> 1700000000 +0000\n"
+            f"committer t <t@e> 1700000000 +0000\ngpgsig {sig}\n\nraw signed\n"
+        )
+        commit = (
+            subprocess.run(
+                ["git", "hash-object", "-t", "commit", "-w", "--stdin"],
+                cwd=self.checkout,
+                env=GIT_ENV,
+                input=body.encode(),
+                capture_output=True,
+                check=True,
+            )
+            .stdout.decode()
+            .strip()
+        )
         git(self.checkout, "update-ref", "refs/heads/topic", commit)
         return commit
 
@@ -507,8 +553,10 @@ class Incoming(unittest.TestCase):
         self.assertFalse(os.path.exists(marker))
 
     def test_the_repositorys_openpgp_and_x509_programs_are_not_used(self):
-        for kind, armour in (("openpgp", "-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----"),
-                             ("x509", "-----BEGIN SIGNED MESSAGE-----\n\nAAAA\n-----END SIGNED MESSAGE-----")):
+        for kind, armour in (
+            ("openpgp", "-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----"),
+            ("x509", "-----BEGIN SIGNED MESSAGE-----\n\nAAAA\n-----END SIGNED MESSAGE-----"),
+        ):
             program, marker = self.marker_program(kind)
             git(self.checkout, "config", f"gpg.{kind}.program", program)
             if kind == "openpgp":
@@ -549,7 +597,9 @@ class Incoming(unittest.TestCase):
         self.assertEqual(self.check("topic")[0], 1)
 
     def test_a_remote_never_fetched_passes_nothing(self):
-        for ref in git(self.checkout, "for-each-ref", "--format=%(refname)", "refs/remotes/upstream/").split():
+        for ref in git(
+            self.checkout, "for-each-ref", "--format=%(refname)", "refs/remotes/upstream/"
+        ).split():
             git(self.checkout, "update-ref", "-d", ref)
         self.branch_from_main = git(self.checkout, "checkout", "-q", "-b", "topic", "main")
         self.commit(self.checkout, "foreign")
@@ -587,8 +637,10 @@ class TwoRepositories(Incoming):
         self.lib = os.path.join(self.tmp, "lib")
         git(self.tmp, "clone", "-q", "-o", "upstream", self.lib_upstream, self.lib)
         with open(self.record, "a") as f:
-            f.write(f"upstream_2={self.lib_upstream}\nfork_2=https://github.com/egg-bot/lib\n"
-                    f"checkout_2={self.lib}\nupstream_is_bot_fork_2=no\n")
+            f.write(
+                f"upstream_2={self.lib_upstream}\nfork_2=https://github.com/egg-bot/lib\n"
+                f"checkout_2={self.lib}\nupstream_is_bot_fork_2=no\n"
+            )
         self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
 
     def test_a_commit_of_another_upstream_is_foreign(self):
@@ -611,8 +663,16 @@ class TwoRepositories(Incoming):
     def test_outside_every_checkout_or_in_a_submodule_status_2_names_the_checkouts(self):
         elsewhere = os.path.join(self.tmp, "elsewhere")
         os.mkdir(elsewhere)
-        git(self.checkout, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.lib_upstream,
-            "crawler")
+        git(
+            self.checkout,
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            self.lib_upstream,
+            "crawler",
+        )
         for cwd in (elsewhere, os.path.join(self.checkout, "crawler"), self.home):
             for argv in (["main"], ["--accept", "a" * 40, "--because", "yes"]):
                 status, out, err = self.run_cmd(*argv, cwd=cwd)

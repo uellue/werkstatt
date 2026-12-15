@@ -23,6 +23,7 @@ finding is named by its number. Exit status: 0 nothing found,
 1 findings, 2 the check could not run. The override is a person's decision: git push --no-verify.
 Standard library only, and the gitleaks program for --push and --files.
 """
+
 import argparse
 import json
 import os
@@ -35,9 +36,13 @@ import tempfile
 PATTERNS = [
     # Not the networks every virtual machine sees: libvirt's default network 192.168.122.0/24 and QEMU's user
     # network 10.0.2.0/24 (devvm's provisioning and the skills repository's VM notes name them).
-    ("private IPv4 address", re.compile(
-        r"(?<![\d.])(?!192\.168\.122\.|10\.0\.2\.)"
-        r"(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?!\d|\.\d)")),
+    (
+        "private IPv4 address",
+        re.compile(
+            r"(?<![\d.])(?!192\.168\.122\.|10\.0\.2\.)"
+            r"(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?!\d|\.\d)"
+        ),
+    ),
 ]
 
 
@@ -46,8 +51,9 @@ class CannotCheck(Exception):
 
 
 def git(*args):
-    p = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       check=False)
+    p = subprocess.run(
+        ["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+    )
     if p.returncode != 0:
         raise CannotCheck(f"git {' '.join(args)}: {p.stderr.strip()}")
     return p.stdout
@@ -120,13 +126,27 @@ def gitleaks_findings(lines, config=None):
         return []
     gitleaks = shutil.which("gitleaks")
     if not gitleaks:
-        raise CannotCheck("gitleaks is not installed, so secrets cannot be checked. Install it as "
-                          "enrolment/installs of Werkstatt names it (the gitleaks= line)")
+        raise CannotCheck(
+            "gitleaks is not installed, so secrets cannot be checked. Install it as "
+            "enrolment/installs of Werkstatt names it (the gitleaks= line)"
+        )
     text = "".join(line.replace("\r", " ") + "\n" for _, line in lines)
     with tempfile.TemporaryDirectory() as tmp:
         report = os.path.join(tmp, "report.json")
-        cmd = [gitleaks, "stdin", "--no-banner", "--redact", "--log-level", "error", "--exit-code", "0",
-               "--report-format", "json", "--report-path", report]
+        cmd = [
+            gitleaks,
+            "stdin",
+            "--no-banner",
+            "--redact",
+            "--log-level",
+            "error",
+            "--exit-code",
+            "0",
+            "--report-format",
+            "json",
+            "--report-path",
+            report,
+        ]
         if config:
             cmd += ["--config", config]
         p = subprocess.run(cmd, input=text.encode("utf-8", "replace"), capture_output=True, check=False)
@@ -177,14 +197,28 @@ def commit_lines(commit, denylist):
         yield f"commit {short}, message line {number}", text
     parent = git("rev-list", "--parents", "-n", "1", commit).split()[1:2]
     base = parent or ["--root"]
-    names = git("diff-tree", "-r", "--no-commit-id", "--name-only", "-z", "--diff-filter=ACMRT", *base, commit)
+    names = git(
+        "diff-tree", "-r", "--no-commit-id", "--name-only", "-z", "--diff-filter=ACMRT", *base, commit
+    )
     for index, path in enumerate(filter(None, names.split("\0")), start=1):
         name = f"commit {short}, the name of changed file {index}"
         yield name, path
         place = name if kinds(path, denylist) else f"commit {short}, {path}"
         try:
-            diff = git_bytes("diff-tree", "-p", "--text", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
-                             "--no-commit-id", *base, commit, "--", f":(literal){path}")
+            diff = git_bytes(
+                "diff-tree",
+                "-p",
+                "--text",
+                "-U0",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-commit-id",
+                *base,
+                commit,
+                "--",
+                f":(literal){path}",
+            )
         except CannotCheck:  # its message would name the path, which may be the finding
             raise CannotCheck(f"git diff-tree failed for changed file {index} of commit {short}") from None
         number = 0  # 0 until the first hunk: before it, a line that starts with +++ is the header
@@ -209,7 +243,9 @@ def pushed_lines(refs, remote, denylist, unknown=None):
     checked with its message and the commits it points to; a ref to a blob with the blob's lines. When the
     remote has no such branch, so that every commit of a ref was checked, True is appended to the list unknown.
     """
-    remote_refs = git("for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/").split() if remote else []
+    remote_refs = (
+        git("for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/").split() if remote else []
+    )
     seen = set()
     for number, line in enumerate(refs.splitlines(), start=1):
         fields = line.split()
@@ -222,18 +258,26 @@ def pushed_lines(refs, remote, denylist, unknown=None):
         while object_type(target) == "tag":
             text = git("cat-file", "tag", target)
             header, _, message = text.partition("\n\n")
-            yield from ((f"tag {target[:12]}, {place}", line) for place, line in
-                        [(f"header line {n}", h) for n, h in enumerate(header.splitlines(), start=1)]
-                        + [(f"message line {n}", m) for n, m in enumerate(message.splitlines(), start=1)])
+            yield from (
+                (f"tag {target[:12]}, {place}", line)
+                for place, line in [
+                    (f"header line {n}", h) for n, h in enumerate(header.splitlines(), start=1)
+                ]
+                + [(f"message line {n}", m) for n, m in enumerate(message.splitlines(), start=1)]
+            )
             target = header.split("\n", 1)[0].split()[1]  # the first header line: object <id>
         kind = object_type(target)
         if kind is None:
-            raise CannotCheck(f"line {number} from git on standard input names an object this clone does not have")
+            raise CannotCheck(
+                f"line {number} from git on standard input names an object this clone does not have"
+            )
         if kind == "blob":
             yield from numbered(f"blob {target[:12]}", git_bytes("cat-file", "blob", target))
             continue
         if kind != "commit":
-            raise CannotCheck(f"line {number} from git on standard input pushes a {kind}, which this check cannot read")
+            raise CannotCheck(
+                f"line {number} from git on standard input pushes a {kind}, which this check cannot read"
+            )
         if not is_zero(remote_sha) and object_type(remote_sha) == "commit":
             spec = [target, "--not", remote_sha]
         elif remote_refs:
@@ -251,8 +295,13 @@ def pushed_lines(refs, remote, denylist, unknown=None):
 def main(argv):
     parser = argparse.ArgumentParser(description="Refuse what would publish private data.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--push", nargs="?", const="", metavar="REMOTE",
-                      help="check what a push to REMOTE publishes, from the lines git gives a pre-push hook")
+    mode.add_argument(
+        "--push",
+        nargs="?",
+        const="",
+        metavar="REMOTE",
+        help="check what a push to REMOTE publishes, from the lines git gives a pre-push hook",
+    )
     mode.add_argument("--files", nargs="+", metavar="FILE", help="check these files")
     args = parser.parse_args(argv)
     unknown = []
@@ -276,12 +325,18 @@ def main(argv):
     for finding in findings:
         print(f"  {finding}", file=sys.stderr)
     if unknown:
-        print(f"This clone has no remote-tracking branch of {args.push}, so every commit of the push was checked,\n"
-              "also those the remote may have already. If a finding is in such a commit: git fetch "
-              f"{args.push}\n(for a URL, add it as a remote first), then push again.", file=sys.stderr)
-    print("Remove or reword it. In a commit not yet pushed, change that commit: git commit --amend for the last\n"
-          "one, git rebase -i for an earlier one (removing it in a new commit leaves it in the history).\n"
-          "If a person decided that it may go public, they push with: git push --no-verify", file=sys.stderr)
+        print(
+            f"This clone has no remote-tracking branch of {args.push}, so every commit of the push was checked,\n"
+            "also those the remote may have already. If a finding is in such a commit: git fetch "
+            f"{args.push}\n(for a URL, add it as a remote first), then push again.",
+            file=sys.stderr,
+        )
+    print(
+        "Remove or reword it. In a commit not yet pushed, change that commit: git commit --amend for the last\n"
+        "one, git rebase -i for an earlier one (removing it in a new commit leaves it in the history).\n"
+        "If a person decided that it may go public, they push with: git push --no-verify",
+        file=sys.stderr,
+    )
     return 1
 
 
@@ -290,7 +345,10 @@ def _denylist_if_in_repository():
     try:
         return load_denylist()
     except CannotCheck:
-        if subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, check=False).returncode != 0:
+        if (
+            subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, check=False).returncode
+            != 0
+        ):
             return []
         raise
 

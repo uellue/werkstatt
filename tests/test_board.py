@@ -1,5 +1,6 @@
 """Tests of werkstatt-board (changes board-reading and board-fields, capability board): GitHub's answers
 are built here and played back by operation; no test reaches a network."""
+
 import copy
 import importlib.machinery
 import importlib.util
@@ -23,18 +24,35 @@ def load(path, name):
 
 board = load(BOARD, "werkstatt_board")
 TOKEN = "ghp_PROJECTONLY0123456789abcdef"
-OPTIONS = [{"id": "o1", "name": "Backlog"}, {"id": "o2", "name": "for the principal"},
-           {"id": "o3", "name": "agent working"}]
+OPTIONS = [
+    {"id": "o1", "name": "Backlog"},
+    {"id": "o2", "name": "for the principal"},
+    {"id": "o3", "name": "agent working"},
+]
 WORKSTREAMS = [{"id": "w1", "name": "devvm"}, {"id": "w2", "name": "guards"}]
 
 
 def fields(status=OPTIONS, workstream=WORKSTREAMS):
-    out = [{"__typename": "ProjectV2Field", "id": "F_title", "name": "Title", "dataType": "TITLE"},
-           {"__typename": "ProjectV2SingleSelectField", "id": "F_status", "name": "Status",
-            "dataType": "SINGLE_SELECT", "options": copy.deepcopy(status)}]
+    out = [
+        {"__typename": "ProjectV2Field", "id": "F_title", "name": "Title", "dataType": "TITLE"},
+        {
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "F_status",
+            "name": "Status",
+            "dataType": "SINGLE_SELECT",
+            "options": copy.deepcopy(status),
+        },
+    ]
     if workstream is not None:
-        out.append({"__typename": "ProjectV2SingleSelectField", "id": "F_ws", "name": "Workstream",
-                    "dataType": "SINGLE_SELECT", "options": copy.deepcopy(workstream)})
+        out.append(
+            {
+                "__typename": "ProjectV2SingleSelectField",
+                "id": "F_ws",
+                "name": "Workstream",
+                "dataType": "SINGLE_SELECT",
+                "options": copy.deepcopy(workstream),
+            }
+        )
     return out
 
 
@@ -65,8 +83,19 @@ class GitHub:
             if variables["owner"] != "uellue-bot" or variables["number"] != 1:
                 return {"data": {"user": {"projectV2": None}}}
             nodes = copy.deepcopy(self.fields)
-            return {"data": {"user": {"projectV2": {"id": "PVT_1", "fields": {
-                "totalCount": self.total if self.total is not None else len(nodes), "nodes": nodes}}}}}
+            return {
+                "data": {
+                    "user": {
+                        "projectV2": {
+                            "id": "PVT_1",
+                            "fields": {
+                                "totalCount": self.total if self.total is not None else len(nodes),
+                                "nodes": nodes,
+                            },
+                        }
+                    }
+                }
+            }
         if op == "Content":
             key = f"{variables['owner']}/{variables['name']}#{variables['number']}"
             if key not in self.issues:
@@ -82,10 +111,20 @@ class GitHub:
                     value = {"optionId": oid, "name": self.option_name(field["id"], oid)}
                 nodes.append({"id": item["id"], "project": {"id": "PVT_1"}, "fieldValueByName": value})
             nodes.append({"id": "PVTI_other", "project": {"id": "PVT_other"}, "fieldValueByName": None})
-            return {"data": {"repository": {"issueOrPullRequest": {"id": cid, "projectItems": {
-                "totalCount": len(nodes), "nodes": nodes}}}}}
+            return {
+                "data": {
+                    "repository": {
+                        "issueOrPullRequest": {
+                            "id": cid,
+                            "projectItems": {"totalCount": len(nodes), "nodes": nodes},
+                        }
+                    }
+                }
+            }
         if op == "Add":
-            item = self.items.setdefault(variables["content"], {"id": f"PVTI_{len(self.items) + 1}", "values": {}})
+            item = self.items.setdefault(
+                variables["content"], {"id": f"PVTI_{len(self.items) + 1}", "values": {}}
+            )
             return {"data": {"addProjectV2ItemById": {"item": {"id": item["id"]}}}}
         if op == "SetField":
             for item in self.items.values():
@@ -96,7 +135,6 @@ class GitHub:
 
 
 class Base(unittest.TestCase):
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="test-board-")
         self.addCleanup(shutil.rmtree, self.tmp)
@@ -112,7 +150,6 @@ class Base(unittest.TestCase):
 
 
 class Writes(Base):
-
     def test_a_card_is_added(self):
         gh = GitHub()
         status, out, err = self.run_board(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], gh)
@@ -123,29 +160,35 @@ class Writes(Base):
     def test_a_workstream_handed_to_the_principal(self):
         # Scenario "A workstream handed to the principal" (E68)
         gh = GitHub()
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "uellue-bot/werkstatt#95",
-                                           "for the principal"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "uellue-bot/werkstatt#95", "for the principal"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual(self.value(gh, "uellue-bot/werkstatt#95", "F_status"), "o2")
         self.assertIn("for the principal", out)
 
     def test_the_column_may_stand_before_the_items(self):
         gh = GitHub()
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "for the principal",
-                                           "uellue-bot/werkstatt#95"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "for the principal", "uellue-bot/werkstatt#95"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual(self.value(gh, "uellue-bot/werkstatt#95", "F_status"), "o2")
 
     def test_a_column_matches_without_regard_to_case(self):
         gh = GitHub()
-        status, _, err = self.run_board(["status", "uellue-bot", "1", "uellue-bot/werkstatt#95", "Agent Working"], gh)
+        status, _, err = self.run_board(
+            ["status", "uellue-bot", "1", "uellue-bot/werkstatt#95", "Agent Working"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual(self.value(gh, "uellue-bot/werkstatt#95", "F_status"), "o3")
 
     def test_a_column_the_board_does_not_have(self):
         # Scenario "A column the board does not have"
         gh = GitHub()
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "uellue-bot/werkstatt#95", "Doing"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "uellue-bot/werkstatt#95", "Doing"], gh
+        )
         self.assertEqual(status, 1)
         self.assertEqual(gh.items, {})
         self.assertIn('"Backlog", "for the principal", "agent working"', err)
@@ -169,15 +212,18 @@ class Writes(Base):
         self.assertIn("board 2 of uellue-bot", err)
 
     def test_github_refuses_the_write(self):
-        status, out, err = self.run_board(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
-                                          GitHub(errors={"Add"}))
+        status, out, err = self.run_board(
+            ["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], GitHub(errors={"Add"})
+        )
         self.assertEqual(status, 1)
         self.assertIn("Add refused", err)
 
     def test_a_file_that_holds_no_classic_token(self):
         with open(self.token, "w") as f:
             f.write("github_pat_11FINEGRAINED0123456789\n")
-        status, out, err = board.run(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], token_path=self.token)
+        status, out, err = board.run(
+            ["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], token_path=self.token
+        )
         self.assertEqual(status, 1)
         self.assertIn("no classic token", err)
 
@@ -190,18 +236,28 @@ class Writes(Base):
         mutations = [v for k, v in vars(board).items() if isinstance(v, str) and v.startswith("mutation ")]
         self.assertTrue(mutations)
         for m in mutations:
-            self.assertRegex(m, r"^mutation \w+\(.*\) \{ (addProjectV2ItemById|updateProjectV2ItemFieldValue)\(")
+            self.assertRegex(
+                m, r"^mutation \w+\(.*\) \{ (addProjectV2ItemById|updateProjectV2ItemFieldValue)\("
+            )
 
     def test_arguments(self):
-        for argv in ([], ["add"], ["add", "uellue-bot", "1"], ["add", "uellue-bot", "1", "werkstatt#95"],
-                     ["add", "uellue-bot", "x", "uellue-bot/werkstatt#95"], ["status", "uellue-bot", "1",
-                     "uellue-bot/werkstatt#95"], ["move", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
-                     ["columns", "uellue-bot", "1"], ["status", "uellue-bot", "1", "Backlog", "Next",
-                     "uellue-bot/werkstatt#95"], ["field", "uellue-bot", "1", "Workstream",
-                     "uellue-bot/werkstatt#95"], ["field", "uellue-bot", "1", "Workstream", "devvm"],
-                     ["fields", "uellue-bot"], ["fields", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
-                     ["fields", "uellue-bot", "1", "--dry-run"], ["status", "uellue-bot", "1", "Backlog",
-                     "uellue-bot/werkstatt#95", "--force"]):
+        for argv in (
+            [],
+            ["add"],
+            ["add", "uellue-bot", "1"],
+            ["add", "uellue-bot", "1", "werkstatt#95"],
+            ["add", "uellue-bot", "x", "uellue-bot/werkstatt#95"],
+            ["status", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
+            ["move", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
+            ["columns", "uellue-bot", "1"],
+            ["status", "uellue-bot", "1", "Backlog", "Next", "uellue-bot/werkstatt#95"],
+            ["field", "uellue-bot", "1", "Workstream", "uellue-bot/werkstatt#95"],
+            ["field", "uellue-bot", "1", "Workstream", "devvm"],
+            ["fields", "uellue-bot"],
+            ["fields", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
+            ["fields", "uellue-bot", "1", "--dry-run"],
+            ["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95", "--force"],
+        ):
             with self.subTest(argv=argv):
                 gh = GitHub()
                 status, out, err = self.run_board(argv, gh)
@@ -209,8 +265,9 @@ class Writes(Base):
                 self.assertEqual(gh.calls, [])
 
     def test_without_a_project_token(self):
-        status, out, err = board.run(["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"],
-                                     token_path=os.path.join(self.tmp, "none"))
+        status, out, err = board.run(
+            ["add", "uellue-bot", "1", "uellue-bot/werkstatt#95"], token_path=os.path.join(self.tmp, "none")
+        )
         self.assertEqual(status, 1)
         self.assertIn("werkstatt disponent token project", err)
 
@@ -220,6 +277,7 @@ class Writes(Base):
         def fake_run(args, **kw):
             seen["args"], seen["env"] = args, kw["env"]
             raise board.Failed("stop here")
+
         board_run, board.subprocess.run = board.subprocess.run, fake_run
         old = os.environ.get("GITHUB_TOKEN")
         os.environ["GITHUB_TOKEN"] = "ghp_OTHER0123456789abcdef"
@@ -244,14 +302,18 @@ class Fields(Base):
 
     def test_a_workstream_set_on_several_cards_after_a_dry_run(self):
         # Scenario "A workstream set on several cards, dry run first" (E73)
-        gh = GitHub(issues=CARDS, cards={"C_uellue-bot/devvm#12": {"id": "PVTI_12", "values": {"F_ws": "w2"}}})
+        gh = GitHub(
+            issues=CARDS, cards={"C_uellue-bot/devvm#12": {"id": "PVTI_12", "values": {"F_ws": "w2"}}}
+        )
         argv = ["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS]
         status, out, err = self.run_board(argv + ["--dry-run"], gh)
         self.assertEqual(status, 0, err)
         self.assertEqual(gh.writes(), [])
         lines = out.splitlines()
         self.assertIn('uellue-bot/devvm#12: "Workstream" "guards" -> "devvm"', lines)
-        self.assertIn('uellue-bot/devvm#11: not on the board, would be added; "Workstream" none -> "devvm"', lines)
+        self.assertIn(
+            'uellue-bot/devvm#11: not on the board, would be added; "Workstream" none -> "devvm"', lines
+        )
         self.assertIn("Dry run: nothing was written.", lines)
         status, out, err = self.run_board(argv, gh)
         self.assertEqual(status, 0, err)
@@ -285,8 +347,9 @@ class Fields(Base):
 
     def test_status_through_field(self):
         gh = GitHub()
-        status, out, err = self.run_board(["field", "uellue-bot", "1", "status", "backlog",
-                                           "uellue-bot/werkstatt#95"], gh)
+        status, out, err = self.run_board(
+            ["field", "uellue-bot", "1", "status", "backlog", "uellue-bot/werkstatt#95"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual(self.value(gh, "uellue-bot/werkstatt#95", "F_status"), "o1")
 
@@ -305,8 +368,11 @@ class Fields(Base):
 
     def test_github_refuses_a_write_in_the_middle(self):
         # Scenario "GitHub refuses a write in the middle"
-        gh = GitHub(issues=CARDS, cards={"C_" + c: {"id": f"PVTI_{i}", "values": {}} for i, c in enumerate(CARDS)},
-                    errors={("SetField", "PVTI_1")})
+        gh = GitHub(
+            issues=CARDS,
+            cards={"C_" + c: {"id": f"PVTI_{i}", "values": {}} for i, c in enumerate(CARDS)},
+            errors={("SetField", "PVTI_1")},
+        )
         status, out, err = self.run_board(["status", "uellue-bot", "1", "Backlog", *CARDS], gh)
         self.assertEqual(status, 1)
         self.assertEqual(self.value(gh, CARDS[0], "F_status"), "o1")
@@ -330,8 +396,11 @@ class Fields(Base):
         status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS[:2]], gh)
         self.assertEqual(status, 0, err)
         self.assertIn("1 item written on board 1 of uellue-bot; 1 unchanged.", out.splitlines())
-        gh = GitHub(issues=CARDS, cards={"C_" + CARDS[0]: {"id": "PVTI_1", "values": {"F_ws": "w1"}}},
-                    errors={("SetField", "PVTI_2")})
+        gh = GitHub(
+            issues=CARDS,
+            cards={"C_" + CARDS[0]: {"id": "PVTI_1", "values": {"F_ws": "w1"}}},
+            errors={("SetField", "PVTI_2")},
+        )
         status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm", *CARDS], gh)
         self.assertEqual(status, 1)
         self.assertIn(f"unchanged: {CARDS[0]}", err)
@@ -345,15 +414,18 @@ class Fields(Base):
 
     def test_a_value_already_set_is_not_written_again(self):
         gh = GitHub(cards={"C_uellue-bot/werkstatt#95": {"id": "PVTI_1", "values": {"F_status": "o1"}}})
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual(gh.writes(), [])
         self.assertIn('uellue-bot/werkstatt#95: "Status" "Backlog", unchanged', out.splitlines())
 
     def test_an_item_named_twice_is_written_once(self):
         gh = GitHub()
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95",
-                                           "uellue-bot/werkstatt#95"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95", "uellue-bot/werkstatt#95"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual([c[0] for c in gh.writes()], ["Add", "SetField"])
 
@@ -369,17 +441,22 @@ class Fields(Base):
         self.assertEqual(len(gh.items), 3)
 
     def test_an_option_name_from_github_is_escaped_in_the_dry_run(self):
-        gh = GitHub(fields=fields(workstream=[{"id": "w1", "name": "devvm"}, {"id": "w9", "name": "a\x1b[2Jb"}]),
-                    cards={"C_uellue-bot/werkstatt#95": {"id": "PVTI_1", "values": {"F_ws": "w9"}}})
-        status, out, err = self.run_board(["field", "uellue-bot", "1", "Workstream", "devvm",
-                                           "uellue-bot/werkstatt#95", "--dry-run"], gh)
+        gh = GitHub(
+            fields=fields(workstream=[{"id": "w1", "name": "devvm"}, {"id": "w9", "name": "a\x1b[2Jb"}]),
+            cards={"C_uellue-bot/werkstatt#95": {"id": "PVTI_1", "values": {"F_ws": "w9"}}},
+        )
+        status, out, err = self.run_board(
+            ["field", "uellue-bot", "1", "Workstream", "devvm", "uellue-bot/werkstatt#95", "--dry-run"], gh
+        )
         self.assertEqual(status, 0, err)
         self.assertNotIn("\x1b", out)
         self.assertIn('"a\\x1b[2Jb" -> "devvm"', out)
 
     def test_the_list_of_fields(self):
         # Scenario "The board's fields are listed"
-        gh = GitHub(fields=fields(workstream=[{"id": "w1", "name": "devvm"}, {"id": "w2", "name": 'say "go"\x07'}]))
+        gh = GitHub(
+            fields=fields(workstream=[{"id": "w1", "name": "devvm"}, {"id": "w2", "name": 'say "go"\x07'}])
+        )
         status, out, err = self.run_board(["fields", "uellue-bot", "1"], gh)
         self.assertEqual(status, 0, err)
         self.assertEqual(gh.writes(), [])
@@ -401,8 +478,11 @@ class Fields(Base):
                 if query.startswith("query Content"):
                     answer["data"]["repository"]["issueOrPullRequest"]["projectItems"]["totalCount"] = 500
                 return answer
+
         gh = Many()
-        status, out, err = self.run_board(["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95"], gh)
+        status, out, err = self.run_board(
+            ["status", "uellue-bot", "1", "Backlog", "uellue-bot/werkstatt#95"], gh
+        )
         self.assertEqual(status, 1)
         self.assertEqual(gh.writes(), [])
 

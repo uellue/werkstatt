@@ -7,6 +7,7 @@ and a scratch HOME whose data home holds the clones `werkstatt` and `devvm`, eac
 `origin/stable` with a remote `candidate` that points at its fork (the first install of the README).
 The plain way runs without a terminal; the candidate way gets its answer through a pseudo-terminal.
 """
+
 import contextlib
 import hashlib
 import importlib.machinery
@@ -30,17 +31,25 @@ NAMES = ("werkstatt", "devvm")
 
 # Git for building the scratch repositories: no user or system configuration, fixed identity.
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
-               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+GIT_ENV.update(
+    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_NOSYSTEM="1",
+    GIT_AUTHOR_NAME="t",
+    GIT_AUTHOR_EMAIL="t@e",
+    GIT_COMMITTER_NAME="t",
+    GIT_COMMITTER_EMAIL="t@e",
+)
 
-CHECKS = ("the repository's check", "a review by an agent that did not write it",
-          "the hallway test", "the tests of the whole")
+CHECKS = (
+    "the repository's check",
+    "a review by an agent that did not write it",
+    "the hallway test",
+    "the tests of the whole",
+)
 
 
 def git(cwd, *args, data=None):
-    out = subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, input=data,
-                         capture_output=True, check=True)
+    out = subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, input=data, capture_output=True, check=True)
     return out.stdout.decode().strip()
 
 
@@ -71,8 +80,14 @@ def forge_pack(clone, oid_hex, content, kind=b"blob"):
     pack += hashlib.sha1(pack).digest()
     oid = bytes.fromhex(oid_hex)
     fanout = b"".join(struct.pack(">I", 1 if i >= oid[0] else 0) for i in range(256))
-    index = (b"\xfftOc" + struct.pack(">I", 2) + fanout + oid +
-             struct.pack(">II", zlib.crc32(entry), 12) + pack[-20:])
+    index = (
+        b"\xfftOc"
+        + struct.pack(">I", 2)
+        + fanout
+        + oid
+        + struct.pack(">II", zlib.crc32(entry), 12)
+        + pack[-20:]
+    )
     index += hashlib.sha1(index).digest()
     base = os.path.join(clone, ".git", "objects", "pack", "pack-" + pack[-20:].hex())
     write(base + ".pack", pack)
@@ -164,8 +179,13 @@ class Pair:
         return git(self.clone[name], "rev-parse", "HEAD")
 
     def detached(self, name):
-        proc = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=self.clone[name],
-                              env=GIT_ENV, capture_output=True, check=False)
+        proc = subprocess.run(
+            ["git", "symbolic-ref", "-q", "HEAD"],
+            cwd=self.clone[name],
+            env=GIT_ENV,
+            capture_output=True,
+            check=False,
+        )
         return proc.returncode == 1
 
     def env(self, extra=None):
@@ -183,9 +203,14 @@ class Pair:
             os.write(master, answer.encode() + b"\n")
             stdin = slave
         try:
-            proc = subprocess.run([sys.executable, "-I", script, *args], stdin=stdin,
-                                  capture_output=True, env=env or self.env(), timeout=120,
-                                  check=False)
+            proc = subprocess.run(
+                [sys.executable, "-I", script, *args],
+                stdin=stdin,
+                capture_output=True,
+                env=env or self.env(),
+                timeout=120,
+                check=False,
+            )
         finally:
             for fd in (master, slave):
                 if fd is not None:
@@ -211,8 +236,7 @@ class PlainUpdate(unittest.TestCase):
                 self.assertIn(new[n], line)
                 self.assertIn("release", line)
                 self.assertEqual(git(p.clone[n], "status", "--porcelain"), "")
-                self.assertFalse(os.path.lexists(
-                    os.path.join(p.clone[n], ".git", "werkstatt-update.index")))
+                self.assertFalse(os.path.lexists(os.path.join(p.clone[n], ".git", "werkstatt-update.index")))
             self.assertEqual(sorted(os.listdir(p.data)), sorted(NAMES))  # moved in place
             self.assertNotIn("yes", r.all)
             # devvm is moved before werkstatt, so that the command changes its own files last
@@ -293,8 +317,7 @@ class PlainUpdate(unittest.TestCase):
     def test_fetch_fails_for_one(self):
         with Pair() as p:
             before = p.head("devvm")
-            git(p.clone["devvm"], "remote", "set-url", "origin",
-                os.path.join(p.top, "does-not-exist"))
+            git(p.clone["devvm"], "remote", "set-url", "origin", os.path.join(p.top, "does-not-exist"))
             new = p.commit("werkstatt", "second release")
             p.release("werkstatt", new)
             r = p.run()
@@ -398,8 +421,9 @@ class PlainUpdate(unittest.TestCase):
                 before = p.head("devvm")
                 evil = git(clone, "hash-object", "-w", "--stdin", data=b"EVIL\n")
                 tree = git(clone, "mktree", data=("100644 blob %s\tREADME\n" % evil).encode())
-                body = subprocess.run(["git", "cat-file", "tree", tree], cwd=clone, env=GIT_ENV,
-                                      capture_output=True, check=True).stdout
+                body = subprocess.run(
+                    ["git", "cat-file", "tree", tree], cwd=clone, env=GIT_ENV, capture_output=True, check=True
+                ).stdout
                 real = git(clone, "rev-parse", new + "^{tree}")
                 if forge == "pack":
                     forge_pack(clone, real, body, b"tree")
@@ -425,14 +449,13 @@ class PlainUpdate(unittest.TestCase):
             first = p.head("devvm")
             write(os.path.join(clone, "evil"), "x\n")
             git(clone, "add", "evil")
-            made = git(clone, "commit-tree", "-m", "evil, made in the clone",
-                       git(clone, "write-tree"))
+            made = git(clone, "commit-tree", "-m", "evil, made in the clone", git(clone, "write-tree"))
             git(clone, "checkout", "-q", "--detach", made)
-            raw = subprocess.run(["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV,
-                                 capture_output=True, check=True).stdout
+            raw = subprocess.run(
+                ["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV, capture_output=True, check=True
+            ).stdout
             tree_line, rest = raw.split(b"\n", 1)
-            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, made.encode(), rest),
-                       b"commit")
+            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, made.encode(), rest), b"commit")
             write(os.path.join(clone, "sitecustomize.py"), "print('planted')\n")
             p.release("devvm", p.commit("devvm", "second release"))
             for args in ((), ("--status",)):
@@ -560,17 +583,23 @@ class PlainUpdate(unittest.TestCase):
             hooks = os.path.join(p.top, "hooks")
             for hook in ("post-checkout", "post-merge", "reference-transaction", "pre-auto-gc"):
                 marker_script(os.path.join(hooks, hook), os.path.join(marks, "path-" + hook))
-                marker_script(os.path.join(clone, ".git", "hooks", hook),
-                              os.path.join(marks, "dir-" + hook))
+                marker_script(os.path.join(clone, ".git", "hooks", hook), os.path.join(marks, "dir-" + hook))
             marker_script(os.path.join(p.top, "fsmonitor"), os.path.join(marks, "fsmonitor"))
             marker_script(os.path.join(p.top, "filter"), os.path.join(marks, "filter"))
-            write(os.path.join(p.home, ".gitconfig"),
-                  '[core]\n\thooksPath = %s\n\tfsmonitor = %s\n[filter "evil"]\n\tsmudge = %s\n'
-                  '\tclean = %s\n\trequired = true\n'
-                  % (hooks, os.path.join(p.top, "fsmonitor"), os.path.join(p.top, "filter"),
-                     os.path.join(p.top, "filter")))
-            new = p.commit("devvm", "release with a filter",
-                           {".gitattributes": "* filter=evil\n", "README": "plain\n"})
+            write(
+                os.path.join(p.home, ".gitconfig"),
+                '[core]\n\thooksPath = %s\n\tfsmonitor = %s\n[filter "evil"]\n\tsmudge = %s\n'
+                "\tclean = %s\n\trequired = true\n"
+                % (
+                    hooks,
+                    os.path.join(p.top, "fsmonitor"),
+                    os.path.join(p.top, "filter"),
+                    os.path.join(p.top, "filter"),
+                ),
+            )
+            new = p.commit(
+                "devvm", "release with a filter", {".gitattributes": "* filter=evil\n", "README": "plain\n"}
+            )
             p.release("devvm", new)
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
@@ -590,12 +619,14 @@ class PlainUpdate(unittest.TestCase):
             hooks = os.path.join(p.top, "user-hooks")
             marker_script(os.path.join(hooks, "post-checkout"), os.path.join(marks, "hook"))
             marker_script(os.path.join(p.top, "lfs"), os.path.join(marks, "filter"))
-            write(os.path.join(p.home, ".gitconfig"),
-                  "[core]\n\thooksPath = %s\n[filter \"lfs\"]\n\tsmudge = %s\n\tprocess = %s\n"
-                  "\trequired = true\n" % (hooks, os.path.join(p.top, "lfs"),
-                                           os.path.join(p.top, "lfs")))
-            new = p.commit("werkstatt", "release with lfs",
-                           {".gitattributes": "* filter=lfs\n", "README": "plain\n"})
+            write(
+                os.path.join(p.home, ".gitconfig"),
+                '[core]\n\thooksPath = %s\n[filter "lfs"]\n\tsmudge = %s\n\tprocess = %s\n'
+                "\trequired = true\n" % (hooks, os.path.join(p.top, "lfs"), os.path.join(p.top, "lfs")),
+            )
+            new = p.commit(
+                "werkstatt", "release with lfs", {".gitattributes": "* filter=lfs\n", "README": "plain\n"}
+            )
             p.release("werkstatt", new)
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
@@ -610,8 +641,7 @@ class PlainUpdate(unittest.TestCase):
             git(sub, "commit", "-q", "--allow-empty", "-m", "sub")
             sub_id = git(sub, "rev-parse", "HEAD")
             up = p.up["devvm"]
-            write(os.path.join(up, ".gitmodules"),
-                  '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
+            write(os.path.join(up, ".gitmodules"), '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
             git(up, "add", ".gitmodules")
             git(up, "update-index", "--add", "--cacheinfo", "160000,%s,s" % sub_id)
             git(up, "commit", "-q", "-m", "adds a submodule")
@@ -646,8 +676,13 @@ class PlainUpdate(unittest.TestCase):
             p.release("devvm", new)
             self.assertEqual(p.run().status, 0)
             p.commit("devvm", "merged later")
-            subprocess.run(["git", "pull", "--ff-only"], cwd=p.clone["devvm"], env=GIT_ENV,
-                           capture_output=True, check=False)
+            subprocess.run(
+                ["git", "pull", "--ff-only"],
+                cwd=p.clone["devvm"],
+                env=GIT_ENV,
+                capture_output=True,
+                check=False,
+            )
             self.assertEqual(p.head("devvm"), new)
             self.assertTrue(p.detached("devvm"))
 
@@ -686,8 +721,7 @@ class ACommitIsTakenOnlyAsACandidate(unittest.TestCase):
         # Scenario: A commit that exists only on the bot's fork, given to the plain command
         with Pair() as p:
             before = {n: p.head(n) for n in NAMES}
-            for args in ([p.feature["werkstatt"]], ["werkstatt", p.feature["werkstatt"]],
-                         ["stable"]):
+            for args in ([p.feature["werkstatt"]], ["werkstatt", p.feature["werkstatt"]], ["stable"]):
                 r = p.run(*args)
                 self.assertEqual(r.status, 2, r.all)
                 self.assertIn("--candidate", r.err)
@@ -698,8 +732,12 @@ class Candidate(unittest.TestCase):
     def test_the_mark_under_the_candidate_way(self):
         with Pair() as p:
             r = p.run("--candidate", "werkstatt", p.feature["werkstatt"], answer="no")
-            self.assertTrue(r.out.startswith('NOT the project\'s repository: werkstatt fetches '
-                                             'from "%s"' % p.up["werkstatt"]), r.out)
+            self.assertTrue(
+                r.out.startswith(
+                    'NOT the project\'s repository: werkstatt fetches from "%s"' % p.up["werkstatt"]
+                ),
+                r.out,
+            )
 
     def test_a_candidate_with_its_full_id_and_a_yes(self):
         # Scenario: A candidate with its full id and a yes
@@ -742,7 +780,7 @@ class Candidate(unittest.TestCase):
             git(fork, "checkout", "-q", "-b", "fé")
             c = p.commit("werkstatt", "one more", {"more": "x\n"}, where=fork)
             r = p.run("--candidate", "werkstatt", c, answer="no")
-            question = r.out[:r.out.index("Type yes")]
+            question = r.out[: r.out.index("Type yes")]
             self.assertIn('"f\\xc3\\xa9" of candidate "%s"' % fork, question)
             self.assertIn("2 commits beyond the release", question)
             self.assertTrue(all(32 <= ord(ch) < 127 or ch == "\n" for ch in question), question)
@@ -773,11 +811,11 @@ class Candidate(unittest.TestCase):
             tree = git(fork, "rev-parse", "HEAD^{tree}")
             orphan = git(fork, "commit-tree", "-m", "a root commit on the fork", tree)
             git(fork, "branch", "orphan", orphan)
-            raw = subprocess.run(["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV,
-                                 capture_output=True, check=True).stdout
+            raw = subprocess.run(
+                ["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV, capture_output=True, check=True
+            ).stdout
             tree_line, rest = raw.split(b"\n", 1)
-            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, orphan.encode(), rest),
-                       b"commit")
+            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, orphan.encode(), rest), b"commit")
             r = p.run("--candidate", "werkstatt", orphan, answer="yes")
             self.assertEqual(r.status, 1, r.all)
             # git fsck finds it; git 2.34 (Ubuntu 22.04) already in the fetch.
@@ -801,8 +839,13 @@ class Candidate(unittest.TestCase):
         # Scenario: A shortened id
         with Pair() as p:
             before = p.head("werkstatt")
-            for commit in (p.feature["werkstatt"][:12], "feature", "candidate/feature",
-                           p.feature["werkstatt"].upper(), "-" + "0" * 39):
+            for commit in (
+                p.feature["werkstatt"][:12],
+                "feature",
+                "candidate/feature",
+                p.feature["werkstatt"].upper(),
+                "-" + "0" * 39,
+            ):
                 r = p.run("--candidate", "werkstatt", commit, answer="yes")
                 self.assertNotEqual(r.status, 0, r.all)
                 self.assertIn("full", r.err)
@@ -935,8 +978,9 @@ class BackToTheRelease(unittest.TestCase):
                 p.release(n, p.commit(n, "release with the command", {files[n]: "release\n"}))
             self.assertEqual(p.run().status, 0)
             for n in NAMES:
-                os.symlink(os.path.join(p.clone[n], files[n]),
-                           os.path.join(bin_dir, os.path.basename(files[n])))
+                os.symlink(
+                    os.path.join(p.clone[n], files[n]), os.path.join(bin_dir, os.path.basename(files[n]))
+                )
                 c = p.commit(n, "merged, not released", {files[n]: "candidate\n"})
                 self.assertEqual(p.run("--candidate", n, c, answer="yes").status, 0)
             r = p.run()
@@ -944,8 +988,7 @@ class BackToTheRelease(unittest.TestCase):
             for n in NAMES:
                 self.assertEqual(len(kept_folders(p, n)), 1, r.out)
                 link = os.path.join(bin_dir, os.path.basename(files[n]))
-                self.assertEqual(os.path.realpath(link),
-                                 os.path.realpath(os.path.join(p.clone[n], files[n])))
+                self.assertEqual(os.path.realpath(link), os.path.realpath(os.path.join(p.clone[n], files[n])))
                 with open(link) as f:
                     self.assertEqual(f.read(), "release\n")
 
@@ -1032,11 +1075,9 @@ def run_in_process(p, plain=False, fsck=True, call=None):
     for a protection that another one in front of it hides; fsck=False skips git fsck."""
     command = load_command()
     out = io.StringIO()
-    patches = [mock.patch.dict(os.environ, p.env()),
-               mock.patch.dict(os.environ, {"XDG_DATA_HOME": ""})]
+    patches = [mock.patch.dict(os.environ, p.env()), mock.patch.dict(os.environ, {"XDG_DATA_HOME": ""})]
     if not fsck:
-        patches.append(mock.patch.object(command.Clone, "refuse_forged_objects",
-                                         lambda self: None))
+        patches.append(mock.patch.object(command.Clone, "refuse_forged_objects", lambda self: None))
     with contextlib.ExitStack() as stack:
         for patch in patches:
             stack.enter_context(patch)
@@ -1087,8 +1128,7 @@ class ReplaceClone(unittest.TestCase):
             self.assertIn("fresh clone", line)
             self.assertIn(os.path.join(p.data, kept[0]), line)
             self.assertIn("remove it", line)
-            self.assertEqual(git(p.clone["devvm"], "config", "remote.candidate.url"),
-                             p.fork["devvm"])
+            self.assertEqual(git(p.clone["devvm"], "config", "remote.candidate.url"), p.fork["devvm"])
             self.assertEqual(git(p.clone["devvm"], "tag"), "")
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
@@ -1103,10 +1143,13 @@ class ReplaceClone(unittest.TestCase):
                 marks = os.path.join(p.top, "marks")
                 os.makedirs(marks)
                 marker_script(os.path.join(p.top, "upload"), os.path.join(marks, "upload"))
-                for key, value in (("core.repositoryformatversion", "1"),
-                                   ("extensions.partialClone", "p"),
-                                   ("remote.p.url", p.up["devvm"]), ("remote.p.promisor", "true"),
-                                   ("remote.p.uploadpack", os.path.join(p.top, "upload"))):
+                for key, value in (
+                    ("core.repositoryformatversion", "1"),
+                    ("extensions.partialClone", "p"),
+                    ("remote.p.url", p.up["devvm"]),
+                    ("remote.p.promisor", "true"),
+                    ("remote.p.uploadpack", os.path.join(p.top, "upload")),
+                ):
                     git(clone, "config", key, value)
                 missing = "d" * 40
                 if head_is_a_ref:
@@ -1117,8 +1160,9 @@ class ReplaceClone(unittest.TestCase):
                 r = p.run("--replace-clone", "devvm")
                 self.assertEqual(os.listdir(marks), [], r.all)
                 self.assertEqual(r.status, 0, r.all)
-                self.assertEqual(kept_folders(p, "devvm")[0][:len("devvm.old-ddddddd-")],
-                                 "devvm.old-ddddddd-")
+                self.assertEqual(
+                    kept_folders(p, "devvm")[0][: len("devvm.old-ddddddd-")], "devvm.old-ddddddd-"
+                )
                 self.assertEqual(p.head("devvm"), p.stable("devvm"))
 
     def test_the_mark_comes_before_the_fresh_clone(self):
@@ -1130,8 +1174,9 @@ class ReplaceClone(unittest.TestCase):
             self.assertEqual(r.status, 1, r.all)
             lines = r.out.splitlines()
             self.assertEqual(len(lines), 2, r.out)
-            self.assertTrue(lines[0].startswith("NOT the project's repository: devvm fetches "
-                                                "from \"%s\"" % gone), r.out)
+            self.assertTrue(
+                lines[0].startswith('NOT the project\'s repository: devvm fetches from "%s"' % gone), r.out
+            )
             self.assertTrue(lines[1].startswith("devvm: stopped"), r.out)
 
     def test_a_head_that_cannot_be_read_as_a_file(self):
@@ -1178,8 +1223,10 @@ class ReplaceClone(unittest.TestCase):
         with Pair() as p:
             project = "https://github.com/modama-rdm/devvm"
             git(p.clone["devvm"], "remote", "set-url", "origin", project)
-            write(os.path.join(p.home, ".gitconfig"),
-                  '[url "%s"]\n\tinsteadOf = %s\n' % (p.up["devvm"], project))
+            write(
+                os.path.join(p.home, ".gitconfig"),
+                '[url "%s"]\n\tinsteadOf = %s\n' % (p.up["devvm"], project),
+            )
             r = p.run("--replace-clone", "devvm")
             self.assertEqual(r.status, 0, r.all)
             self.assertTrue(r.out.startswith('%s "%s"' % (self.MARK, p.up["devvm"])), r.out)
@@ -1204,6 +1251,7 @@ class ReplaceClone(unittest.TestCase):
             def spy(args, *rest, **kw):
                 calls.append(list(args))
                 return real(args, *rest, **kw)
+
             with mock.patch.object(subprocess, "run", spy):
                 r = run_in_process(p, call=lambda command: command.replace_clone("devvm"))
             self.assertEqual(r.status, 0, r.all)
@@ -1218,9 +1266,9 @@ class ReplaceClone(unittest.TestCase):
             before = p.head("devvm")
 
             def call(command):
-                with mock.patch.object(command.Clone, "changed_files",
-                                       lambda self: [b"README"]):
+                with mock.patch.object(command.Clone, "changed_files", lambda self: [b"README"]):
                     return command.replace_clone("devvm")
+
             r = run_in_process(p, call=call)
             self.assertEqual(r.status, 1, r.all)
             self.assertIn("in the fresh clone", r.line("devvm"))
@@ -1242,6 +1290,7 @@ class ReplaceClone(unittest.TestCase):
             def call(command):
                 with mock.patch.object(command.os, "rename", rename):
                     return command.replace_clone("devvm")
+
             with self.assertRaises(OSError):
                 run_in_process(p, call=call)
             self.assertEqual(len(count), 3, count)  # aside, refused, back
@@ -1284,17 +1333,21 @@ class TheProjectsAddresses(unittest.TestCase):
 
     def test_the_forms_of_the_projects_addresses(self):
         command = load_command()
-        for name, url in (("werkstatt", "https://github.com/uellue/werkstatt"),
-                          ("werkstatt", "https://github.com/uellue/werkstatt.git"),
-                          ("werkstatt", "git@github.com:uellue/werkstatt.git"),
-                          ("werkstatt", "ssh://git@github.com/uellue/werkstatt"),
-                          ("devvm", "https://github.com/modama-rdm/devvm"),
-                          ("devvm", "git@github.com:modama-rdm/devvm")):
+        for name, url in (
+            ("werkstatt", "https://github.com/uellue/werkstatt"),
+            ("werkstatt", "https://github.com/uellue/werkstatt.git"),
+            ("werkstatt", "git@github.com:uellue/werkstatt.git"),
+            ("werkstatt", "ssh://git@github.com/uellue/werkstatt"),
+            ("devvm", "https://github.com/modama-rdm/devvm"),
+            ("devvm", "git@github.com:modama-rdm/devvm"),
+        ):
             self.assertTrue(command.is_project_address(name, url), url)
-        for name, url in (("werkstatt", "https://github.com/uellue-bot/werkstatt"),
-                          ("werkstatt", "https://github.com/modama-rdm/devvm"),
-                          ("devvm", "https://github.com/modama-rdm/devvm-evil"),
-                          ("devvm", "/home/x/devvm")):
+        for name, url in (
+            ("werkstatt", "https://github.com/uellue-bot/werkstatt"),
+            ("werkstatt", "https://github.com/modama-rdm/devvm"),
+            ("devvm", "https://github.com/modama-rdm/devvm-evil"),
+            ("devvm", "/home/x/devvm"),
+        ):
             self.assertFalse(command.is_project_address(name, url), url)
 
     def test_another_address_is_marked_and_the_update_goes_on(self):
@@ -1313,13 +1366,13 @@ class TheProjectsAddresses(unittest.TestCase):
     def test_an_insteadof_of_the_user_is_marked(self):
         # The clone names the project's address; the user's own configuration redirects it.
         with Pair() as p:
-            git(p.clone["devvm"], "remote", "set-url", "origin",
-                "https://github.com/modama-rdm/devvm")
-            write(os.path.join(p.home, ".gitconfig"),
-                  '[url "%s"]\n\tinsteadOf = https://github.com/modama-rdm/devvm\n'
-                  % p.up["devvm"])
+            git(p.clone["devvm"], "remote", "set-url", "origin", "https://github.com/modama-rdm/devvm")
+            write(
+                os.path.join(p.home, ".gitconfig"),
+                '[url "%s"]\n\tinsteadOf = https://github.com/modama-rdm/devvm\n' % p.up["devvm"],
+            )
             r = p.run("--status")
-            self.assertIn("%s: devvm fetches from \"%s\"" % (self.MARK, p.up["devvm"]), r.out)
+            self.assertIn('%s: devvm fetches from "%s"' % (self.MARK, p.up["devvm"]), r.out)
 
 
 class DevvmOnThePath(unittest.TestCase):
@@ -1378,14 +1431,19 @@ class TheClonesOwnConfiguration(unittest.TestCase):
             clone = p.clone["devvm"]
             other = os.path.join(p.top, "alt.git")
             git(p.top, "clone", "-q", "--bare", p.up["devvm"], other)
-            write(os.path.join(clone, ".git", "objects", "info", "alternates"),
-                  os.path.join(other, "objects") + "\n")
+            write(
+                os.path.join(clone, ".git", "objects", "info", "alternates"),
+                os.path.join(other, "objects") + "\n",
+            )
             marker_script(os.path.join(p.top, "altrefs"), os.path.join(marks, "altrefs"))
             git(clone, "config", "core.alternateRefsCommand", os.path.join(p.top, "altrefs"))
             werk = p.clone["werkstatt"]
             git(werk, "remote", "set-url", "origin", "ssh://example.invalid/x")
-            write(os.path.join(p.top, "ssh"), "#!/bin/sh\ntouch '%s'\nexit 1\n"
-                  % os.path.join(marks, "ssh"), 0o755)
+            write(
+                os.path.join(p.top, "ssh"),
+                "#!/bin/sh\ntouch '%s'\nexit 1\n" % os.path.join(marks, "ssh"),
+                0o755,
+            )
             git(werk, "config", "core.sshCommand", os.path.join(p.top, "ssh"))
             p.release("devvm", p.commit("devvm", "second release"))
             for args in ((), ("--status",)):
@@ -1402,8 +1460,9 @@ class TheClonesOwnConfiguration(unittest.TestCase):
         with Pair() as p:
             other = os.path.join(p.top, "mirror.git")
             git(p.top, "clone", "-q", "--bare", p.up["devvm"], other)
-            write(os.path.join(p.home, ".gitconfig"),
-                  '[url "%s"]\n\tinsteadOf = %s\n' % (other, p.up["devvm"]))
+            write(
+                os.path.join(p.home, ".gitconfig"), '[url "%s"]\n\tinsteadOf = %s\n' % (other, p.up["devvm"])
+            )
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertIn(other, r.line("devvm"))
@@ -1420,10 +1479,13 @@ class TheClonesOwnConfiguration(unittest.TestCase):
             self.assertIn("info/attributes", r.line("devvm"))
 
     def test_keys_that_tools_write_do_not_stop_it(self):
-        for key, value in (("branch.main.vscode-merge-base", "origin/main"),
-                           ("remote.origin.gh-resolved", "base"),
-                           ("branch.main.rebase", "true"),
-                           ("user.email", "p@example.org"), ("user.name", "P")):
+        for key, value in (
+            ("branch.main.vscode-merge-base", "origin/main"),
+            ("remote.origin.gh-resolved", "base"),
+            ("branch.main.rebase", "true"),
+            ("user.email", "p@example.org"),
+            ("user.name", "P"),
+        ):
             with self.subTest(key=key), Pair() as p:
                 git(p.clone["devvm"], "config", key, value)
                 new = p.commit("devvm", "second release")
@@ -1476,8 +1538,7 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
 
     def test_the_record_cannot_be_written_after_the_move(self):
         with Pair() as p:
-            lock = os.path.join(p.clone["devvm"], ".git", "refs", "werkstatt-update",
-                                "release.lock")
+            lock = os.path.join(p.clone["devvm"], ".git", "refs", "werkstatt-update", "release.lock")
             # A folder, not an empty file: git fsck 2.52 and 2.53 (Rocky 9 and 10, Ubuntu 26.04;
             # not 2.47) report an empty file under refs/ as badRefContent, and the update stops
             # before the move. Git cannot create its lock file over the folder either.
@@ -1494,14 +1555,14 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
 
     def test_without_a_fetch_nothing_is_called_a_release(self):
         with Pair() as p:
-            git(p.clone["devvm"], "remote", "set-url", "origin",
-                os.path.join(p.top, "does-not-exist"))
+            git(p.clone["devvm"], "remote", "set-url", "origin", os.path.join(p.top, "does-not-exist"))
             for args in ((), ("--status",)):
                 r = p.run(*args)
                 self.assertNotEqual(r.status, 0, r.all)
                 line = r.line("devvm")
-                self.assertIsNone(re.search(r"(the|an older|, a) release|release[ ,] ?[0-9a-f]{40}",
-                                            line), line)
+                self.assertIsNone(
+                    re.search(r"(the|an older|, a) release|release[ ,] ?[0-9a-f]{40}", line), line
+                )
                 self.assertIn("is a release is not known", line)
 
 
@@ -1552,12 +1613,17 @@ class Protections(unittest.TestCase):
             git(clone, "config", "--remove-section", "submodule.s")  # that key would stop it
             marks = os.path.join(p.top, "marks")
             os.makedirs(marks)
-            write(os.path.join(p.top, "ssh"), "#!/bin/sh\ntouch '%s'\nexit 1\n"
-                  % os.path.join(marks, "ssh"), 0o755)
+            write(
+                os.path.join(p.top, "ssh"),
+                "#!/bin/sh\ntouch '%s'\nexit 1\n" % os.path.join(marks, "ssh"),
+                0o755,
+            )
             git(modules, "config", "remote.origin.url", "ssh://example.invalid/x")
             git(modules, "config", "core.sshCommand", os.path.join(p.top, "ssh"))
-            write(os.path.join(p.home, ".gitconfig"),
-                  "[fetch]\n\trecurseSubmodules = true\n[submodule]\n\tactive = .\n")
+            write(
+                os.path.join(p.home, ".gitconfig"),
+                "[fetch]\n\trecurseSubmodules = true\n[submodule]\n\tactive = .\n",
+            )
             p.release("devvm", p.commit("devvm", "next release", {"other": "x\n"}))
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
@@ -1576,10 +1642,19 @@ class Protections(unittest.TestCase):
             up = p.up["devvm"]
             tree = git(up, "rev-parse", "HEAD^{tree}")
             parent = git(up, "rev-parse", "HEAD")
-            bad = git(up, "hash-object", "-t", "commit", "--literally", "-w", "--stdin",
-                      data=("tree %s\nparent %s\nauthor t <t@e> 1234567890 +12345\n"
-                            "committer t <t@e> 1234567890 +0000\n\nbad\n"
-                            % (tree, parent)).encode())
+            bad = git(
+                up,
+                "hash-object",
+                "-t",
+                "commit",
+                "--literally",
+                "-w",
+                "--stdin",
+                data=(
+                    "tree %s\nparent %s\nauthor t <t@e> 1234567890 +12345\n"
+                    "committer t <t@e> 1234567890 +0000\n\nbad\n" % (tree, parent)
+                ).encode(),
+            )
             git(up, "update-ref", "refs/heads/stable", bad)
             r = p.run()
             self.assertNotEqual(r.status, 0, r.all)
@@ -1638,8 +1713,10 @@ class Protections(unittest.TestCase):
             new = p.commit("devvm", "second release")
             git(up, "tag", "-a", "-m", "a tag", "t", new)
             # git update-ref refuses a tag object on a branch; a remote need not
-            write(os.path.join(up, ".git", "refs", "heads", "stable"),
-                  git(up, "rev-parse", "refs/tags/t") + "\n")
+            write(
+                os.path.join(up, ".git", "refs", "heads", "stable"),
+                git(up, "rev-parse", "refs/tags/t") + "\n",
+            )
             r = p.run()
             self.assertNotEqual(r.status, 0, r.all)
             self.assertIn("is not a commit", r.line("devvm"))
@@ -1651,11 +1728,13 @@ class ReadmeCommands(unittest.TestCase):
     def commands(self, p):
         with open(os.path.join(REPO, "README.md")) as f:
             text = f.read()
-        text = text[text.index("## Install"):]
-        for url, path in (("https://github.com/uellue/werkstatt", p.up["werkstatt"]),
-                          ("https://github.com/modama-rdm/devvm", p.up["devvm"]),
-                          ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
-                          ("https://github.com/uellue-bot/devvm", p.fork["devvm"])):
+        text = text[text.index("## Install") :]
+        for url, path in (
+            ("https://github.com/uellue/werkstatt", p.up["werkstatt"]),
+            ("https://github.com/modama-rdm/devvm", p.up["devvm"]),
+            ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
+            ("https://github.com/uellue-bot/devvm", p.fork["devvm"]),
+        ):
             text = text.replace(url, path)
         blocks = re.findall(r"```sh\n(.*?)```", text, re.DOTALL)
         way_back = [line for line in text.splitlines() if line.startswith("**The way back**")][0]
@@ -1664,8 +1743,7 @@ class ReadmeCommands(unittest.TestCase):
     def sh(self, p, command):
         env = {k: v for k, v in GIT_ENV.items() if not k.startswith("GIT_CONFIG")}
         env.update(HOME=p.home)
-        return subprocess.run(["bash", "-c", command], env=env, capture_output=True,
-                              check=False, text=True)
+        return subprocess.run(["bash", "-c", command], env=env, capture_output=True, check=False, text=True)
 
     def test_a_fork_with_a_tag_origin_stable(self):
         # The fork alone (a tag `origin/stable` at its own commit) does not make the README's

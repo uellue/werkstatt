@@ -8,6 +8,7 @@ switch to the user pointed into the test's folder. The other steps (the installs
 are stand-ins that record their arguments and standard input. Upstream is a scratch repository;
 nothing is fetched from a network, and nothing is written outside the test's folder.
 """
+
 import importlib.machinery
 import importlib.util
 import os
@@ -23,8 +24,14 @@ TOKEN = "sk-ant-oat01-SECRET-test-token_0123456789"
 COMMIT = "1" * 40
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+GIT_ENV.update(
+    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_NOSYSTEM="1",
+    GIT_AUTHOR_NAME="t",
+    GIT_AUTHOR_EMAIL="t@e",
+    GIT_COMMITTER_NAME="t",
+    GIT_COMMITTER_EMAIL="t@e",
+)
 
 STUB_STEP = """#!/bin/sh
 here=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -86,8 +93,11 @@ exit 1
 
 
 def git(cwd, *args, env=None):
-    return subprocess.run(["git", *args], cwd=cwd, env=env or GIT_ENV, capture_output=True,
-                          check=True).stdout.decode().strip()
+    return (
+        subprocess.run(["git", *args], cwd=cwd, env=env or GIT_ENV, capture_output=True, check=True)
+        .stdout.decode()
+        .strip()
+    )
 
 
 def load_step(name):
@@ -107,13 +117,13 @@ def write(path, text, mode=0o644):
 
 
 class Enrol(unittest.TestCase):
-
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="test-enrol-"))
         self.addCleanup(shutil.rmtree, self.tmp)
         self.tree = os.path.join(self.tmp, "tree")
-        shutil.copytree(ENROLMENT, os.path.join(self.tree, "enrolment"),
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            ENROLMENT, os.path.join(self.tree, "enrolment"), ignore=shutil.ignore_patterns("__pycache__")
+        )
         place_d = os.path.join(self.tree, "enrolment", "place.d")
         for name in os.listdir(place_d):
             if name != "10-machine":
@@ -135,8 +145,16 @@ class Enrol(unittest.TestCase):
         write(self.params, "bot_name=Egg Bot\nbot_email=egg@example.org\nbot_login=egg-bot\n")
 
     def enrol(self, *, token=None, upstream=None, checkout=None, params="default", stdin=None, extra=()):
-        argv = ["--vm", "egg-1", "--commit", COMMIT, "--checkout", checkout or self.checkout,
-                "--upstream", upstream or self.upstream]
+        argv = [
+            "--vm",
+            "egg-1",
+            "--commit",
+            COMMIT,
+            "--checkout",
+            checkout or self.checkout,
+            "--upstream",
+            upstream or self.upstream,
+        ]
         params = self.params if params == "default" else params
         if params:
             argv += ["--params", params]
@@ -144,9 +162,15 @@ class Enrol(unittest.TestCase):
             argv.append("--claude-token-stdin")
         argv += list(extra)
         env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "LC_ALL": "C"}
-        proc = subprocess.run(["python3", "-I", os.path.join(self.tmp, "harness.py"), *argv], cwd=self.tree,
-                              input=None if stdin is not None else (token or "").encode(),
-                              stdin=stdin, capture_output=True, timeout=60, env=env)
+        proc = subprocess.run(
+            ["python3", "-I", os.path.join(self.tmp, "harness.py"), *argv],
+            cwd=self.tree,
+            input=None if stdin is not None else (token or "").encode(),
+            stdin=stdin,
+            capture_output=True,
+            timeout=60,
+            env=env,
+        )
         self.argv = argv
         return proc.returncode, proc.stdout.decode() + proc.stderr.decode()
 
@@ -196,8 +220,10 @@ class Enrol(unittest.TestCase):
         for step in ("10-machine", "20-installs", "30-claudes-home", "40-reading-helper", "50-submodules"):
             self.assertIn(f"== enrolment step {step}", out)
         rec = self.record()
-        self.assertEqual((rec["vm"], rec["commit"], rec["upstream"], rec["checkout"]),
-                         ("egg-1", COMMIT, self.upstream, self.checkout))
+        self.assertEqual(
+            (rec["vm"], rec["commit"], rec["upstream"], rec["checkout"]),
+            ("egg-1", COMMIT, self.upstream, self.checkout),
+        )
         self.assertIn("UTC", rec["enrolled"])
         self.assertEqual(rec["upstream_is_bot_fork"], "no")
         for name in ("werkstatt-incoming", "werkstatt-done"):
@@ -214,7 +240,9 @@ class Enrol(unittest.TestCase):
             self.assertRegex(line, r"^== enrolment step [0-9]+-[a-z-]+: \S.{10,}$")
         self.assertRegex(out, r"== enrolment step 20-installs: [^\n]*Claude Code[^\n]*minutes")
         # Before the step's own output
-        self.assertLess(out.index("== enrolment step 20-installs"), out.index("stand-in step 20-installs ran"))
+        self.assertLess(
+            out.index("== enrolment step 20-installs"), out.index("stand-in step 20-installs ran")
+        )
 
     def test_a_failing_step_fails_the_enrolment_and_a_mended_run_completes(self):
         write(os.path.join(self.tmp, "fail-30-claudes-home"), "1\n")
@@ -234,9 +262,22 @@ class Enrol(unittest.TestCase):
 
     def test_bad_arguments_place_nothing(self):
         for argv in (["--commit", "abc123"],):
-            proc = subprocess.run(["python3", "-I", os.path.join(self.tmp, "harness.py"), "--vm", "egg-1",
-                                   *argv, "--checkout", self.checkout, "--upstream", self.upstream],
-                                  capture_output=True, stdin=subprocess.DEVNULL)
+            proc = subprocess.run(
+                [
+                    "python3",
+                    "-I",
+                    os.path.join(self.tmp, "harness.py"),
+                    "--vm",
+                    "egg-1",
+                    *argv,
+                    "--checkout",
+                    self.checkout,
+                    "--upstream",
+                    self.upstream,
+                ],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+            )
             self.assertEqual(proc.returncode, 2)
 
     # The bot's identity and the signing key
@@ -249,8 +290,19 @@ class Enrol(unittest.TestCase):
         self.assertIn("egg-bot", self.config("remote.origin.url", self.checkout))
         proc = self.user_git("-C", self.checkout, "commit", "-q", "--allow-empty", "-m", "signed")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        sig = self.user_git("-C", self.checkout, "-c", f"gpg.ssh.allowedSignersFile={self.own_key}",
-                            "log", "-1", "--format=%G?").stdout.decode().strip()
+        sig = (
+            self.user_git(
+                "-C",
+                self.checkout,
+                "-c",
+                f"gpg.ssh.allowedSignersFile={self.own_key}",
+                "log",
+                "-1",
+                "--format=%G?",
+            )
+            .stdout.decode()
+            .strip()
+        )
         self.assertEqual(sig, "G")
         key = os.path.join(self.home, ".ssh", "werkstatt-signing-key")
         os.rename(key, key + ".away")
@@ -310,7 +362,7 @@ class Enrol(unittest.TestCase):
         self.assertIn("GitHub token", " ".join(tail))
         # The walk of 2026-12-04, issue 21, point 6: the README's section; the runbook for the reasons.
         # The hallway test of 2026-12-05, point 1: the README has no step 2 of "Each machine" any more.
-        self.assertIn("\"Enrolling an agent machine\" in Werkstatt's README", " ".join(tail))
+        self.assertIn('"Enrolling an agent machine" in Werkstatt\'s README', " ".join(tail))
         self.assertIn("token-in", " ".join(tail))
         self.assertNotIn("step 2 of", out)
         self.assertNotIn("runbook's step 4", out)
@@ -327,7 +379,7 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(token=TOKEN)
         self.assertEqual(status, 0, out)
         tail = out.strip().splitlines()
-        nxt = tail[tail.index("Next:") + 1:]
+        nxt = tail[tail.index("Next:") + 1 :]
         self.assertEqual(len(nxt), 1, out)
         self.assertIn("werkstatt-done", nxt[0])
         self.assertNotIn("GitHub token", " ".join(nxt))
@@ -339,7 +391,7 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(checkout=missing, token=TOKEN)
         self.assertEqual(status, 3, out)
         tail = out.strip().splitlines()
-        nxt = tail[tail.index("Next:") + 1:]
+        nxt = tail[tail.index("Next:") + 1 :]
         self.assertEqual(len(nxt), 2, out)
         self.assertIn(f"  1. Clone the work repository: git clone {self.upstream} {missing}", nxt[0])
         self.assertIn("  2. On the workstation, run devvm -n egg-1 setup-dev again", nxt[1])
@@ -348,28 +400,38 @@ class Enrol(unittest.TestCase):
 
     def test_a_second_run_keeps_identity_key_and_remotes_and_replaces_the_token(self):
         self.enrol(token=TOKEN)
-        before = (self.config("user.name"), self.config("user.signingKey"),
-                  self.user_git("-C", self.checkout, "config", "--get-regexp", "^remote\\.").stdout)
+        before = (
+            self.config("user.name"),
+            self.config("user.signingKey"),
+            self.user_git("-C", self.checkout, "config", "--get-regexp", "^remote\\.").stdout,
+        )
         with open(os.path.join(self.home, ".ssh", "werkstatt-signing-key.pub")) as f:
             pub = f.read()
         status, out = self.enrol(token=TOKEN + "-second")
         self.assertEqual(status, 0, out)
-        after = (self.config("user.name"), self.config("user.signingKey"),
-                 self.user_git("-C", self.checkout, "config", "--get-regexp", "^remote\\.").stdout)
+        after = (
+            self.config("user.name"),
+            self.config("user.signingKey"),
+            self.user_git("-C", self.checkout, "config", "--get-regexp", "^remote\\.").stdout,
+        )
         self.assertEqual(before, after)
         with open(os.path.join(self.home, ".ssh", "werkstatt-signing-key.pub")) as f:
             self.assertEqual(f.read(), pub)
         with open(self.token_file) as f:
             self.assertEqual(f.read(), TOKEN + "-second\n")
         self.assertEqual(os.listdir(os.path.dirname(self.token_file)), ["claude-oauth-token"])
-        self.assertEqual(len(self.user_git("config", "--global", "--get-all", "user.name").stdout.splitlines()), 1)
+        self.assertEqual(
+            len(self.user_git("config", "--global", "--get-all", "user.name").stdout.splitlines()), 1
+        )
 
     # The remotes
 
     def test_the_remotes_after_the_enrolment(self):
         status, out = self.enrol()
         self.assertEqual(status, 0, out)
-        self.assertEqual(self.config("remote.origin.url", self.checkout), "https://github.com/egg-bot/upstream")
+        self.assertEqual(
+            self.config("remote.origin.url", self.checkout), "https://github.com/egg-bot/upstream"
+        )
         self.assertEqual(self.config("remote.upstream.url", self.checkout), self.upstream)
         self.assertEqual(self.config("remote.origin.gh-resolved", self.checkout), "base")
         self.assertTrue(git(self.checkout, "rev-parse", "--verify", "refs/remotes/upstream/main"))
@@ -426,31 +488,51 @@ class Enrol(unittest.TestCase):
 
     def test_a_github_address_not_in_canonical_form_is_refused(self):
         # The review of the build, finding 1: such an address hid that upstream is the bot's fork.
-        for url in ("https://github.com:443/egg-bot/project", "https://www.github.com/egg-bot/project",
-                    "https://github.com./egg-bot/project", "https://github.com//egg-bot/project",
-                    "https://GitHub.com/egg-bot/project", "ssh://git@ssh.github.com:443/egg-bot/project",
-                    "ssh://git@github.com:22/egg-bot/project", "ssh://egg@github.com/egg-bot/project",
-                    "ssh://github.com/egg-bot/project", "egg@github.com:egg-bot/project",
-                    "https://github.com/principal/a/../../egg-bot/project",
-                    "https://github.com/./egg-bot/project", "https://github.com/egg-bot/project/",
-                    "https://github.com/egg-bot/project/extra", "https://github.com/egg%2dbot/project",
-                    "https://github.com/egg-bot/project.git.git", "https://github.com/egg-bot/..",
-                    "git@github.com:/egg-bot/project"):
+        for url in (
+            "https://github.com:443/egg-bot/project",
+            "https://www.github.com/egg-bot/project",
+            "https://github.com./egg-bot/project",
+            "https://github.com//egg-bot/project",
+            "https://GitHub.com/egg-bot/project",
+            "ssh://git@ssh.github.com:443/egg-bot/project",
+            "ssh://git@github.com:22/egg-bot/project",
+            "ssh://egg@github.com/egg-bot/project",
+            "ssh://github.com/egg-bot/project",
+            "egg@github.com:egg-bot/project",
+            "https://github.com/principal/a/../../egg-bot/project",
+            "https://github.com/./egg-bot/project",
+            "https://github.com/egg-bot/project/",
+            "https://github.com/egg-bot/project/extra",
+            "https://github.com/egg%2dbot/project",
+            "https://github.com/egg-bot/project.git.git",
+            "https://github.com/egg-bot/..",
+            "git@github.com:/egg-bot/project",
+        ):
             status, out = self.enrol(upstream=url)
             self.assertEqual(status, 1, url)
             self.assertIn("stopped at step 10-machine", out, url)
             self.assertIn("https://github.com/OWNER/REPOSITORY", out, url)
-            self.assertFalse(os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), url)
+            self.assertFalse(
+                os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), url
+            )
 
     def test_the_canonical_forms_of_the_bots_fork_are_told(self):
         machine = load_step("10-machine")
-        for url in ("https://github.com/egg-bot/project", "https://github.com/egg-bot/project.git",
-                    "https://github.com/Egg-Bot/project", "git@github.com:egg-bot/project.git",
-                    "ssh://git@github.com/egg-bot/project"):
+        for url in (
+            "https://github.com/egg-bot/project",
+            "https://github.com/egg-bot/project.git",
+            "https://github.com/Egg-Bot/project",
+            "git@github.com:egg-bot/project.git",
+            "ssh://git@github.com/egg-bot/project",
+        ):
             self.assertEqual(machine.github_address(url)[0].lower(), "egg-bot", url)
         self.assertEqual(machine.github_address("https://github.com/egg-bot/project.git")[1], "project")
-        for url in ("https://gitlab.com/egg-bot/project", "/srv/git/project", "https://notgithub.com/a/b",
-                    "https://github.com.example.org/egg-bot/project"):
+        for url in (
+            "https://gitlab.com/egg-bot/project",
+            "/srv/git/project",
+            "https://notgithub.com/a/b",
+            "https://github.com.example.org/egg-bot/project",
+        ):
             self.assertIsNone(machine.github_address(url), url)
 
     # Several repositories (change w2-several-repositories, requirement "The enrolment works per
@@ -470,41 +552,66 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(extra=["--checkout", lib, "--upstream", lib_up])
         self.assertEqual(status, 0, out)
         rec = self.record()
-        self.assertEqual((rec["checkout"], rec["upstream"], rec["fork"], rec["upstream_is_bot_fork"]),
-                         (self.checkout, self.upstream, "https://github.com/egg-bot/upstream", "no"))
-        self.assertEqual((rec["checkout_2"], rec["upstream_2"], rec["fork_2"], rec["upstream_is_bot_fork_2"]),
-                         (lib, lib_up, "https://github.com/egg-bot/lib", "no"))
+        self.assertEqual(
+            (rec["checkout"], rec["upstream"], rec["fork"], rec["upstream_is_bot_fork"]),
+            (self.checkout, self.upstream, "https://github.com/egg-bot/upstream", "no"),
+        )
+        self.assertEqual(
+            (rec["checkout_2"], rec["upstream_2"], rec["fork_2"], rec["upstream_is_bot_fork_2"]),
+            (lib, lib_up, "https://github.com/egg-bot/lib", "no"),
+        )
         self.assertNotIn("checkout_3", rec)
         with open(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")) as f:
             keys = [line.split("=", 1)[0] for line in f]
         self.assertEqual(keys.count("vm"), 1)
         self.assertEqual(keys.count("enrolled"), 1)
-        for repo, fork, up in ((self.checkout, "https://github.com/egg-bot/upstream", self.upstream),
-                               (lib, "https://github.com/egg-bot/lib", lib_up)):
+        for repo, fork, up in (
+            (self.checkout, "https://github.com/egg-bot/upstream", self.upstream),
+            (lib, "https://github.com/egg-bot/lib", lib_up),
+        ):
             self.assertEqual(self.config("remote.origin.url", repo), fork)
             self.assertEqual(self.config("remote.upstream.url", repo), up)
             self.assertEqual(self.config("remote.origin.gh-resolved", repo), "base")
             self.assertTrue(git(repo, "rev-parse", "--verify", "refs/remotes/upstream/main"))
         # Every later step gets every pair, in the order given
         pairs = f"--checkout {self.checkout} --upstream {self.upstream} --checkout {lib} --upstream {lib_up} "
-        self.assertIn(f"30-claudes-home --vm egg-1 --commit {COMMIT} {pairs}--params {self.params}\n", self.calls())
+        self.assertIn(
+            f"30-claudes-home --vm egg-1 --commit {COMMIT} {pairs}--params {self.params}\n", self.calls()
+        )
 
     def test_one_repository_writes_the_record_of_w1(self):
         status, out = self.enrol()
         self.assertEqual(status, 0, out)
-        self.assertEqual(sorted(self.record()), sorted(["vm", "commit", "upstream", "fork", "checkout",
-                                                       "upstream_is_bot_fork", "bot_login", "enrolled"]))
+        self.assertEqual(
+            sorted(self.record()),
+            sorted(
+                [
+                    "vm",
+                    "commit",
+                    "upstream",
+                    "fork",
+                    "checkout",
+                    "upstream_is_bot_fork",
+                    "bot_login",
+                    "enrolled",
+                ]
+            ),
+        )
 
     def test_two_repositories_of_one_name_are_refused(self):
         other_up = os.path.join(self.tmp, "elsewhere", "upstream")
         os.makedirs(other_up)
-        for extra in (["--checkout", os.path.join(self.home, "Upstream"), "--upstream", other_up],
-                      ["--checkout", os.path.join(self.home, "other"), "--upstream", other_up],
-                      ["--checkout", self.checkout, "--upstream", "https://github.com/someone/else"]):
+        for extra in (
+            ["--checkout", os.path.join(self.home, "Upstream"), "--upstream", other_up],
+            ["--checkout", os.path.join(self.home, "other"), "--upstream", other_up],
+            ["--checkout", self.checkout, "--upstream", "https://github.com/someone/else"],
+        ):
             status, out = self.enrol(extra=extra)
             self.assertNotEqual(status, 0, extra)
             self.assertIn("upstream", out)
-            self.assertFalse(os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), extra)
+            self.assertFalse(
+                os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), extra
+            )
             self.assertEqual(self.calls(), "")
 
     def test_a_checkout_without_its_upstream_is_refused(self):
@@ -516,15 +623,20 @@ class Enrol(unittest.TestCase):
     def test_a_second_checkout_not_cloned_yet(self):
         _, lib_up = self.second_repository()
         missing = os.path.join(self.home, "crawler")
-        status, out = self.enrol(extra=["--checkout", missing, "--upstream", lib_up.replace("lib", "crawler")])
+        status, out = self.enrol(
+            extra=["--checkout", missing, "--upstream", lib_up.replace("lib", "crawler")]
+        )
         self.assertEqual(status, 3, out)
-        self.assertEqual(self.config("remote.origin.url", self.checkout), "https://github.com/egg-bot/upstream")
+        self.assertEqual(
+            self.config("remote.origin.url", self.checkout), "https://github.com/egg-bot/upstream"
+        )
         self.assertIn(missing, out)
         self.assertEqual(self.record()["checkout_2"], missing)
 
     def test_the_stand_in_sudo_refuses_a_step_outside_the_test(self):
-        proc = subprocess.run([os.path.join(self.tmp, "bin", "sudo"), "-n", "--", "/usr/bin/true"],
-                              capture_output=True)
+        proc = subprocess.run(
+            [os.path.join(self.tmp, "bin", "sudo"), "-n", "--", "/usr/bin/true"], capture_output=True
+        )
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn(b"refuses", proc.stderr)
 

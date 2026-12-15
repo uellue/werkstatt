@@ -2,6 +2,7 @@
 
 Scenarios cited are those of openspec/changes/c-check-script/specs/repository-check/spec.md.
 """
+
 import os
 import shutil
 import subprocess
@@ -28,9 +29,7 @@ More.
 
 
 def run_check(root):
-    return subprocess.run(
-        [sys.executable, "-I", SCRIPT, root], capture_output=True, text=True, check=False
-    )
+    return subprocess.run([sys.executable, "-I", SCRIPT, root], capture_output=True, text=True, check=False)
 
 
 class Tree:
@@ -56,11 +55,15 @@ class Tree:
         self.write("design/design.md", DESIGN + "\n" + line + "\n")
 
     def commit(self):
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
-                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+        env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@e",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@e",
+        )
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
-            subprocess.run(["git", "-C", self.root, *args], check=True, env=env,
-                           capture_output=True)
+            subprocess.run(["git", "-C", self.root, *args], check=True, env=env, capture_output=True)
 
     def check(self):
         self.commit()
@@ -155,8 +158,12 @@ class MarkVariantsTest(unittest.TestCase):
 
 class HeadingVariantsTest(unittest.TestCase):
     def test_variants_are_refused(self):
-        for h in ("   ## 2. Identity and credentials", "## 2. IDENTITY and Credentials",
-                  "## **2. Identity and credentials**", "## 2.  Identity and credentials ##"):
+        for h in (
+            "   ## 2. Identity and credentials",
+            "## 2. IDENTITY and Credentials",
+            "## **2. Identity and credentials**",
+            "## 2.  Identity and credentials ##",
+        ):
             with Tree() as t:
                 t.write("design/second.md", h + "\n")
                 r = t.check()
@@ -192,8 +199,7 @@ class HeadingsTest(unittest.TestCase):
 
     def test_record_is_skipped(self):
         with Tree() as t:
-            t.write("design/record/debriefs/whole.md",
-                    "## 0. Premises\n## 2. Identity and credentials\n")
+            t.write("design/record/debriefs/whole.md", "## 0. Premises\n## 2. Identity and credentials\n")
             t.write("design/research/r.md", "## 2. Identity and credentials\n")
             t.write("design/walkthroughs/w.md", "## 2. Identity and credentials\n")
             r = t.check()
@@ -224,8 +230,13 @@ class CheckShTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bin_dir:
             # shutil.which: Rocky's container image has no which command
             os.symlink(shutil.which("dirname"), os.path.join(bin_dir, "dirname"))
-            r = subprocess.run(["/bin/sh", os.path.join(REPO, "check.sh")], capture_output=True,
-                               text=True, env={"PATH": bin_dir}, check=False)
+            r = subprocess.run(
+                ["/bin/sh", os.path.join(REPO, "check.sh")],
+                capture_output=True,
+                text=True,
+                env={"PATH": bin_dir},
+                check=False,
+            )
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("python3 is not installed", r.stderr)
 

@@ -19,6 +19,7 @@ a test module that ends the process while it is imported ends it with the status
 the caller (check.sh) tells that from a pass by the missing word. Standard library only:
 pytest-xdist does the same and is not used, so that the check needs no third-party package.
 """
+
 import argparse
 import concurrent.futures
 import multiprocessing
@@ -56,11 +57,13 @@ def run_one(index):
     try:
         unittest.TestSuite([_tests[index]]).run(result)
     finally:
-        if os.getpid() != worker:   # a test forked and its child came back here: it must not act as a worker
+        if os.getpid() != worker:  # a test forked and its child came back here: it must not act as a worker
             os._exit(1)
-    problems = [(kind, test.id(), text)
-                for kind, items in (("ERROR", result.errors), ("FAIL", result.failures))
-                for test, text in items]
+    problems = [
+        (kind, test.id(), text)
+        for kind, items in (("ERROR", result.errors), ("FAIL", result.failures))
+        for test, text in items
+    ]
     problems += [("UNEXPECTED SUCCESS", test.id(), "") for test in result.unexpectedSuccesses]
     return result.testsRun, len(result.skipped), problems
 
@@ -71,7 +74,7 @@ class Deadline(Exception):
 
 def processors():
     try:
-        return len(os.sched_getaffinity(0))   # the processors this process may use, e.g. in a container
+        return len(os.sched_getaffinity(0))  # the processors this process may use, e.g. in a container
     except AttributeError:
         return os.cpu_count() or 1
 
@@ -101,11 +104,13 @@ def stop(pool, futures, why):
     if test_ids:
         print(f"run_tests.py: {why}; these tests had not finished:", file=sys.stderr)
     else:
-        print(f"run_tests.py: {why}; every test had finished, but a worker process did not end", file=sys.stderr)
+        print(
+            f"run_tests.py: {why}; every test had finished, but a worker process did not end", file=sys.stderr
+        )
     for test_id in test_ids:
         print(f"  {test_id}", file=sys.stderr)
     print(f"\nFAILED ({why})", file=sys.stderr)
-    for worker in multiprocessing.active_children():   # the pool's workers are this process's only children
+    for worker in multiprocessing.active_children():  # the pool's workers are this process's only children
         worker.kill()
     pool.shutdown(wait=False, cancel_futures=True)
     return 1
@@ -115,14 +120,14 @@ def main(args):
     start = time.perf_counter()
     loader = unittest.TestLoader()
     suite = loader.discover(args.start, top_level_dir=args.start)
-    if loader.errors:   # a module that does not import, or whose load_tests fails
+    if loader.errors:  # a module that does not import, or whose load_tests fails
         for text in loader.errors:
             print(text, file=sys.stderr)
         return 1
     found = list(flatten(suite))
     modules = {test.id().split(".")[0] for test in found}
     unknown = sorted(set(args.leave_out) - modules)
-    if unknown:   # after a rename, the module would run in the fast check without anyone noticing
+    if unknown:  # after a rename, the module would run in the fast check without anyone noticing
         print(f"run_tests.py: no test module {', '.join(unknown)} in {args.start}", file=sys.stderr)
         return 1
     _tests.extend(t for t in found if t.id().split(".")[0] not in args.leave_out)
@@ -132,8 +137,12 @@ def main(args):
     # A worker that dies breaks the pool (BrokenProcessPool), where a multiprocessing.Pool would wait.
     # From the last test to the first: discovery goes by name, and the longest tests (test_werkstatt)
     # come last; started first, none of them is the one the others wait for at the end.
-    pool = concurrent.futures.ProcessPoolExecutor(args.j, mp_context=multiprocessing.get_context("fork"),
-                                                  initializer=start_worker, initargs=(args.done_fd,))
+    pool = concurrent.futures.ProcessPoolExecutor(
+        args.j,
+        mp_context=multiprocessing.get_context("fork"),
+        initializer=start_worker,
+        initargs=(args.done_fd,),
+    )
     futures = {}
     try:
         for i in reversed(range(len(_tests))):
@@ -142,7 +151,7 @@ def main(args):
             n, s, p = future.result()
             ran, skipped = ran + n, skipped + s
             problems += p
-        pool.shutdown()   # under the deadline too: a worker can hang after its last test
+        pool.shutdown()  # under the deadline too: a worker can hang after its last test
         signal.alarm(0)
     except concurrent.futures.process.BrokenProcessPool:
         return stop(pool, futures, "a worker process died")
@@ -151,12 +160,15 @@ def main(args):
     report(problems)
     print("-" * 70, file=sys.stderr)
     left_out = f", left out: {' '.join(args.leave_out)}" if args.leave_out else ""
-    print(f"Ran {ran} tests in {time.perf_counter() - start:.3f}s with {args.j} workers{left_out}", file=sys.stderr)
+    print(
+        f"Ran {ran} tests in {time.perf_counter() - start:.3f}s with {args.j} workers{left_out}",
+        file=sys.stderr,
+    )
     print(file=sys.stderr)
     if problems:
         print(f"FAILED ({len(problems)} problems, skipped={skipped})", file=sys.stderr)
         return 1
-    if ran == 0:   # unittest discover exits with 5 here since Python 3.12
+    if ran == 0:  # unittest discover exits with 5 here since Python 3.12
         print("FAILED (no tests found)", file=sys.stderr)
         return 1
     print(f"OK (skipped={skipped})" if skipped else "OK", file=sys.stderr)
@@ -187,22 +199,42 @@ def folder(text):
 
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("-j", type=positive_int, default=processors(),
-                        help="worker processes (default: one per processor this process may use)")
-    parser.add_argument("-t", type=positive_int, default=600, metavar="SECONDS",
-                        help="deadline for the whole run, finding the tests included (default: 600)")
-    parser.add_argument("--start", type=folder, default=TESTS, metavar="DIR",
-                        help="the folder in which to find the tests (default: tests/ of this repository)")
-    parser.add_argument("--leave-out", nargs="+", default=[], metavar="MODULE", help="test modules not to run")
-    parser.add_argument("--done-fd", type=open_fd, metavar="N",
-                        help='write "passed" to this open file descriptor after a run that passed')
+    parser.add_argument(
+        "-j",
+        type=positive_int,
+        default=processors(),
+        help="worker processes (default: one per processor this process may use)",
+    )
+    parser.add_argument(
+        "-t",
+        type=positive_int,
+        default=600,
+        metavar="SECONDS",
+        help="deadline for the whole run, finding the tests included (default: 600)",
+    )
+    parser.add_argument(
+        "--start",
+        type=folder,
+        default=TESTS,
+        metavar="DIR",
+        help="the folder in which to find the tests (default: tests/ of this repository)",
+    )
+    parser.add_argument(
+        "--leave-out", nargs="+", default=[], metavar="MODULE", help="test modules not to run"
+    )
+    parser.add_argument(
+        "--done-fd",
+        type=open_fd,
+        metavar="N",
+        help='write "passed" to this open file descriptor after a run that passed',
+    )
     return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
     arguments = parse(sys.argv[1:])
     if arguments.done_fd is not None:
-        os.set_inheritable(arguments.done_fd, False)   # a program that a test starts does not get it
+        os.set_inheritable(arguments.done_fd, False)  # a program that a test starts does not get it
 
     alarms = []
 
@@ -214,8 +246,11 @@ if __name__ == "__main__":
             print(f"run_tests.py: the deadline of {arguments.t} s passed", file=sys.stderr)
             signal.alarm(5)
             raise Deadline
-        print(f"run_tests.py: the deadline of {arguments.t} s passed, and 5 s later the run was still in "
-              f"{frame.f_code.co_filename}:{frame.f_lineno}\n\nFAILED", file=sys.stderr)
+        print(
+            f"run_tests.py: the deadline of {arguments.t} s passed, and 5 s later the run was still in "
+            f"{frame.f_code.co_filename}:{frame.f_lineno}\n\nFAILED",
+            file=sys.stderr,
+        )
         sys.stderr.flush()
         for worker in multiprocessing.active_children():
             worker.kill()
@@ -225,7 +260,7 @@ if __name__ == "__main__":
     signal.alarm(arguments.t)
     try:
         status = main(arguments)
-    except Deadline:   # outside the run of the tests, which main handles
+    except Deadline:  # outside the run of the tests, which main handles
         print("\nFAILED", file=sys.stderr)
         status = 1
     signal.alarm(0)

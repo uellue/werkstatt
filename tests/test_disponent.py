@@ -5,6 +5,7 @@ settings are placed into a scratch folder by the same step the image build runs
 (enrolment/place.d/40-reading-helper); the starter runs with a scratch HOME and stand-ins for tmux
 and claude on PATH. Building and running the image is tried by hand (the change's probes.md).
 """
+
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -48,7 +49,7 @@ class Image(unittest.TestCase):
         text = containerfile()
         self.assertIn("COPY enrolment/kaizen.pin", text)
         self.assertIn("/opt/kaizen", text)
-        self.assertIn("git -C /tmp/kaizen checkout --quiet \"$commit\"", text)
+        self.assertIn('git -C /tmp/kaizen checkout --quiet "$commit"', text)
         # Review of round 133, finding 11: the commit verified, the folder not writable, placed as root
         self.assertIn('test "$(git -C /tmp/kaizen rev-parse HEAD)" = "$commit"', text)
         self.assertIn("chmod -R a+rX,go-w /opt/kaizen", text)
@@ -64,10 +65,15 @@ class Image(unittest.TestCase):
         text = containerfile()
         install = next(line for line in text.splitlines() if "apt-get install" in line and "python3" in line)
         self.assertNotIn(" gh ", install + " ")
-        self.assertIn("COPY enrolment/keys/githubcli-archive-keyring.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg",
-                      text)
-        self.assertIn("deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] "
-                      "https://cli.github.com/packages stable main", text)
+        self.assertIn(
+            "COPY enrolment/keys/githubcli-archive-keyring.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg",
+            text,
+        )
+        self.assertIn(
+            "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] "
+            "https://cli.github.com/packages stable main",
+            text,
+        )
         self.assertIn("apt-get install -y --no-install-recommends gh", text)
         self.assertLess(text.index("install -y --no-install-recommends gh"), text.index("USER disponent"))
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
@@ -88,7 +94,9 @@ class Image(unittest.TestCase):
             f.write("principal_id=111\nprincipal_login=me\n")
         step = load(os.path.join(REPO, "enrolment", "place.d", "40-reading-helper"), "reading_helper_step")
         step.place(root=root, tree=REPO, params=params)
-        shutil.copy(os.path.join(DISPONENT, "managed-settings.json"), os.path.join(drop_ins, "50-disponent.json"))
+        shutil.copy(
+            os.path.join(DISPONENT, "managed-settings.json"), os.path.join(drop_ins, "50-disponent.json")
+        )
         merged = {}
         for name in sorted(os.listdir(drop_ins)):
             with open(os.path.join(drop_ins, name), encoding="utf-8") as f:
@@ -102,13 +110,18 @@ class Image(unittest.TestCase):
     def test_the_containerfile_places_the_guard_the_drop_in_and_the_instructions(self):
         text = containerfile()
         # One line per instruction: a line ending in \ goes on in the next
-        lines = [line for line in re.sub(r"\\\n\s*", " ", text).splitlines() if line and not line.startswith("#")]
+        lines = [
+            line for line in re.sub(r"\\\n\s*", " ", text).splitlines() if line and not line.startswith("#")
+        ]
         self.assertTrue(lines[0].startswith("FROM debian:trixie-slim"), lines[0])
         place = next(i for i, line in enumerate(lines) if "enrolment/place.d/40-reading-helper --vm" in line)
         self.assertIn("--params", lines[place])
-        self.assertIn("managed-settings.d", " ".join(lines[:place + 1]))
-        self.assertRegex(text, r"COPY enrolment/disponent/managed-settings\.json "
-                               r"/etc/claude-code/managed-settings\.d/50-disponent\.json")
+        self.assertIn("managed-settings.d", " ".join(lines[: place + 1]))
+        self.assertRegex(
+            text,
+            r"COPY enrolment/disponent/managed-settings\.json "
+            r"/etc/claude-code/managed-settings\.d/50-disponent\.json",
+        )
         self.assertRegex(text, r"COPY enrolment/disponent/instructions\.md /etc/claude-code/CLAUDE\.md")
         self.assertIn("ARG PRINCIPAL_ID", text)
         self.assertIn("ARG PRINCIPAL_LOGIN", text)
@@ -150,13 +163,26 @@ class Image(unittest.TestCase):
         # Round 133, items 61 to 63
         with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
             section = f.read().split("## Debriefs and the playbook", 1)[1].split("\n## ", 1)[0]
-        for part in ("/kaizen:debrief", "/kaizen:playbook", "uellue-bot/werkstatt#104", "note for the debrief",
-                     "uellue-bot/skills", "volume", "standing instructions",
-                     # Review of round 133: which text holds (1), the trigger and tracker text (2), what stays
-                     # out of a public issue (4), the playbook read, not run (6), proposals after a yes (9)
-                     "this text holds", "/kaizen:update", "typed by the principal in this session",
-                     "marked quote", "never in an issue", "by role", "do not run its first steps",
-                     "after the principal's yes", "/home/disponent/.claude/debriefs"):
+        for part in (
+            "/kaizen:debrief",
+            "/kaizen:playbook",
+            "uellue-bot/werkstatt#104",
+            "note for the debrief",
+            "uellue-bot/skills",
+            "volume",
+            "standing instructions",
+            # Review of round 133: which text holds (1), the trigger and tracker text (2), what stays
+            # out of a public issue (4), the playbook read, not run (6), proposals after a yes (9)
+            "this text holds",
+            "/kaizen:update",
+            "typed by the principal in this session",
+            "marked quote",
+            "never in an issue",
+            "by role",
+            "do not run its first steps",
+            "after the principal's yes",
+            "/home/disponent/.claude/debriefs",
+        ):
             self.assertIn(part, section)
 
     def test_the_instructions_carry_the_standing_rules_for_its_role(self):
@@ -164,12 +190,25 @@ class Image(unittest.TestCase):
         # Werkstatt's own lines fits the Disponent
         with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
             talk = f.read().split("## Working with the principal", 1)[1].split("\n## ", 1)[0]
-        for rule in ("in one sequence", "strongest argument against", "which reading", "whole ask or as an example",
-                     "the command you ran and its output", "ceiling", "vulnerability", "material to read",
-                     "sub-agent",
-                     # Review of round 133, findings 7 and 12
-                     "restart at 1 only when nothing is open", "$20", "cheap to undo", "a quarter of it",
-                     "Your instructions are this text", "reread it as its reader", "stops what you were doing"):
+        for rule in (
+            "in one sequence",
+            "strongest argument against",
+            "which reading",
+            "whole ask or as an example",
+            "the command you ran and its output",
+            "ceiling",
+            "vulnerability",
+            "material to read",
+            "sub-agent",
+            # Review of round 133, findings 7 and 12
+            "restart at 1 only when nothing is open",
+            "$20",
+            "cheap to undo",
+            "a quarter of it",
+            "Your instructions are this text",
+            "reread it as its reader",
+            "stops what you were doing",
+        ):
             self.assertIn(rule, talk)
 
     def test_the_build_context_holds_only_what_the_image_copies(self):
@@ -197,32 +236,42 @@ class Starter(unittest.TestCase):
         for name in ("tmux", "claude"):
             path = os.path.join(self.bin, name)
             with open(path, "w") as f:
-                f.write(f"#!{sys.executable}\n"
-                        "import json, os, sys\n"
-                        f"with open({self.record!r}, 'a') as f:\n"
-                        f"    f.write(json.dumps({{'prog': {name!r}, 'args': sys.argv[1:], 'env': dict(os.environ)}}) + '\\n')\n"
-                        "if 'capture-pane' in sys.argv:\n"
-                        "    sys.stdout.write(os.environ.get('FAKE_PANE', ''))\n"
-                        "    sys.exit(0)\n"
-                        "if 'has-session' in sys.argv:\n"
-                        "    sys.exit(int(os.environ.get('FAKE_HAS_SESSION', '1')))\n"
-                        "if sys.argv[1:3] == ['auth', 'status']:\n"
-                        "    print(os.environ.get('FAKE_AUTH', 'Auth token: CLAUDE_CODE_OAUTH_TOKEN'))\n"
-                        "    print('Second line')\n"
-                        "sys.exit(int(os.environ.get('FAKE_CLAUDE_STATUS', '0')) if os.path.basename(sys.argv[0]) == 'claude' else 0)\n")
+                f.write(
+                    f"#!{sys.executable}\n"
+                    "import json, os, sys\n"
+                    f"with open({self.record!r}, 'a') as f:\n"
+                    f"    f.write(json.dumps({{'prog': {name!r}, 'args': sys.argv[1:], 'env': dict(os.environ)}}) + '\\n')\n"
+                    "if 'capture-pane' in sys.argv:\n"
+                    "    sys.stdout.write(os.environ.get('FAKE_PANE', ''))\n"
+                    "    sys.exit(0)\n"
+                    "if 'has-session' in sys.argv:\n"
+                    "    sys.exit(int(os.environ.get('FAKE_HAS_SESSION', '1')))\n"
+                    "if sys.argv[1:3] == ['auth', 'status']:\n"
+                    "    print(os.environ.get('FAKE_AUTH', 'Auth token: CLAUDE_CODE_OAUTH_TOKEN'))\n"
+                    "    print('Second line')\n"
+                    "sys.exit(int(os.environ.get('FAKE_CLAUDE_STATUS', '0')) if os.path.basename(sys.argv[0]) == 'claude' else 0)\n"
+                )
             os.chmod(path, 0o755)
 
     def env(self, token=TOKEN, extra=None):
-        env = {"HOME": self.home, "CLAUDE_CONFIG_DIR": self.config, "PATH": self.bin + ":/usr/bin:/bin",
-               "LANG": "C.UTF-8"}
+        env = {
+            "HOME": self.home,
+            "CLAUDE_CONFIG_DIR": self.config,
+            "PATH": self.bin + ":/usr/bin:/bin",
+            "LANG": "C.UTF-8",
+        }
         if token is not None:
             env["WERKSTATT_PROJECT_TOKEN"] = token
         env.update(extra or {})
         return env
 
     def start(self, args=(), token=TOKEN, extra=None):
-        proc = subprocess.run([sys.executable, "-I", STARTER, *args], env=self.env(token, extra),
-                              capture_output=True, timeout=60)
+        proc = subprocess.run(
+            [sys.executable, "-I", STARTER, *args],
+            env=self.env(token, extra),
+            capture_output=True,
+            timeout=60,
+        )
         return proc.returncode, proc.stdout.decode() + proc.stderr.decode()
 
     def calls(self, prog):
@@ -316,8 +365,10 @@ class Starter(unittest.TestCase):
             f.write("{}\n")
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        self.assertTrue(self.new_session()[-1].startswith("claude --continue --plugin-dir /opt/kaizen/kaizen;"),
-                        self.new_session()[-1])
+        self.assertTrue(
+            self.new_session()[-1].startswith("claude --continue --plugin-dir /opt/kaizen/kaizen;"),
+            self.new_session()[-1],
+        )
 
     def test_a_planted_tmux_conf_is_not_read_and_is_listed(self):
         # Review, finding 1: a turned session could plant run-shell or default-shell there
@@ -325,7 +376,7 @@ class Starter(unittest.TestCase):
             f.write("run-shell 'touch /tmp/planted'\n")
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        self.tmux_calls()   # each with -f /dev/null
+        self.tmux_calls()  # each with -f /dev/null
         self.assertRegex(out, r"\.tmux\.conf +present")
 
     def test_the_report_and_claudes_status_go_to_the_log_of_the_last_run(self):
@@ -387,8 +438,12 @@ class Starter(unittest.TestCase):
             self.assertEqual(f.read(), "{}")
 
     def test_sigterm_ends_the_session_and_the_starter(self):
-        proc = subprocess.Popen([sys.executable, "-I", STARTER], env=self.env(extra={"FAKE_HAS_SESSION": "0"}),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(
+            [sys.executable, "-I", STARTER],
+            env=self.env(extra={"FAKE_HAS_SESSION": "0"}),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
         self.addCleanup(proc.kill)
         while True:
             line = proc.stdout.readline().decode()
@@ -408,9 +463,14 @@ class Starter(unittest.TestCase):
         def tmux(*args):
             seen.append(args)
             return answers[args[0]].pop(0) if isinstance(answers[args[0]], list) else answers[args[0]]
+
         starter.tmux = tmux
-        with mock.patch.dict(os.environ, self.env(), clear=True), mock.patch("signal.signal"), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.dict(os.environ, self.env(), clear=True),
+            mock.patch("signal.signal"),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             status = starter.main([])
         return status, seen, err.getvalue()
 
@@ -448,7 +508,7 @@ class Starter(unittest.TestCase):
         self.assertIn("Full login: none", out)
         self.assertIn("Memory", out)
         self.assertIn("Session screen: ", out)
-        self.assertEqual([a[0] for a in self.tmux_calls()], ["capture-pane"])   # starts nothing
+        self.assertEqual([a[0] for a in self.tmux_calls()], ["capture-pane"])  # starts nothing
         self.assertEqual([r["args"] for r in self.calls("claude")], [["auth", "status", "--text"]])
 
     def test_status_shows_a_full_login(self):
@@ -460,7 +520,7 @@ class Starter(unittest.TestCase):
         self.assertEqual(status, 0, out)
         self.assertEqual("Claude credential: a full login; the running session uses it", out.splitlines()[0])
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", out)
-        self.assertNotIn("/logout", out)   # bin/werkstatt says it once (hallway test, finding 5)
+        self.assertNotIn("/logout", out)  # bin/werkstatt says it once (hallway test, finding 5)
         self.assertEqual(self.calls("claude"), [])
         werkstatt = load(os.path.join(REPO, "bin", "werkstatt"), "werkstatt_command")
         self.assertTrue(any(line.startswith(werkstatt.FULL_LOGIN) for line in out.splitlines()), out)
@@ -474,7 +534,7 @@ class Starter(unittest.TestCase):
     def test_the_screen_is_judged_by_fixed_patterns_and_never_printed(self):
         # Hallway test, finding 1: an expired token shows only on the session's screen
         cases = {
-            "x\nAPI Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}} PANE-TEXT\n"
+            'x\nAPI Error: 401 {"type":"error","error":{"type":"authentication_error"}} PANE-TEXT\n'
             "Please run /login\n": "an authentication error",
             "Settings Error\n PANE-TEXT\n": "a settings error",
             "Do you trust the files in this folder?\n PANE-TEXT\n": "waits on a dialog",

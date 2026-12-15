@@ -10,6 +10,7 @@
 Usage: check_text.py [ROOT]   (ROOT defaults to the repository this script is in)
 Prints one finding per line as "file:line: what", then what to do; exits 1 on findings.
 """
+
 import os
 import re
 import subprocess
@@ -95,7 +96,9 @@ def check_marks(root):
 def tracked_markdown(root):
     out = subprocess.run(
         ["git", "-C", root, "ls-files", "-z", "--", "*.md"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return [p for p in out.split("\0") if p]
 
@@ -104,7 +107,9 @@ def untracked(root):
     """Untracked, not ignored Markdown and shell files that the checks would read if tracked."""
     out = subprocess.run(
         ["git", "-C", root, "ls-files", "-z", "--others", "--exclude-standard", "--", "*.md", "*.sh"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return [p for p in out.split("\0") if p and not p.startswith(SKIPPED)]
 
@@ -122,14 +127,15 @@ def check_headings(root):
         try:
             lines = read_lines(os.path.join(root, rel))
         except FileNotFoundError:
-            findings.append(f"{rel}: tracked by git but missing on disk, so not read; restore it or 'git rm' it")
+            findings.append(
+                f"{rel}: tracked by git but missing on disk, so not read; restore it or 'git rm' it"
+            )
             continue
         for number, line in enumerate(lines, 1):
             m = ANY_HEADING.match(line)
             if m and normal(m.group(1)) in parts:
                 findings.append(
-                    f"{rel}:{number}: heading '{m.group(1)}' is the heading of a part of "
-                    f"{DESIGN}"
+                    f"{rel}:{number}: heading '{m.group(1)}' is the heading of a part of {DESIGN}"
                 )
     return findings
 

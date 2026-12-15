@@ -31,6 +31,7 @@ board's names of fields and options only, never a title or a text. Labels and as
 and pull requests are not the board's: set them with  gh issue edit , which takes a pull
 request's number too. Exit status 0 when written, 1 when not, 2 on wrong arguments.
 """
+
 import json
 import os
 import re
@@ -48,23 +49,33 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 NUMBER = re.compile(r"[1-9][0-9]{0,9}")
 CARD = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})")
 MAX_NAME = 200
-PAGE = 100          # fields of a board, and boards a card is on, read in one answer
+PAGE = 100  # fields of a board, and boards a card is on, read in one answer
 
-BOARD_QUERY = ("query Board($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { "
-               f"id fields(first: {PAGE}) {{ totalCount nodes {{ __typename "
-               "... on ProjectV2FieldCommon { id name dataType } "
-               "... on ProjectV2SingleSelectField { options { id name } } } } } } }")
+BOARD_QUERY = (
+    "query Board($owner: String!, $number: Int!) { user(login: $owner) { projectV2(number: $number) { "
+    f"id fields(first: {PAGE}) {{ totalCount nodes {{ __typename "
+    "... on ProjectV2FieldCommon { id name dataType } "
+    "... on ProjectV2SingleSelectField { options { id name } } } } } } }"
+)
 # The card's current value of the field, for the dry run and to leave a value already set alone.
-ITEMS = (f"id projectItems(first: {PAGE}) {{ totalCount nodes {{ id project {{ id }} "
-         "fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { optionId name } } } }")
-CONTENT_QUERY = ("query Content($owner: String!, $name: String!, $number: Int!, $field: String!) { "
-                 "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { "
-                 f"... on Issue {{ {ITEMS} }} ... on PullRequest {{ {ITEMS} }} }} }} }}")
-ADD = ("mutation Add($project: ID!, $content: ID!) { addProjectV2ItemById(input: {projectId: $project, "
-       "contentId: $content}) { item { id } } }")
-SET_FIELD = ("mutation SetField($project: ID!, $item: ID!, $field: ID!, $option: String!) { "
-             "updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, "
-             "value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }")
+ITEMS = (
+    f"id projectItems(first: {PAGE}) {{ totalCount nodes {{ id project {{ id }} "
+    "fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { optionId name } } } }"
+)
+CONTENT_QUERY = (
+    "query Content($owner: String!, $name: String!, $number: Int!, $field: String!) { "
+    "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { "
+    f"... on Issue {{ {ITEMS} }} ... on PullRequest {{ {ITEMS} }} }} }} }}"
+)
+ADD = (
+    "mutation Add($project: ID!, $content: ID!) { addProjectV2ItemById(input: {projectId: $project, "
+    "contentId: $content}) { item { id } } }"
+)
+SET_FIELD = (
+    "mutation SetField($project: ID!, $item: ID!, $field: ID!, $option: String!) { "
+    "updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, "
+    "value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }"
+)
 
 
 class Failed(Exception):
@@ -105,24 +116,40 @@ def read_token(path):
         with os.fdopen(fd, "rb") as f:
             token = f.read(1024).decode("ascii").strip()
     except (OSError, UnicodeDecodeError):
-        raise Failed(f"there is no project token in {path}: the board is the Disponent's; on the workstation, "
-                     "werkstatt disponent token project  keeps its token and  werkstatt disponent start  passes it in")
+        raise Failed(
+            f"there is no project token in {path}: the board is the Disponent's; on the workstation, "
+            "werkstatt disponent token project  keeps its token and  werkstatt disponent start  passes it in"
+        )
     if not CLASSIC_TOKEN.fullmatch(token):
-        raise Failed(f"{path} holds no classic token; on the workstation, run  werkstatt disponent token project  "
-                     "again, then restart the Disponent")
+        raise Failed(
+            f"{path} holds no classic token; on the workstation, run  werkstatt disponent token project  "
+            "again, then restart the Disponent"
+        )
     return token
 
 
 def gh_graphql(query, variables, token):
     """GitHub's answer to one GraphQL request through gh, the token as GH_TOKEN; variables as JSON."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GH_") and not k.startswith("GITHUB_")}
-    env.update(GH_TOKEN=token, GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_PAGER="cat", NO_COLOR="1",
-               GH_NO_UPDATE_NOTIFIER="1")
+    env.update(
+        GH_TOKEN=token,
+        GH_HOST="github.com",
+        GH_PROMPT_DISABLED="1",
+        GH_PAGER="cat",
+        NO_COLOR="1",
+        GH_NO_UPDATE_NOTIFIER="1",
+    )
     request = json.dumps({"query": query, "variables": variables}).encode()
     with tempfile.TemporaryFile() as out:
         try:
-            proc = subprocess.run([GH, "api", "graphql", "--input", "-"], input=request, stdout=out,
-                                  stderr=subprocess.PIPE, env=env, timeout=GH_SECONDS)
+            proc = subprocess.run(
+                [GH, "api", "graphql", "--input", "-"],
+                input=request,
+                stdout=out,
+                stderr=subprocess.PIPE,
+                env=env,
+                timeout=GH_SECONDS,
+            )
         except subprocess.TimeoutExpired:
             raise Failed(f"gh did not answer within {GH_SECONDS} seconds")
         out.seek(0)
@@ -139,8 +166,11 @@ def data_of(answer, what):
     if not isinstance(answer, dict):
         raise Failed(f"GitHub's answer to {what} is not an object")
     if answer.get("errors"):
-        msgs = "; ".join(escaped(str(e.get("message", ""))).rstrip(".") for e in answer["errors"][:3]
-                         if isinstance(e, dict))
+        msgs = "; ".join(
+            escaped(str(e.get("message", ""))).rstrip(".")
+            for e in answer["errors"][:3]
+            if isinstance(e, dict)
+        )
         raise Failed(f"GitHub answered {what} with an error: {msgs or 'no message'}")
     if not isinstance(answer.get("data"), dict):
         raise Failed(f"GitHub's answer to {what} holds no data")
@@ -166,7 +196,9 @@ def complete_nodes(conn, what):
 
 def board_of(graphql, owner, number):
     """(project id, [(field id, name, data type, [(option id, name)] or None)])."""
-    data = data_of(graphql(BOARD_QUERY, {"owner": owner, "number": number}), f"the request for board {number}")
+    data = data_of(
+        graphql(BOARD_QUERY, {"owner": owner, "number": number}), f"the request for board {number}"
+    )
     project = dig(data, "user", "projectV2")
     if not isinstance(project, dict) or not isinstance(project.get("id"), str):
         raise Failed(f"there is no board {number} of {owner}, or the token cannot reach it")
@@ -176,8 +208,11 @@ def board_of(graphql, owner, number):
             continue
         options = None
         if isinstance(f.get("options"), list):
-            options = [(o["id"], o["name"]) for o in f["options"]
-                       if isinstance(o, dict) and isinstance(o.get("id"), str) and isinstance(o.get("name"), str)]
+            options = [
+                (o["id"], o["name"])
+                for o in f["options"]
+                if isinstance(o, dict) and isinstance(o.get("id"), str) and isinstance(o.get("name"), str)
+            ]
         fields.append((f["id"], f["name"], str(f.get("dataType")), options))
     return project["id"], fields
 
@@ -193,25 +228,33 @@ def field_and_option(fields, owner, number, field_name, option_name, column):
     selects = [f for f in fields if f[3] is not None]
     field = matching(field_name, [(f[0], f[1]) for f in fields])
     if field is None:
-        raise Failed(f"board {number} of {owner} has no field {named(field_name)}; its single-select fields are "
-                     f"{listed(f[1] for f in selects)}")
+        raise Failed(
+            f"board {number} of {owner} has no field {named(field_name)}; its single-select fields are "
+            f"{listed(f[1] for f in selects)}"
+        )
     options = next(f[3] for f in fields if f[0] == field[0])
     if options is None:
-        raise Failed(f"the field {named(field[1])} of board {number} of {owner} is no single-select field; its "
-                     f"single-select fields are {listed(f[1] for f in selects)}")
+        raise Failed(
+            f"the field {named(field[1])} of board {number} of {owner} is no single-select field; its "
+            f"single-select fields are {listed(f[1] for f in selects)}"
+        )
     option = matching(option_name, options)
     if option is None:
         what = "column" if column else f"option of {named(field[1])}"
-        raise Failed(f"board {number} of {owner} has no {what} {named(option_name)}; its "
-                     f"{'columns' if column else 'options'} are {listed(n for _, n in options)}")
+        raise Failed(
+            f"board {number} of {owner} has no {what} {named(option_name)}; its "
+            f"{'columns' if column else 'options'} are {listed(n for _, n in options)}"
+        )
     return field[0], field[1], option[0], option[1]
 
 
 def card_of(graphql, project, card, field_name):
     """(content id, card id or None, the card's current option id or None, its name or None)."""
     owner, name, number = CARD.fullmatch(card).groups()
-    data = data_of(graphql(CONTENT_QUERY, {"owner": owner, "name": name, "number": int(number),
-                                           "field": field_name}), f"the request for {card}")
+    data = data_of(
+        graphql(CONTENT_QUERY, {"owner": owner, "name": name, "number": int(number), "field": field_name}),
+        f"the request for {card}",
+    )
     content = dig(data, "repository", "issueOrPullRequest")
     if not isinstance(dig(content, "id"), str):
         raise Failed(f"{card} is no issue or pull request the token can reach")
@@ -234,18 +277,26 @@ def add(graphql, project, card, content):
 
 
 def list_fields(fields, owner, number):
-    out = [f"Board {number} of {owner}: {len(fields)} fields. Their names and options are set by the board's "
-           "writers: data, shown in quotes, escaped and cut."]
-    out += [f"{named(name)}: {listed(n for _, n in options)}" for _, name, _, options in fields if options is not None]
+    out = [
+        f"Board {number} of {owner}: {len(fields)} fields. Their names and options are set by the board's "
+        "writers: data, shown in quotes, escaped and cut."
+    ]
+    out += [
+        f"{named(name)}: {listed(n for _, n in options)}"
+        for _, name, _, options in fields
+        if options is not None
+    ]
     others = [name for _, name, _, options in fields if options is None]
     if others:
         out.append(f"Other fields, not set with werkstatt-board: {listed(others)}")
     return "\n".join(out) + "\n"
 
 
-USAGE = ("werkstatt-board: takes  add OWNER NUMBER OWNER/REPO#N... ,  status OWNER NUMBER COLUMN OWNER/REPO#N... ,  "
-         "field OWNER NUMBER FIELD OPTION OWNER/REPO#N...  (each with --dry-run) or  fields OWNER NUMBER ; "
-         "werkstatt-board --help says more.\n")
+USAGE = (
+    "werkstatt-board: takes  add OWNER NUMBER OWNER/REPO#N... ,  status OWNER NUMBER COLUMN OWNER/REPO#N... ,  "
+    "field OWNER NUMBER FIELD OPTION OWNER/REPO#N...  (each with --dry-run) or  fields OWNER NUMBER ; "
+    "werkstatt-board --help says more.\n"
+)
 
 
 def parsed(argv):
@@ -281,8 +332,10 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
     try:
         if graphql is None:
             token = read_token(token_path)
+
             def graphql(query, variables):
                 return gh_graphql(query, variables, token)
+
         project, fields = board_of(graphql, owner, number)
         if verb == "fields":
             return 0, list_fields(fields, owner, number), ""
@@ -314,26 +367,38 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
                     item = add(graphql, project, card, content)
                     added = card
                 if to_set:
-                    data_of(graphql(SET_FIELD, {"project": project, "item": item, "field": target[0],
-                                                "option": target[2]}), f"setting {named(target[1])} of {card}")
+                    data_of(
+                        graphql(
+                            SET_FIELD,
+                            {"project": project, "item": item, "field": target[0], "option": target[2]},
+                        ),
+                        f"setting {named(target[1])} of {card}",
+                    )
                 added = None
                 (written if to_add or to_set else unchanged).append(card)
             out.append(f"{card}: " + "; ".join(words))
         if dry_run:
             out.append("Dry run: nothing was written.")
         else:
-            out.append(f"{len(written)} item{'s' if len(written) != 1 else ''} written on board {number} of {owner}"
-                       + (f"; {len(unchanged)} unchanged." if unchanged else "."))
+            out.append(
+                f"{len(written)} item{'s' if len(written) != 1 else ''} written on board {number} of {owner}"
+                + (f"; {len(unchanged)} unchanged." if unchanged else ".")
+            )
         return 0, "\n".join(out) + "\n", ""
     except Failed as e:
         if written or unchanged or added:
             rest = [c for c in cards if c not in written and c not in unchanged and c != added]
-            parts = [f"written: {', '.join(written)}" if written else "",
-                     f"unchanged: {', '.join(unchanged)}" if unchanged else "",
-                     f"{added} was added to the board, its field not set" if added else "",
-                     f"not written: {', '.join(rest)}"]
-            return 1, "\n".join(out) + "\n", (f"werkstatt-board: {e}. It stopped there; "
-                                              + "; ".join(p for p in parts if p) + ".\n")
+            parts = [
+                f"written: {', '.join(written)}" if written else "",
+                f"unchanged: {', '.join(unchanged)}" if unchanged else "",
+                f"{added} was added to the board, its field not set" if added else "",
+                f"not written: {', '.join(rest)}",
+            ]
+            return (
+                1,
+                "\n".join(out) + "\n",
+                (f"werkstatt-board: {e}. It stopped there; " + "; ".join(p for p in parts if p) + ".\n"),
+            )
         return 1, "", f"werkstatt-board: {e}. Nothing was written.\n"
 
 

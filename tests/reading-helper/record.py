@@ -6,6 +6,7 @@ Runs the helper's own requests through gh (logged in, read access only; it write
 GitHub) and saves each request's operation, variables and answer. tests/test_reading_helper.py
 plays them back. See NOTE.md in this folder for what each file is.
 """
+
 import importlib.machinery
 import importlib.util
 import json
@@ -33,8 +34,9 @@ def main(argv):
 
     def graphql(query, variables):
         answer = helper.gh_graphql(query, variables)
-        calls.append({"operation": re.match(r"query (\w+)", query).group(1), "variables": variables,
-                      "answer": answer})
+        calls.append(
+            {"operation": re.match(r"query (\w+)", query).group(1), "variables": variables, "answer": answer}
+        )
         return answer
 
     helper.fetch_thread(owner, name, int(number), graphql)

@@ -19,6 +19,7 @@ It reads command text, not what a shell or a program does: a one-line program, a
 command built at run time or a skill's injected command passes it. It is a safeguard for a
 session that follows its instructions, not a barrier; the README of Werkstatt lists what passes.
 """
+
 import datetime
 import json
 import os
@@ -33,21 +34,51 @@ import urllib.parse
 MAX_INPUT = 1024 * 1024
 HELPERS = ("werkstatt-read", "/usr/local/bin/werkstatt-read")
 
-HINT = ("Read issues and pull requests with  werkstatt-read OWNER/REPO NUMBER  (werkstatt-read --help): it "
-        "marks the principal's own text, prints everyone else's as data and withholds text of the "
-        "principal's that another account changed. Do not look for another way to read it; if the "
-        "helper cannot give you what you need, say so to the principal.")
+HINT = (
+    "Read issues and pull requests with  werkstatt-read OWNER/REPO NUMBER  (werkstatt-read --help): it "
+    "marks the principal's own text, prints everyone else's as data and withholds text of the "
+    "principal's that another account changed. Do not look for another way to read it; if the "
+    "helper cannot give you what you need, say so to the principal."
+)
 
 SEGMENT_SPLIT = re.compile(r"&&|\|\||[;|&\n()]|\$\(|`|<\(|>\(")
-PREFIX_WORDS = {"env", "command", "builtin", "nice", "time", "sudo", "doas", "exec", "eval", "do", "then",
-                "else", "elif", "{", "}", "!", "xargs", "nohup", "stdbuf", "watch", "unbuffer", "setsid",
-                "flock", "ionice", "chronic", "strace", "ltrace"}
+PREFIX_WORDS = {
+    "env",
+    "command",
+    "builtin",
+    "nice",
+    "time",
+    "sudo",
+    "doas",
+    "exec",
+    "eval",
+    "do",
+    "then",
+    "else",
+    "elif",
+    "{",
+    "}",
+    "!",
+    "xargs",
+    "nohup",
+    "stdbuf",
+    "watch",
+    "unbuffer",
+    "setsid",
+    "flock",
+    "ionice",
+    "chronic",
+    "strace",
+    "ltrace",
+}
 STORE = re.compile(r"first-seen", re.IGNORECASE)
 # The words of the forms the hook denies: a word after a flag that is one of them is taken as the form's.
 GH_WORDS = {"status", "issue", "pr", "search", "release", "api", "view", "project"}
-SHELLS ={"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
-FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
-                     r"perl|ruby|php|openssl)(?=\s|$)")
+SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
+FETCHER = re.compile(
+    r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
+    r"perl|ruby|php|openssl)(?=\s|$)"
+)
 INTERPRETER = re.compile(r"python[0-9.]*|node|perl|ruby|php")
 # The short flags by which an interpreter runs code given in the command, alone, combined (-Ic) or
 # with the code attached (-c"..."): python -c, -m; node -e, -p; perl -e, -E; ruby -e; php -r, -R, -B, -E.
@@ -66,27 +97,38 @@ def runs_code_of_the_command(name, after):
     inline = re.compile(rf"-[A-Za-z]*?[{letters}]")
     skip = False
     for w in after:
-        if (inline.match(w) and not w.startswith("--")) or w.split("=")[0] in INLINE_LONG or \
-                w in STDIN_SCRIPT or w[:1] in "<|;&)":
+        if (
+            (inline.match(w) and not w.startswith("--"))
+            or w.split("=")[0] in INLINE_LONG
+            or w in STDIN_SCRIPT
+            or w[:1] in "<|;&)"
+        ):
             return True
         if skip or w.startswith("-"):
             skip = w in VALUE_FLAGS
             continue
         return False
     return True
+
+
 TEXT_FIELDS = re.compile(r"--json[\s=]*[^-]*\b(body|comments|reviews|latestReviews|title)\b")
 # The parts of an address of GitHub's API that read tracker text: one list for gh api and for fetchers.
 API_TEXT_WORDS = r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews|projectsV2)"
 API_TEXT_PATH = re.compile(API_TEXT_WORDS + r"\b")
 GRAPHQL = re.compile(r"(^|[\s/])graphql(\s|$)")
 MUTATION = re.compile(r"\bquery=\s*mutation\b")
-REST_WRITE = re.compile(r"(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)\b|(^|\s)(-f|-F|--field|--raw-field|--input)"
-                        r"(\s|=|$)", re.IGNORECASE)
+REST_WRITE = re.compile(
+    r"(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)\b|(^|\s)(-f|-F|--field|--raw-field|--input)"
+    r"(\s|=|$)",
+    re.IGNORECASE,
+)
 REST_GET = re.compile(r"(-X|--method)[\s=]*GET\b", re.IGNORECASE)
 # GitHub's API, and the pages of an issue, pull request, discussion or commit (with its comments).
 PAGE_PATH = re.compile(r"/+[^/]+/+[^/]+/+(issues|pull|pulls|discussions|commit|commits)(/|$)", re.IGNORECASE)
 API_PATH = re.compile(API_TEXT_WORDS + r"\b|/+graphql\b", re.IGNORECASE)
-URLISH = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?[^\s/'\"]*github\.com\.?(?::[0-9]+)?(?:/[^\s'\"]*)?", re.IGNORECASE)
+URLISH = re.compile(
+    r"(?:[a-z][a-z0-9+.-]*://)?[^\s/'\"]*github\.com\.?(?::[0-9]+)?(?:/[^\s'\"]*)?", re.IGNORECASE
+)
 
 
 def words_of(segment):
@@ -103,7 +145,7 @@ def command_words(words):
         elif w in ("timeout", "nice") and len(words) > 1:
             words = words[2:]
         elif os.path.basename(w) in SHELLS and "-c" in words[1:3]:
-            words = words[words.index("-c", 1) + 1:]
+            words = words[words.index("-c", 1) + 1 :]
         else:
             break
     return words
@@ -152,14 +194,23 @@ def gh_reason(words):
     if group == "status":
         return "gh status", "`gh status` shows excerpts of comments and mentions"
     if group in ("issue", "pr") and action == "view":
-        return f"gh {group} view", f"`gh {group} view` prints texts and comments without saying whose they are"
+        return (
+            f"gh {group} view",
+            f"`gh {group} view` prints texts and comments without saying whose they are",
+        )
     if group in ("issue", "pr", "search", "release") and TEXT_FIELDS.search(seg):
-        return "gh --json text fields", "`--json` with bodies, comments, reviews or titles prints texts without saying whose they are"
+        return (
+            "gh --json text fields",
+            "`--json` with bodies, comments, reviews or titles prints texts without saying whose they are",
+        )
     if group == "project":
         # Every gh project call, its writes included, which can print a card's or the board's title
         # (gh 2.46.0 holds "Edited item %q"; review of the change board-reading, finding 4)
-        return ("gh project read", "`gh project` prints cards and titles without saying whose they are; read a "
-                "board with  werkstatt-read --board OWNER NUMBER  and write to it with werkstatt-board")
+        return (
+            "gh project read",
+            "`gh project` prints cards and titles without saying whose they are; read a "
+            "board with  werkstatt-read --board OWNER NUMBER  and write to it with werkstatt-board",
+        )
     if group == "api":
         if GRAPHQL.search(seg):
             if MUTATION.search(seg) and not re.search(r"\boperationName\b", seg):
@@ -167,7 +218,10 @@ def gh_reason(words):
             return "gh api graphql query", "`gh api graphql` with a query (only mutations pass)"
         url_kind = any(github_kind(w) for w in words[2:] if "github.com" in w.lower())
         if url_kind or (API_TEXT_PATH.search(seg) and (REST_GET.search(seg) or not REST_WRITE.search(seg))):
-            return "gh api read", "`gh api` reading issues, pull requests, comments, reviews, events or notifications"
+            return (
+                "gh api read",
+                "`gh api` reading issues, pull requests, comments, reviews, events or notifications",
+            )
     return None
 
 
@@ -175,7 +229,10 @@ def bash_reason(command):
     """(kind, why) for a shell command that reads tracker text another way than the helper, or None."""
     command = re.sub(r"\\\r?\n", " ", command)
     if STORE.search(re.sub(r"[\\'\"]", "", command)):
-        return "the helper's store", "the first-seen copies are the helper's own store, not a way to read a thread"
+        return (
+            "the helper's store",
+            "the first-seen copies are the helper's own store, not a way to read a thread",
+        )
     for raw in SEGMENT_SPLIT.split(command):
         words = command_words(words_of(raw))
         if not words:
@@ -184,16 +241,22 @@ def bash_reason(command):
             continue
         for i, w in enumerate(words):
             if os.path.basename(w) == "gh":
-                found = gh_reason([w] + words[i + 1:])
+                found = gh_reason([w] + words[i + 1 :])
                 if found:
                     return found
     # A fetching program, or an interpreter that runs code the command holds, anywhere in the command,
     # and a GitHub address of the kinds above anywhere in it: the address may stand in another
     # segment, as in python3 -c "...('URL')". An interpreter running a script file fetches nothing itself.
     plain = re.sub(r"[\\'\"]", "", command)
-    fetcher = next((m for m in FETCHER.finditer(plain)
-                    if not INTERPRETER.fullmatch(m.group(2)) or runs_code_of_the_command(m.group(2), plain[m.end():].split())),
-                   None)
+    fetcher = next(
+        (
+            m
+            for m in FETCHER.finditer(plain)
+            if not INTERPRETER.fullmatch(m.group(2))
+            or runs_code_of_the_command(m.group(2), plain[m.end() :].split())
+        ),
+        None,
+    )
     if fetcher:
         for m in URLISH.finditer(plain):
             kind = github_kind(m.group(0))
@@ -259,13 +322,25 @@ def answer(stdin_bytes):
         tool = event.get("tool_name") if isinstance(event, dict) else None
         found = decide(event)
     except Exception as e:  # fail closed: a call the hook cannot judge does not run
-        found = ("unreadable call", f"Werkstatt's reading guard could not check this call ({type(e).__name__})")
+        found = (
+            "unreadable call",
+            f"Werkstatt's reading guard could not check this call ({type(e).__name__})",
+        )
     if not found:
         return None, tool, None
     kind, why = found
     reason = f"Denied by Werkstatt's reading guard: {why}. {HINT}"
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                   "permissionDecisionReason": reason}}, tool, kind
+    return (
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason,
+            }
+        },
+        tool,
+        kind,
+    )
 
 
 def main():

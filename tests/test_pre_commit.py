@@ -6,6 +6,7 @@ run time, so that this file passes the check itself. pre-commit and gitleaks mus
 check.sh, which runs pre-commit before the tests (and so fills pre-commit's cache of hook repositories in
 ~/.cache/pre-commit). Run alone on a machine whose cache is empty, the first commit here downloads them.
 """
+
 import os
 import random
 import shutil
@@ -16,10 +17,22 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # What a scratch repository needs of this one for the hooks to run as here
-COPIED = (".pre-commit-config.yaml", ".gitleaks.toml", "ruff.toml", "tools/check_compile.py", ".githooks/pre-commit")
-ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-       "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
-       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+COPIED = (
+    ".pre-commit-config.yaml",
+    ".gitleaks.toml",
+    "ruff.toml",
+    "tools/check_compile.py",
+    ".githooks/pre-commit",
+)
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.org",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.org",
+}
 for _name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
     ENV.pop(_name, None)
 
@@ -46,8 +59,9 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.commit().returncode, 0, self.out)
 
     def git(self, *args, cwd=None):
-        return subprocess.run(["git", *args], cwd=cwd or self.work, env=ENV, check=True, capture_output=True,
-                              text=True).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=cwd or self.work, env=ENV, check=True, capture_output=True, text=True
+        ).stdout.strip()
 
     def write(self, name, text):
         path = os.path.join(self.work, name)
@@ -57,8 +71,15 @@ class Hooks(unittest.TestCase):
 
     def commit(self, *extra):
         self.git("add", "-A")
-        p = subprocess.run(["git", "commit", "-q", "-m", "A change", *extra], cwd=self.work, env=ENV,
-                           capture_output=True, text=True, check=False, timeout=300)
+        p = subprocess.run(
+            ["git", "commit", "-q", "-m", "A change", *extra],
+            cwd=self.work,
+            env=ENV,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=300,
+        )
         self.out = p.stdout + p.stderr
         return p
 
@@ -93,8 +114,15 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.commit("--no-verify").returncode, 0, self.out)
         self.write("notes.md", "gone\n")
         self.assertEqual(self.commit("--no-verify").returncode, 0, self.out)
-        p = subprocess.run(["pre-commit", "run", "--all-files", "gitleaks"], cwd=self.work, env=ENV,
-                           capture_output=True, text=True, check=False, timeout=300)
+        p = subprocess.run(
+            ["pre-commit", "run", "--all-files", "gitleaks"],
+            cwd=self.work,
+            env=ENV,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=300,
+        )
         self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("notes.md", p.stdout)
         self.assertNotIn(token, p.stdout + p.stderr)
@@ -107,9 +135,13 @@ class CheckSh(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bin_dir:
             for name in ("dirname", "git", "python3", *programs):
                 os.symlink(shutil.which(name), os.path.join(bin_dir, name))
-            return subprocess.run(["/bin/sh", os.path.join(REPO, "check.sh"), "--fast"], capture_output=True,
-                                  text=True, env={"PATH": bin_dir, "HOME": os.environ.get("HOME", "/")},
-                                  check=False)
+            return subprocess.run(
+                ["/bin/sh", os.path.join(REPO, "check.sh"), "--fast"],
+                capture_output=True,
+                text=True,
+                env={"PATH": bin_dir, "HOME": os.environ.get("HOME", "/")},
+                check=False,
+            )
 
     def test_without_pre_commit(self):
         p = self.run_with("gitleaks", "shellcheck")
