@@ -163,7 +163,7 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 #### Scenario: Nothing is deleted (decision 10)
 
 - **WHEN** `create` stops at any step, by an answer, an error or an interrupt
-- **THEN** it has deleted nothing on GitHub, no machine, and no file but a Claude token's file at `[delete-claude-token]` `y`; its last lines list what exists, and for a token already made the page where the bot deletes it
+- **THEN** it has deleted nothing on GitHub, no machine, and no file but a Claude token's file at `[delete-claude-token]` `y`; its last lines list what exists, and for a token already made the page where the bot deletes it. (`werkstatt tokens` deletes a machine at `[destroy NAME]` `y`, see its requirement.)
 
 ### Requirement: An upstream is an existing public repository on GitHub, named in one form
 
@@ -303,6 +303,30 @@ After `token-in`, `create` SHALL run `werkstatt-done` in the machine, show its o
 
 - **WHEN** `werkstatt-done` ends with a status that is not 0
 - **THEN** `create` ends with that status and says that the machine exists and is not ready
+
+### Requirement: `werkstatt tokens` checks every token and offers to replace it or to delete the machine
+
+`werkstatt tokens` SHALL check, one line each, the administrative token, the Disponent's GitHub and board tokens where they are kept, and the GitHub token of every agent machine that `devvm ls -a` lists and Werkstatt's enrolment enrolled; with `-n NAME`, only that machine's (`uellue-bot/werkstatt#76`; the principal, 2026-12-15: "`werkstatt -n <vm> renew` or also `werkstatt renew` for the host and all VMs tokens. It checks all tokens if they work. Revoked tokens should be flagged with a warning, expired is normal but need to be acted on. It then offers to renew the tokens, or alternatively delete the VM (might be a good entry point to not only renew tokens but also to review what VMs are catching dust)"; on the name: "Ok, let's run with that! `tokens` is also a term the user understands"). A machine's token SHALL be checked by the machine's own `gh` (`devvm -n NAME ssh`) and never brought to the workstation; its answer SHALL be read as data. Each line SHALL say that the token works, with its end date and the days left, or that it ends within 7 days, that it has expired, or, marked `WARNING`, that GitHub refuses it before its end date (revoked) or that it is not the bot's; a token that could not be checked SHALL be named with the reason. Since GitHub refuses an expired and a revoked token alike, `werkstatt` SHALL record the end date GitHub names for each token it takes (`init`, `disponent token github|project`, `[token-in]`) or finds working, in `~/.config/werkstatt/token-ends`, which holds no secret. The Claude tokens SHALL be named as not checked, with the command that replaces each. No token, nor any part of one, SHALL be printed or passed as an argument. In a terminal it SHALL then ask `[replace KEY] [Y/n]` for each workstation token that does not work or ends soon, and `[machine NAME]` for every machine: `r` replaces its GitHub token with `create`'s `[token]` and `[token-in]`, `d` deletes the machine after `[destroy NAME] [y/N]` (Enter keeps it: it guards data, [D 141: 398]), Enter leaves it. Without a terminal it SHALL list only. It SHALL end with status 1 while a GitHub token is left expired, refused, missing or not the bot's, else 0. An end date that is not a real date SHALL count as none; a workstation token whose file is gone or unfit SHALL count as missing and be offered; a machine whose `devvm` call fails or times out SHALL be named as not checked, and the next follows (review of the branch, findings 1, 2 and 4).
+
+#### Scenario: Every token is listed (`uellue-bot/werkstatt#76`)
+
+- **WHEN** `werkstatt tokens` runs without a terminal, with the three Disponent tokens kept and the machine `agent-1` holding a token that ends in 29 days
+- **THEN** it prints a line for the administrative token, the Disponent's GitHub and board tokens (works, with the end date or "no end date"), its Claude token and `agent-1`'s Claude token (not checked, with the command that replaces it), and `agent-1`'s GitHub token (works, the end date, 28 or 29 days left), asks nothing, and ends with status 0
+
+#### Scenario: Expired, revoked, ending soon (`uellue-bot/werkstatt#76`)
+
+- **WHEN** `agent-1`'s token ends in 3 days; or GitHub refuses it and the recorded end date has passed; or GitHub refuses it before the recorded end date; or GitHub refuses the administrative token and no end date is recorded
+- **THEN** the line says that it ends within 7 days (status 0); `EXPIRED on DATE` without a warning (status 1); `WARNING: revoked` with the end date (status 1); `WARNING` and "revoked, or ended (no end date recorded)" (status 1)
+
+#### Scenario: A machine that does not run (`uellue-bot/werkstatt#76`)
+
+- **WHEN** `agent-1` is shut off
+- **THEN** its line says "not checked" with devvm's reason and the recorded end date with the days left, and the machine is not started
+
+#### Scenario: Replace or delete (`uellue-bot/werkstatt#76`)
+
+- **WHEN** in a terminal the principal answers `r` at `[machine agent-1]` and pastes a token that reaches the machine's forks; or `d` and then Enter at `[destroy agent-1]`; or `d` and `y`; or Enter
+- **THEN** the new token is sent in at `[token-in]` and its end date recorded; the machine stays; `devvm -n agent-1 destroy -y` runs and the output names the page where the bot deletes the machine's token; nothing changes
 
 ### Requirement: werkstatt says which version runs
 

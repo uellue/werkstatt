@@ -288,7 +288,8 @@ class Base(unittest.TestCase):
         # Scenario "Nothing is deleted" (decision 10), after every run of every test.
         for r in self.records():
             self.assertNotIn("DELETE", r["args"], r["args"])
-            self.assertNotIn("destroy", r["args"], r["args"])
+            if not getattr(self, "destroy_allowed", False):  # werkstatt tokens, after a [y/N] (#76)
+                self.assertNotIn("destroy", r["args"], r["args"])
             self.assertNotIn("delete", r["args"], r["args"])
 
     def write_settings(self, text=SETTINGS, token=ADMIN):
@@ -3640,6 +3641,217 @@ class Disponent(Base):
         self.assertEqual(s.status, 2, s.out)
         self.assertIn("werkstatt disponent token project", s.out)
         self.assertEqual(self.records(), [])
+
+
+NEW_MACHINE_TOKEN = "github_pat_11NEW_machine_token_0123456789"
+NEW_ADMIN = "ghp_NEWADMINTOKEN0123456789abcdef"
+DISPONENT_GH = "github_pat_11DISPONENT_token_0123456789"
+SOON = (_NOW + datetime.timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S UTC")
+PAST = (_NOW - datetime.timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+class Tokens(Base):
+    """werkstatt tokens (uellue-bot/werkstatt#76): every token is checked, and per machine the token is
+    replaced or the machine deleted. agent-1 is made by create with the token GOOD (29 days)."""
+
+    SECRETS = (ADMIN, GOOD, NEW_MACHINE_TOKEN, NEW_ADMIN, DISPONENT_GH, PROJECT_TOKEN, CLAUDE_TOKEN)
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+        def tokens(s):
+            s["tokens"][NEW_MACHINE_TOKEN] = {
+                "login": "egg-bot",
+                "repos": ["egg-bot/project"],
+                "expires": ENDS,
+            }
+            s["tokens"][NEW_ADMIN] = {"login": "egg-bot", "scopes": "repo"}
+            s["tokens"][DISPONENT_GH] = {"login": "egg-bot", "repos": [], "expires": ENDS_LATE}
+            s["tokens"][PROJECT_TOKEN] = {"login": "egg-bot", "scopes": "project"}
+
+        self.change_state(tokens)
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.ends = os.path.join(self.conf, "token-ends")
+
+    def run_it(self, args=(), answers=None, **kw):
+        s = Session(self, ["tokens", *args], answers or {}, **kw)
+        # No token, nor any part of one, in the output or in any argument
+        for secret in self.SECRETS:
+            self.assertNotIn(secret[-12:], s.out)
+            for r in self.records():
+                self.assertNotIn(secret[-12:], json.dumps(r["args"]), r["args"])
+        return s
+
+    def token(self, token, **values):
+        self.change_state(lambda s: s["tokens"][token].update(values))
+
+    def machine(self, **values):
+        self.change_state(lambda s: s["vms"]["agent-1"].update(values))
+
+    def line(self, out, start):
+        found = [line for line in out.splitlines() if line.startswith(start)]
+        self.assertEqual(len(found), 1, out)
+        return found[0]
+
+    def test_create_records_the_end_date(self):
+        with open(self.ends) as f:
+            self.assertIn(f"machine:agent-1 {ENDS}\n", f.read())
+
+    def test_every_token_is_listed_without_a_terminal(self):
+        os.makedirs(os.path.join(self.conf, "disponent"), mode=0o700)
+        for kind, token in (("github", DISPONENT_GH), ("project", PROJECT_TOKEN), ("claude", CLAUDE_TOKEN)):
+            fd = os.open(
+                os.path.join(self.conf, "disponent", f"{kind}-token"), os.O_WRONLY | os.O_CREAT, 0o600
+            )
+            with os.fdopen(fd, "w") as f:
+                f.write(token + "\n")
+        s = self.run_it()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("works, no end date", self.line(s.out, "The administrative token"))
+        self.assertRegex(self.line(s.out, "The Disponent's GitHub token"), r"works, ends .*, 5[89] days left")
+        self.assertIn("works, no end date", self.line(s.out, "The Disponent's board token"))
+        self.assertIn("not checked", self.line(s.out, "The Disponent's Claude token"))
+        line = self.line(s.out, "agent-1, GitHub token")
+        self.assertRegex(line, rf"works, ends {ENDS}, 2[89] days left")
+        self.assertIn("not checked", self.line(s.out, "agent-1, Claude token"))
+        self.assertIn("devvm -n agent-1 setup-dev --claude-token-file FILE", s.out)
+        self.assertIn("Without a terminal", s.out)
+        # The machine's token is asked of the machine, never brought to the workstation
+        self.assertIn(
+            ["-n", "agent-1", "ssh", "gh api --hostname github.com -i user"],
+            [r["args"] for r in self.calls("devvm")],
+        )
+
+    def test_a_token_that_ends_soon(self):
+        self.token(GOOD, expires=SOON)
+        s = self.run_it()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(self.line(s.out, "agent-1, GitHub token"), r"[23] days left: it ends within 7 days")
+
+    def test_an_expired_token_is_named_to_act_on(self):
+        self.token(GOOD, refused=True)
+        with open(self.ends, "w") as f:
+            f.write(f"machine:agent-1 {PAST}\n")
+        s = self.run_it()
+        self.assertEqual(s.status, 1, s.out)
+        line = self.line(s.out, "agent-1, GitHub token")
+        self.assertIn(f"EXPIRED on {PAST}", line)
+        self.assertNotIn("WARNING", line)
+
+    def test_a_revoked_token_is_flagged(self):
+        self.token(GOOD, refused=True)  # refused before the end date recorded at create
+        s = self.run_it()
+        self.assertEqual(s.status, 1, s.out)
+        line = self.line(s.out, "agent-1, GitHub token")
+        self.assertIn("WARNING", line)
+        self.assertIn(f"revoked: GitHub refuses it before its end date {ENDS}", line)
+
+    def test_a_refused_token_without_an_end_date(self):
+        self.token(ADMIN, refused=True)
+        s = self.run_it()
+        self.assertEqual(s.status, 1, s.out)
+        line = self.line(s.out, "The administrative token")
+        self.assertIn("WARNING", line)
+        self.assertIn("revoked, or ended (no end date recorded)", line)
+
+    def test_a_machine_that_does_not_run(self):
+        self.machine(state="shut off")
+        s = self.run_it()
+        self.assertEqual(s.status, 0, s.out)
+        line = self.line(s.out, "agent-1, GitHub token")
+        self.assertIn("not checked: agent-1 is shut off", line)
+        self.assertRegex(line, rf"recorded end date {ENDS}, 2[89] days left")
+
+    def test_one_machine(self):
+        s = self.run_it(["-n", "agent-1"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("administrative token", s.out)
+        self.assertIn("works", self.line(s.out, "agent-1, GitHub token"))
+        s = self.run_it(["-n", "agent-9"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("No agent machine agent-9", s.out)
+
+    def test_wrong_usage(self):
+        for args in (["-n"], ["-n", "agent-1", "-n", "agent-2"], ["--all"], ["-n", "-x"]):
+            s = self.run_it(args)
+            self.assertEqual(s.status, 2, (args, s.out))
+        s = self.run_it(["--help"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("werkstatt tokens [-n NAME]", s.out)
+
+    def test_enter_leaves_the_machine(self):
+        s = self.run_it(answers={"machine": ""}, tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, ["machine"])
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], GOOD)
+
+    def test_the_machine_token_is_replaced(self):
+        self.token(GOOD, refused=True)
+        s = self.run_it(answers={"machine": "r", "token": NEW_MACHINE_TOKEN, "token-in": "y"}, tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, ["machine", "token", "token-in"])
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], NEW_MACHINE_TOKEN)
+        self.assertIn("name=agent-1", s.out)  # the link of create's [token]
+        with open(self.ends) as f:
+            self.assertIn(f"machine:agent-1 {ENDS}\n", f.read())
+        self.assertNotIn("destroy", json.dumps([r["args"] for r in self.records()]))
+
+    def test_the_machine_is_deleted_only_at_y(self):
+        self.destroy_allowed = True
+        s = self.run_it(answers={"machine": "d", "destroy": ""}, tty=True)
+        self.assertEqual(s.asked, ["machine", "destroy"])
+        self.assertIn("agent-1", self.state()["vms"])
+        s = self.run_it(answers={"machine": "d", "destroy": "y"}, tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("agent-1", self.state()["vms"])
+        self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "destroy", "-y"])
+        self.assertIn("personal-access-tokens", s.out)  # the token on GitHub is the bot's to delete
+
+    def test_the_administrative_token_is_replaced(self):
+        self.token(ADMIN, refused=True)
+        s = self.run_it(answers={"replace": "", "bot-token": NEW_ADMIN, "machine": ""}, tty=True)
+        self.assertEqual(s.asked, ["replace", "bot-token", "machine"], s.out)
+        with open(os.path.join(self.conf, "bot-token")) as f:
+            self.assertEqual(f.read().strip(), NEW_ADMIN)
+        self.assertEqual(s.status, 0, s.out)
+
+    def test_an_impossible_end_date_is_not_recorded(self):
+        # Review of the branch, finding 1: the machine's answer is data; a date strptime refuses counts as none
+        self.token(GOOD, expires="2027-13-40 25:61:61 UTC")
+        s = self.run_it()
+        self.assertIn("works, no end date", self.line(s.out, "agent-1, GitHub token"))
+        self.token(GOOD, refused=True)
+        self.machine(state="shut off")
+        s = self.run_it()
+        self.assertNotIn("Traceback", s.out)
+        self.assertIn("not checked", self.line(s.out, "agent-1, GitHub token"))
+
+    def test_a_machine_without_a_token(self):
+        self.machine(gh_token="")
+        s = self.run_it()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("no GitHub token in agent-1", self.line(s.out, "agent-1, GitHub token"))
+
+    def test_a_missing_administrative_token_is_offered(self):
+        # Review of the branch, finding 4
+        os.unlink(os.path.join(self.conf, "bot-token"))
+        s = self.run_it()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("not kept", self.line(s.out, "The administrative token"))
+        s = self.run_it(answers={"replace": "", "bot-token": NEW_ADMIN, "machine": ""}, tty=True)
+        self.assertEqual(s.asked, ["replace", "bot-token", "machine"], s.out)
+
+    def test_the_end_of_the_input_stops(self):
+        s = self.run_it(stop_at="machine", tty=True)
+        self.assertEqual(s.out.count("The input ended"), 1, s.out)
+        self.assertNotIn("Going on", s.out)
+
+    def test_a_working_host_token_is_not_offered(self):
+        s = self.run_it(answers={"machine": ""}, tty=True)
+        self.assertNotIn("replace", s.asked)
 
 
 if __name__ == "__main__":

@@ -129,7 +129,8 @@ def public_user(state, login):
 
 
 def api(state, login, token, method, path, fields):
-    if login is None:
+    # A token that ended or was revoked: GitHub answers 401 to either
+    if login is None or token and state["tokens"].get(token, {}).get("refused"):
         raise Answer(401, {"message": "Bad credentials"})
     if path in state.get(
         "rate_limited", ()
@@ -393,6 +394,8 @@ def devvm(state, args, stdin):
             print("  VM                           STATE      IP               USED  SNAPSHOTS")
         else:
             print("  VM                           BACKEND  STATE      IP               USED  SNAPSHOTS")
+        for name in sorted(state.get("vms", {})):  # one row per machine, as devvm prints them
+            print(f"  {name:<28} libvirt  {state['vms'][name].get('state', 'running'):<10} 192.0.2.9  1G")
         if state.get("devvm_ls_notes"):  # ls's notes below the table go to stdout
             for line in state["devvm_ls_notes"]:
                 print(line)
@@ -479,8 +482,30 @@ def devvm(state, args, stdin):
         save(state)
         print("enrolment ran")
         return state.get("enrol_status", 0)
+    if cmd == "destroy":
+        if vm not in vms:
+            print(f"No VM {vm}, see: devvm ls", file=sys.stderr)
+            return 1
+        del vms[vm]
+        save(state)
+        print(f"Removed {vm}")
+        return 0
     if cmd == "ssh":
         command = " ".join(rest)
+        if vms.get(vm, {}).get("state") == "shut off":  # as devvm's require_ip says it
+            print(f"{vm} is shut off, see /var/log/libvirt/qemu/{vm}.log", file=sys.stderr)
+            return 1
+        if command == "gh api --hostname github.com -i user":  # the machine's gh, with its token
+            token = vms[vm].get("gh_token")
+            if not token:  # as gh without a login: no answer, exit 4
+                print("To get started with GitHub CLI, please run:  gh auth login", file=sys.stderr)
+                return 4
+            try:
+                api(state, state["tokens"].get(token, {}).get("login"), token, "GET", "user", {})
+            except Answer as a:
+                head = f"HTTP/2.0 {a.status} X\r\n" + "".join(f"{k}: {v}\r\n" for k, v in a.headers.items())
+                sys.stdout.write(head + "\r\n" + json.dumps(a.body))
+                return 0 if a.status < 300 else 1
         if "gh auth login" in command:
             vms[vm]["gh_token"] = stdin.strip()
             save(state)

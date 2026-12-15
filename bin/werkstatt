@@ -1,6 +1,6 @@
 #!/usr/bin/env -S python3 -I
 """werkstatt init | create -n NAME --from URL [--add-repo URL ...] | add -n NAME --add-repo URL ...
-          | disponent token claude|github|project | disponent start|stop|attach|status
+          | tokens [-n NAME] | disponent token KIND | disponent start|stop|attach|status
 
 Sets up agent machines for Werkstatt from the workstation, and the Disponent.
 
@@ -10,17 +10,17 @@ Sets up agent machines for Werkstatt from the workstation, and the Disponent.
   werkstatt create    prepare the bot's fork of each public repository, make the agent machine
                       with devvm, enrol it, put its GitHub token in, run werkstatt-done
   werkstatt add       bring one more repository into an existing agent machine
-  werkstatt disponent keep the Disponent's three tokens on the workstation, and start, stop,
-                      attach to or check the Disponent, the one session that keeps the board,
-                      in a container of its own (rootless Podman)
+  werkstatt tokens    check every token; offer to replace one or to delete an agent machine
+  werkstatt disponent keep the Disponent's three tokens; start, stop, attach to or check it, the
+                      one session that keeps the board, in a container of its own (Podman)
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
-which account, and asks [Y/n]: Enter or y goes on, n stops. Four questions ask [y/N], only y
-going on: deleting the Claude token's file, the account that counts as yours, going on with a
-token after a warning, and setting a new limit on comments. Nothing is deleted (but the Claude
-token's file at y); after a stop, run the same command again and it goes on.
+which account, and asks [Y/n]: Enter or y goes on, n stops. Five questions ask [y/N], only y
+going on: deleting the Claude token's file or a machine, the account that counts as yours, going
+on with a token after a warning, and setting a new limit on comments. Nothing else is deleted;
+after a stop, run the same command again and it goes on.
 
-  werkstatt init --help, create --help, add --help, disponent --help: what each does.
+  werkstatt COMMAND --help: what each does (KIND: claude, github or project, in disponent --help).
   werkstatt --version: the commit it runs from, its date, and whether it is a release.
 First: werkstatt init
 """
@@ -200,6 +200,10 @@ class NoLogin(Stop):
     """gh has no login to act with."""
 
 
+class InputEnded(Stop):
+    """The end of the input at a question: werkstatt tokens stops there, not only for the one token."""
+
+
 def shown(text, limit=300):
     """Text from GitHub, a machine or a file, as printable ASCII on one line."""
     text = "".join(c if " " <= c <= "~" else "?" for c in str(text))
@@ -233,7 +237,7 @@ def paths():
 def read_line():
     line = sys.stdin.readline()
     if line == "":
-        raise Stop("The input ended.")
+        raise InputEnded("The input ended.")
     return line.rstrip("\r\n")
 
 
@@ -512,11 +516,8 @@ def gh_api(who, path, method="GET", fields=(), token=None):
     finally:
         if scratch:
             shutil.rmtree(scratch, ignore_errors=True)
-    out = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
-    head, _, body = out.replace("\r\n", "\n").partition("\n\n")
-    first = head.split("\n", 1)[0]
-    m = re.match(r"HTTP/\S+ ([0-9]{3})", first)
-    if not m:
+    answer = answer_of(proc.stdout)
+    if answer is None:
         err = shown(proc.stderr.decode("utf-8", "replace"))
         if proc.returncode == 4:  # gh help exit-codes: "an authentication issue"; gh 2.46.0 without a login
             raise NoLogin(err)
@@ -524,6 +525,17 @@ def gh_api(who, path, method="GET", fields=(), token=None):
             f"gh api {path} ({'as the bot' if who == 'bot' else 'as you' if who == 'principal' else 'with the pasted token'}) "
             f"failed: {err or 'no answer'}"
         )
+    return answer
+
+
+def answer_of(stdout):
+    """(status, headers, body) of what gh api -i printed, or None when it printed no answer of GitHub's."""
+    out = stdout[:MAX_OUTPUT].decode("utf-8", "replace")
+    head, _, body = out.replace("\r\n", "\n").partition("\n\n")
+    first = head.split("\n", 1)[0]
+    m = re.match(r"HTTP/\S+ ([0-9]{3})", first)
+    if not m:
+        return None
     headers = {}
     for line in head.split("\n")[1:]:
         k, _, v = line.partition(":")
@@ -1064,6 +1076,7 @@ def init(argv):
         )
     os.makedirs(p["dir"], mode=0o700, exist_ok=True)
     write_bot_token(token)
+    record_end_of("administrative", token)  # for werkstatt tokens (uellue-bot/werkstatt#76)
     write_file(
         p["site"],
         "# Werkstatt's settings, written by werkstatt init; read as text, no secret.\n"
@@ -2005,6 +2018,7 @@ class Create:
         self.made = True
         self.token_pasted = False
         self.exists.append(f"the token in {self.name}")
+        record_end(f"machine:{self.name}", self.token_end)  # for werkstatt tokens (uellue-bot/werkstatt#76)
         say(
             f"[token-in] The token is in gh's store in {self.name}; the machine's later snapshots hold it. If it "
             f"leaks, the bot deletes it at {TOKENS_PAGE}."
@@ -2720,6 +2734,8 @@ def disponent_token(kind):
         enter=not there,
     )
     write_disponent_token(kind, token)
+    if kind != "claude":  # for werkstatt tokens (uellue-bot/werkstatt#76)
+        record_end_of(f"disponent-{kind}", token)
     say(
         f"[write] The token is in {path}. It reaches the Disponent at its next start: werkstatt disponent start "
         "(after werkstatt disponent stop if it runs)."
@@ -2969,6 +2985,366 @@ def disponent(argv):
     return 2
 
 
+# --- tokens ---------------------------------------------------------------------------------------
+
+HELP_TOKENS = """werkstatt tokens [-n NAME]
+
+Checks every token Werkstatt keeps or put in, one line each: the administrative token
+(~/.config/werkstatt/bot-token), the Disponent's tokens (~/.config/werkstatt/disponent/), and per
+agent machine its GitHub token, which only the machine holds: the machine's gh asks GitHub
+(devvm -n NAME ssh), so the answer is the machine's word, and a machine that does not run is not
+checked. With -n NAME, only that machine. A GitHub token is said to work (with its end date and
+the days left), to end within 7 days, to have EXPIRED (its end date passed: replace it), or to be
+refused before its end date, flagged WARNING: revoked, perhaps because it leaked. The end dates
+come from GitHub; werkstatt records each one it sees in ~/.config/werkstatt/token-ends (no
+secret), which tells an expired token from a revoked one. The Claude tokens are not checked: a
+check would use them.
+
+In a terminal it then offers, for each host token that does not work or ends soon,
+[replace bot-token|disponent-github|disponent-project] [Y/n], with the steps of werkstatt init or
+werkstatt disponent token; and for each agent machine [machine NAME]: r replaces its GitHub token
+(the link and the checks of create's [token], then [token-in]), d deletes the machine
+([destroy NAME] [y/N]: devvm -n NAME destroy, its disk and snapshots with everything not pushed),
+Enter leaves it. Without a terminal it lists only.
+
+Exit status: 0, or 1 when a GitHub token is left expired, refused, missing or not the bot's; 2 wrong
+usage. The end of the input at a question stops the command.
+"""
+TOKEN_ENDS = "token-ends"
+EXPIRATION = "github-authentication-token-expiration"
+# GitHub's form of the header, such as 2027-01-14 12:00:00 UTC ("Troubleshooting the REST API")
+END_FORM = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?: UTC)?")
+WARN_DAYS = 7
+# States after which the token needs an act: the exit status is 1 while one is left
+TO_ACT = ("expired", "revoked", "missing", "other")
+
+
+def token_ends_path():
+    return os.path.join(config_dir(), TOKEN_ENDS)
+
+
+def read_token_ends():
+    """{key: end date, or "none"} of token-ends; a key is administrative, disponent-github,
+    disponent-project or machine:NAME. A missing file, a link or a line in another form counts as none."""
+    path = token_ends_path()
+    ends = {}
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return ends
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as f:
+        for line in f.read(MAX_OUTPUT).splitlines():
+            key, _, end = line.strip().partition(" ")
+            if key and not key.startswith("#") and (end == "none" or valid_end(end)):
+                ends[key] = end
+    return ends
+
+
+def valid_end(end):
+    """Whether end is a date in GitHub's form that is a real date: the machine's answer is data, and a
+    date such as month 13 would stop every later run (review of the branch, finding 1)."""
+    return bool(end) and END_FORM.fullmatch(end) is not None and days_left(end) is not None
+
+
+def record_end(key, end):
+    """Records the end date GitHub named for the token of key ("none": it named none), so that a token
+    refused later can be told expired or revoked (uellue-bot/werkstatt#76)."""
+    end = end if valid_end(end) else "none"
+    ends = read_token_ends()
+    if ends.get(key) == end or os.path.islink(config_dir()):  # never written through a link
+        return
+    ends[key] = end
+    try:
+        os.makedirs(config_dir(), mode=0o700, exist_ok=True)
+        write_file(
+            token_ends_path(),
+            "# The end dates GitHub named for Werkstatt's tokens, written by werkstatt; no secret.\n"
+            + "".join(f"{k} {v}\n" for k, v in sorted(ends.items())),
+        )
+    except OSError as e:
+        say(f"The end date could not be recorded in {token_ends_path()}: {shown(e.strerror)}.")
+
+
+def record_end_of(key, token):
+    """Asks GitHub for the end date of a token just taken and records it; a failure records nothing."""
+    try:
+        status, headers, _ = gh_api("token", "user", token=token)
+    except Stop:
+        return
+    if status == 200:
+        record_end(key, headers.get(EXPIRATION))
+
+
+def days_left(end):
+    """Whole days from now to the end date (negative once it passed), or None for another form."""
+    try:
+        when = datetime.datetime.strptime(end[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return int((when - now).total_seconds() // 86400)
+
+
+def recorded_words(end):
+    if not end:
+        return ""
+    if end == "none":
+        return " (recorded: no end date)"
+    left = days_left(end)
+    return f" (recorded end date {end}, {'passed' if left < 0 else f'{left} days left'})"
+
+
+def github_state(key, answer, bot_id, failure=None):
+    """(state, words) of a GitHub token from GitHub's answer (status, headers, data) to GET user with it,
+    or, without one, from failure, why it could not be asked. A working token's end date is recorded. GitHub
+    answers 401 to an expired and to a revoked token alike, so the recorded end date tells them apart."""
+    recorded = read_token_ends().get(key)
+    if answer is None:
+        return "unknown", f"not checked: {failure}{recorded_words(recorded)}"
+    status, headers, data = answer
+    if status == 200 and account_number(data) == bot_id:
+        end = headers.get(EXPIRATION)
+        record_end(key, end)
+        left = days_left(end) if valid_end(end) else None
+        if left is None:
+            return "works", "works, no end date"
+        if left < WARN_DAYS:
+            return "soon", f"works, ends {end}, {left} days left: it ends within {WARN_DAYS} days; replace it"
+        return "works", f"works, ends {end}, {left} days left"
+    if status == 200:
+        return "other", (
+            f"WARNING: a token of account number {shown(account_number(data))}, not the bot's; replace it"
+        )
+    if status == 401:
+        if recorded == "none":
+            return "revoked", "WARNING: revoked: GitHub refuses it, and it had no end date"
+        if recorded and days_left(recorded) < 0:
+            return "expired", f"EXPIRED on {recorded}: replace it"
+        if recorded:
+            return "revoked", f"WARNING: revoked: GitHub refuses it before its end date {recorded}"
+        return "revoked", "WARNING: GitHub refuses it: revoked, or ended (no end date recorded)"
+    return "unknown", (
+        f"not checked: GitHub answered {status} {shown(message_of(data))}{recorded_words(recorded)}"
+    )
+
+
+def host_token_state(key, read, bot_id):
+    """(state, words) of a token kept on the workstation: read() gives it, or stops with the reason."""
+    try:
+        token = read()
+    except Stop as e:  # a file that is gone or unfit: to replace (review of the branch, finding 4)
+        return "missing", f"not kept: {shown(e)}"
+    try:
+        answer = gh_api("token", "user", token=token)
+    except Stop as e:
+        return github_state(key, None, bot_id, shown(e))
+    return github_state(key, answer, bot_id)
+
+
+def machine_token_state(name, bot_id):
+    """(state, words) of the machine's GitHub token, asked by the machine's own gh: the token stays in the
+    machine, and its answer is the machine's word, read as data."""
+    key = f"machine:{name}"
+    try:  # a machine that hangs is said, and the next one follows (review of the branch, finding 2)
+        proc = devvm(
+            ["-n", name, "ssh", "gh api --hostname github.com -i user"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=API_TIMEOUT * 2,
+        )
+    except Stop as e:
+        return github_state(key, None, bot_id, shown(e))
+    answer = answer_of(proc.stdout)
+    if answer is not None:
+        state, words = github_state(key, answer, bot_id)
+        return state, words + " (as the machine reports it)"
+    if proc.returncode == 4:  # gh without a login (gh help exit-codes)
+        return "missing", f"no GitHub token in {name}: its gh is not logged in"
+    said = [line for line in proc.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
+    failure = shown(said[-1]) if said else f"devvm -n {name} ssh ended with status {proc.returncode}"
+    return github_state(key, None, bot_id, failure)
+
+
+def agent_machine(settings, name):
+    """An Add for the machine of devvm's that Werkstatt's enrolment enrolled, or None."""
+    c = Add(settings)
+    c.name, c.added, c.claude_token, c.source = name, [], None, ""
+    found = c.machine_status()
+    if found is None or found[2] is None or found[2][0] != "enrolment/enrol":
+        return None
+    return c
+
+
+def agent_machines(settings):
+    """The agent machines devvm ls -a lists and Werkstatt enrolled, in devvm's order."""
+    proc = devvm(["ls", "-a"], stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+    if proc.returncode != 0:
+        said = proc.stderr[:MAX_OUTPUT].decode("utf-8", "replace").strip().splitlines()
+        raise Stop(f"devvm ls -a failed: {shown(said[-1] if said else proc.returncode)}")
+    names = []
+    for line in proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()[1:]:
+        m = re.match(r"[ *] (\S+)", line)  # a row: its mark, then the name
+        if m and VM_NAME.fullmatch(m.group(1)):
+            names.append(m.group(1))
+    machines = []
+    for n in names:
+        try:
+            c = agent_machine(settings, n)
+        except Stop as e:  # devvm status hung: said, and the next machine follows
+            say(f"{n}: not checked, devvm -n {n} status failed: {shown(e)}")
+            continue
+        if c is not None:
+            machines.append(c)
+    return machines
+
+
+def replace_administrative(settings):
+    """A new administrative token, taken as init takes it, and only when it is the bot's."""
+    global BOT_TOKEN
+    token, bot, _ = admin_token(principal_account(), None)
+    if str(bot["id"]) != settings["WERKSTATT_BOT_ID"]:
+        say(
+            f"[bot-token] This is a token of {shown(bot.get('login'))}, not of the bot of site.env "
+            f"({settings['WERKSTATT_BOT_LOGIN']}); it was not kept. To change the bot: werkstatt init."
+        )
+        return False
+    write_bot_token(token)
+    BOT_TOKEN = token
+    record_end_of("administrative", token)
+    say(f"[bot-token] The new token is in {paths()['token']}.")
+    return True
+
+
+def replace_machine_token(c):
+    """A new GitHub token for the machine, as create's [token] and [token-in] make and send it."""
+    primary, listed = c.read_machine()
+    c.repos = [Repo(primary, primary=True)] + [Repo(u) for u in listed]
+    for r in c.repos:
+        c.look_up(r)
+    c.paste_token()
+    c.step_token_in()
+    say(
+        f"[token-in] If the old token still works, the bot deletes it at {TOKENS_PAGE} (the one named {c.name}). "
+        f"The pushes that check the new one's grant: devvm -n {c.name} ssh werkstatt-done"
+    )
+    return True
+
+
+def destroy_machine(name):
+    if not yes(
+        f"destroy {name}",
+        f"Delete the agent machine {name} with devvm -n {name} destroy: its disk and snapshots, with everything "
+        "in it that is not pushed?",
+    ):
+        say(f"[destroy {name}] {name} stays.")
+        return False
+    proc = devvm(
+        # No time limit: a destroy cut short leaves the machine half removed (review of the branch, finding 3)
+        ["-n", name, "destroy", "-y"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+    )
+    for line in (proc.stdout + proc.stderr)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+        say(shown(line))
+    if proc.returncode != 0:
+        raise Stop(
+            f"devvm destroy ended with status {proc.returncode}; to finish it: devvm -n {name} destroy."
+        )
+    say(
+        f"[destroy {name}] {name} is deleted. What stays: its forks on GitHub and {paths()['dir']}/machines/"
+        f"{name}.params; the bot deletes its GitHub token at {TOKENS_PAGE} (the one named {name})."
+    )
+    return True
+
+
+def tokens(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_TOKENS, end="")
+        return 0
+    given = parse("tokens", argv, ("-n",))
+    if given is None:
+        return 2
+    if len(given["-n"]) > 1 or given["-n"] and not VM_NAME.fullmatch(given["-n"][0]):
+        print("werkstatt tokens takes -n NAME at most once, the name of an agent machine.", file=sys.stderr)
+        return 2
+    settings = settings_checked()
+    bot_id = int(settings["WERKSTATT_BOT_ID"])
+    items = []  # (state, kind, what): kind host or machine, what the key or the machine
+    if given["-n"]:
+        c = agent_machine(settings, given["-n"][0])
+        if c is None:
+            raise Stop(
+                f"No agent machine {given['-n'][0]}: devvm knows none of that name, or Werkstatt did not "
+                "enrol it (devvm ls)."
+            )
+        machines = [c]
+    else:
+        machines = agent_machines(settings)
+        state, words = host_token_state("administrative", read_bot_token, bot_id)
+        say(f"The administrative token ({paths()['token']}): {words}")
+        items.append((state, "host", "bot-token"))
+        for kind, label in (("github", "GitHub token"), ("project", "board token")):
+            path = disponent_token_path(kind)
+            if os.path.lexists(path):
+                state, words = host_token_state(
+                    f"disponent-{kind}", lambda kind=kind: read_disponent_token(kind), bot_id
+                )
+                say(f"The Disponent's {label} ({path}): {words}")
+                items.append((state, "host", f"disponent-{kind}"))
+        if os.path.lexists(disponent_token_path("claude")):
+            say(
+                f"The Disponent's Claude token ({disponent_token_path('claude')}): not checked, a check would use "
+                "it; werkstatt disponent status shows an authentication error. To replace it: werkstatt disponent "
+                "token claude"
+            )
+    for c in machines:
+        state, words = machine_token_state(c.name, bot_id)
+        say(f"{c.name}, GitHub token: {words}")
+        say(
+            f"{c.name}, Claude token: not checked, a check would use it. To replace it: devvm -n {c.name} "
+            "setup-dev --claude-token-file FILE"
+        )
+        items.append((state, "machine", c))
+    if not sys.stdin.isatty():
+        say(
+            "Without a terminal this is the list only; in a terminal, werkstatt tokens offers to replace a token "
+            "or to delete a machine."
+        )
+        return 1 if any(state in TO_ACT for state, _, _ in items) else 0
+    left = []
+    for state, kind, what in items:
+        try:
+            if kind == "host":
+                if state in ("works", "unknown") or not yes(
+                    f"replace {what}", "Replace this token?", enter=True
+                ):
+                    left.append(state)
+                elif what == "bot-token":
+                    left.append("works" if replace_administrative(settings) else state)
+                else:
+                    disponent_token(what.split("-", 1)[1])
+                    left.append("works")
+                continue
+            answer = ask(
+                f"machine {what.name}",
+                "r replaces its GitHub token, d deletes the machine, Enter leaves it",
+                None,
+                lambda v: None if v in ("", "r", "d") else "r, d or Enter",
+            )
+            if answer == "r":
+                left.append("works" if replace_machine_token(what) else state)
+            elif answer == "d":
+                left.append("works" if destroy_machine(what.name) else state)
+            else:
+                left.append(state)
+        except InputEnded:
+            raise
+        except Stop as e:
+            say(f"{e} Going on with the next token.")
+            left.append(state)
+    return 1 if any(state in TO_ACT for state in left) else 0
+
+
 def version():
     """werkstatt --version (uellue-bot/werkstatt#34): the commit of the clone the command runs from, its date,
     and whether it is a release as werkstatt-update --status judges it (HEAD the tip of stable of origin or an
@@ -3032,6 +3408,8 @@ def main(argv):
             return add(argv[1:])
         if argv[0] == "disponent":
             return disponent(argv[1:])
+        if argv[0] == "tokens":
+            return tokens(argv[1:])
         if argv[0] == "project-token":  # gone with the change disponent, decision 8
             print(
                 "werkstatt project-token is gone: agent machines hold no token for the board any more; the "
@@ -3046,7 +3424,7 @@ def main(argv):
         print("\nInterrupted.", file=sys.stderr)
         return 130
     print(
-        f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create, add and disponent (werkstatt --help)",
+        f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create, add, tokens and disponent (werkstatt --help)",
         file=sys.stderr,
     )
     return 2
