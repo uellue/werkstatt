@@ -1,0 +1,44 @@
+# The checks pre-commit runs: on the staged files before each commit (.githooks/pre-commit), and on
+# every tracked file as the first part of ./check.sh. Change pre-commit, openspec/changes/pre-commit/.
+# Each hook repository is pinned to a commit, with its tag as comment (as pre-commit autoupdate --freeze
+# writes), so that a moved tag cannot change the code that runs. gitleaks and shellcheck are the
+# installed programs (enrolment/installs; CI installs the same), not downloaded by pre-commit.
+# design/record/ is a frozen record (design/README.md): its files are kept as they were written.
+exclude: ^design/record/
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+  - repo: local
+    hooks:
+      # Not check-ast of pre-commit-hooks: tools/check_compile.py also refuses syntax newer than Python 3.9,
+      # the oldest Python of the supported families (change distros).
+      - id: check-compile
+        name: every tracked Python file compiles (tools/check_compile.py)
+        entry: python3 -I tools/check_compile.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        files: \.sh$
+      # Secrets with a known shape: the staged changes (at a commit), then every commit of the branch
+      # checked out (so that ./check.sh, and the pre-push hook through it, see what a push publishes).
+      # --redact keeps the value out of the output. Known harmless matches: .gitleaks.toml.
+      - id: gitleaks
+        name: gitleaks (the staged changes and the history of HEAD)
+        entry: >-
+          sh -c 'gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn
+          && gitleaks git --log-opts=HEAD --redact --verbose --no-banner --log-level warn'
+        language: system
+        pass_filenames: false
+        always_run: true

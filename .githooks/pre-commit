@@ -1,0 +1,10 @@
+#!/bin/sh
+# Before a commit: the checks of .pre-commit-config.yaml on the staged files (pre-commit run).
+# Active in a checkout after: git config core.hooksPath .githooks (pre-commit install refuses to work beside
+# core.hooksPath, so this hook calls pre-commit itself). The override is a person's decision: git commit --no-verify.
+if ! command -v pre-commit >/dev/null 2>&1; then
+    echo "pre-commit hook: pre-commit is not installed, so the commit is not checked and not made. Install it" \
+         "(pipx install pre-commit; in an agent machine the enrolment installs it, enrolment/installs) and commit again." >&2
+    exit 1
+fi
+exec pre-commit run --hook-stage pre-commit

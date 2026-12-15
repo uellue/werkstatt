@@ -1,0 +1,16 @@
+# gitleaks (run by pre-commit, .pre-commit-config.yaml): its default rules, and the matches known to be
+# harmless, each by its line (change pre-commit). A new harmless match: add its line here, as narrow as
+# these, or end the line with a comment gitleaks:allow.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Not secrets: a variable named token, a file named in a source line"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = [
+    # bin/werkstatt hands gh the token it holds in a variable named token
+    '''GH_TOKEN=token, ''',
+    # design/record/debriefs/synthesis/01-index.md, line 410: a file name after "Source:"
+    '''forbids email as authenticator\.\. Source: fmea-indep-''',
+]
