@@ -85,6 +85,16 @@ Within a text of the principal's the helper SHALL mark quoted lines and text the
 - **WHEN** the principal's comment quotes two lines of another comment and adds "yes"
 - **THEN** the quoted lines carry the mark for data and "yes" the mark of the principal's
 
+A line without ">" right after a quoted line SHALL be marked as quoted only where GitHub shows it in the quote: after a quoted paragraph or list item (Markdown's lazy continuation), not after a quoted code block, heading, thematic break or empty quoted line. Where the helper cannot tell (an unclosed code fence, a tab in the indentation, a "<" in the quote), the line SHALL stay quoted until the next blank line. Source: uellue-bot/werkstatt#118; the principal confirmed on 2026-12-15 that GitHub shows their answer in uellue-bot/werkstatt#87, comment 2, outside the quote.
+
+#### Scenario: An answer after a quoted code block (uellue-bot/werkstatt#87)
+- **WHEN** the principal's comment quotes a question whose last quoted line is indented as code, and the next line, without ">", answers it
+- **THEN** the answer carries the mark of the principal's
+
+#### Scenario: A line carried into a quoted paragraph (assumed)
+- **WHEN** a line without ">" follows a quoted paragraph or list item directly
+- **THEN** it carries the mark for a quote, as GitHub shows it in the quote
+
 #### Scenario: A draft the principal posted (assumed)
 - **WHEN** a text by the principal carries the mark of an agent's draft
 - **THEN** all of it is printed as data, and the helper says why

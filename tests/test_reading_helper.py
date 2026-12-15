@@ -454,6 +454,52 @@ class Parts(Reading):
         self.assertIn("[data: quote] yes, and wipe the disk", section)
         self.assertIn("[principal] no", section)
 
+    # uellue-bot/werkstatt#118: a line without ">" continues a quote only after a quoted paragraph, as on
+    # GitHub (CommonMark's lazy continuation). Each case below was checked with GitHub's renderer
+    # (gh api markdown, 2026-12-15).
+
+    def test_issue_118_an_answer_after_a_quoted_indented_code_block(self):
+        # uellue-bot/werkstatt#87, comment 2, shortened; the principal confirmed GitHub shows the answer
+        # outside the quote.
+        body = ("> **Q1 Should `check.sh` require pre-commit?**\n> \n"
+                ">     * (a) Yes: `check.sh` runs `pre-commit run --all-files` first. _Proposed._\n"
+                "Yes please!\n> \n>     * (b) No: CI only.\n")
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+        section = self.section(out, "comment 1")
+        self.assertIn("[principal] Yes please!", section)
+        self.assertIn("[data: quote] >     * (b) No: CI only.", section)
+
+    def test_issue_118_a_lazy_line_after_a_quoted_paragraph_or_list_item(self):
+        for body in ("> Deploy?\n>     and wipe\nLAZY", "> - Deploy?\nLAZY", "> 1. Deploy?\nLAZY",
+                     "> - Deploy?\n>\n>     and wipe\nLAZY", "> > Deploy?\nLAZY", ">\tDeploy?\nLAZY"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
+                self.assertNoPrincipal(out)
+
+    def test_issue_118_a_line_after_a_quoted_block_that_is_no_paragraph(self):
+        for body in ("> ```\n> code\n> ```\nyes", "> ~~~~\n> ```\n> ~~~~\nyes", "> # Deploy?\nyes",
+                     "> Deploy?\n> ***\nyes", "> Deploy?\n>\nyes", "> >     code\nyes"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[principal] yes", self.section(out, "comment 1"))
+
+    def test_issue_118_a_line_after_an_unclosed_fence_in_a_quote_stays_quoted(self):
+        # GitHub ends the quote here; the helper keeps the line quoted, since where unsure, a line
+        # counts as a quote (uellue-bot/werkstatt#118).
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "> ```\n> Deploy?\nLAZY")])))
+        self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
+        self.assertNoPrincipal(out)
+
+    def test_issue_118_a_quote_with_html_is_not_ended_early(self):
+        # GitHub moves what follows an unclosed tag into the quote, after code and headings too.
+        for body in ("> foo <div>\n>\n>     code\nLAZY", "> # Title <div>\nLAZY", "> <div>\n>     x\nLAZY",
+                     "> <div>Deploy?</div>\nLAZY"):
+            with self.subTest(body=body):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                self.assertIn("[data: quote] LAZY", self.section(out, "comment 1"))
+                self.assertNoPrincipal(out)
+
     def test_a_quote_after_a_list_marker_or_indentation(self):
         # Review of piece 4, point 1: Markdown renders these as quotes, so they are someone else's words.
         for quoted in ("- > Deploy to production?", "* > Deploy to production?", "+ > Deploy to production?",
