@@ -82,6 +82,7 @@ listed; the thread is printed all the same.
 """
 import datetime
 import hashlib
+import html.parser
 import http.client
 import json
 import os
@@ -137,7 +138,8 @@ class Failed(Exception):
 ACTOR = "__typename login ... on User { databaseId } ... on Bot { databaseId } ... on Mannequin { databaseId }"
 EDITS = ("totalCount pageInfo { hasNextPage endCursor } nodes { editedAt deletedAt "
          f"editor {{ {ACTOR} }} deletedBy {{ {ACTOR} }} }}")
-TEXT = (f"id createdAt lastEditedAt includesCreatedEdit createdViaEmail body author {{ {ACTOR} }} editor {{ {ACTOR} }} "
+TEXT = (f"id createdAt lastEditedAt includesCreatedEdit createdViaEmail body bodyHTML author {{ {ACTOR} }} "
+        f"editor {{ {ACTOR} }} "
         f"userContentEdits(first: {PAGE}) {{ {EDITS} }}")
 MINIMIZED = "isMinimized minimizedReason"
 # totalCount of the timeline counts every kind of event; filteredCount counts the kinds asked for.
@@ -793,6 +795,86 @@ def marked_lines(body, standing):
     return out, hidden_count
 
 
+# The cross-check of the quote marks against GitHub's own rendering of a text, bodyHTML (the principal's
+# item 158, 2026-12-15). A line of the principal's whose words GitHub shows in a <blockquote> becomes a
+# quote; one of fewer than SHORT_LINE words that GitHub also shows outside every quote keeps the verdict of
+# the Markdown rules, so that the principal's "yes" stays theirs beside a quoted "yes". It only adds quote
+# marks.
+SHORT_LINE = 4
+WORDS = re.compile(r"[^\W_]+")
+NO_RENDERING = ("    quote marks by the Markdown rules alone: GitHub's rendering of this text is missing or "
+                "unreadable")
+
+
+# What of a line GitHub shows as text: no image, a link's text without its target, no tag.
+NOT_SHOWN = ((re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""), (re.compile(r"\[([^\]]*)\]\([^)]*\)"), r"\1"),
+             (re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>"), " "))
+
+
+def words(text):
+    return WORDS.findall(text.casefold())
+
+
+def shown_words(line):
+    for pattern, replacement in NOT_SHOWN:
+        line = pattern.sub(replacement, line)
+    return words(line)
+
+
+class Rendering(html.parser.HTMLParser):
+    """The words of a rendering, inside a <blockquote> at any depth and outside every one; character
+    references decoded, comments left out, every tag a word boundary."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.parts = {True: [], False: []}
+
+    def handle_starttag(self, tag, attrs):
+        self.depth += tag == "blockquote"
+        self.boundary()
+
+    def handle_endtag(self, tag):
+        self.depth -= tag == "blockquote" and self.depth > 0
+        self.boundary()
+
+    def handle_data(self, data):
+        self.parts[self.depth > 0].append(data)
+
+    def boundary(self):
+        for part in self.parts.values():
+            part.append(" ")
+
+    def runs(self):
+        return tuple(" " + " ".join(words("".join(self.parts[q]))) + " " for q in (True, False))
+
+
+def text_lines(raw, standing):
+    """(lines, hidden count, note or None) of a text: marked_lines, and in a text of the principal's the
+    cross-check against bodyHTML, or the note that it could not be made."""
+    lines, hidden = marked_lines(raw.get("body") or "", standing)
+    if standing != "principal":
+        return lines, hidden, None
+    rendering = raw.get("bodyHTML")
+    try:
+        if not isinstance(rendering, str):
+            raise ValueError("no rendering")
+        parser = Rendering()
+        parser.feed(rendering)
+        parser.close()
+        quoted, unquoted = parser.runs()
+    except (ValueError, AssertionError):    # the Markdown rules stand alone
+        return lines, hidden, NO_RENDERING
+    checked = []
+    for mark, line in lines:
+        run = " " + " ".join(shown_words(line)) + " "
+        if mark == MARK_PRINCIPAL and run.strip() and run in quoted and \
+                (run not in unquoted or len(run.split()) >= SHORT_LINE):
+            mark = MARK_QUOTE
+        checked.append((mark, line))
+    return checked, hidden, None
+
+
 def wrapped(mark, line):
     text = escaped(line)
     if len(text) <= MAX_LINE:
@@ -885,7 +967,9 @@ def render(owner, name, number, viewer, thread, accounts, accounts_note, top, ti
             continue
         if t.standing == "draft":
             out.append("    printed as data, because " + "; ".join(t.why) + ".")
-        lines, hidden = marked_lines(raw.get("body") or "", "principal" if t.standing == "principal" else "data")
+        lines, hidden, note = text_lines(raw, "principal" if t.standing == "principal" else "data")
+        if note:
+            out.append(note)
         if hidden:
             hidden_where.append(f"{t.kind} ({hidden})")
         if not lines:
@@ -1155,7 +1239,7 @@ def fetch_attachments(owner, name, number, texts, get, base):
         if t.standing == "doubtful":
             others |= set(addresses(body))
             continue
-        lines, _ = marked_lines(body, "principal" if t.standing == "principal" else "data")
+        lines, _, _ = text_lines(t.raw, "principal" if t.standing == "principal" else "data")
         theirs, elsewhere = principals_targets(lines)
         targets |= theirs
         others |= elsewhere

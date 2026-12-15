@@ -85,6 +85,8 @@ A line without ">" right after a quoted line SHALL be marked as quoted only wher
 
 An element that GitHub's HTML parser does not close at the end of a quote (applet, marquee, object, select, table, template, and MathML and SVG, which hold such elements), opened in a quote and not closed in it, SHALL make every later line of the text quoted, past blank lines, as GitHub shows them in the quote; so SHALL a quote, or a `<blockquote>` element, that ends within a tag, a processing instruction (`<?`), a declaration (`<!`) or a quoted attribute value. A closing tag, of such an element or of `<blockquote>`, SHALL count only on a quoted line, or a line of a `<blockquote>` element, that holds no code, no backslash, no Markdown link (`[`, `]`) and no other markup than plain tags, and only until a line in the quote ends within a tag or holds a backtick or `[`, or, with such an element open, the quote may have ended (a line in it without ">", or a quoted line with fewer ">" than the quote held). What stops closing tags from counting SHALL hold until the end of the quote; an element left open there holds to the end of the text. A quote SHALL be recognised also after a footnote label (`[^1]: > …`). An opening tag, a quote or a `<blockquote>` that the helper shows as hidden SHALL count, since GitHub may not take it for a comment. Source: uellue-bot/werkstatt#119; the principal's answer there on 2026-12-15 ("Yes, go with your lean here!").
 
+The helper SHALL ask GitHub for its rendering of each text (`bodyHTML`) and check the quote marks of a text of the principal's against it: a line marked as the principal's whose words (letters and digits, case folded; of a link its text, without images and tags) GitHub shows as a contiguous run inside a `<blockquote>` SHALL be marked as a quote, unless the line has fewer than four words and GitHub shows the same run also outside every quote. The check SHALL only add quote marks; a line without words keeps its mark. Without a rendering it can read, the helper SHALL mark the text by the rules above alone and say so on a line of its own under the text's header. Source: the principal's item 158 of 2026-12-15 ("I like bodyHTML as a cross check, let's include it if it is not too expensive").
+
 #### Scenario: A quote in the principal's comment (assumed)
 - **WHEN** the principal's comment quotes two lines of another comment and adds "yes"
 - **THEN** the quoted lines carry the mark for data and "yes" the mark of the principal's
@@ -100,6 +102,10 @@ An element that GitHub's HTML parser does not close at the end of a quote (apple
 #### Scenario: A line separator after a quoted heading (assumed)
 - **WHEN** a quoted heading is followed, on the same line for GitHub, by a line separator or a form feed and more text
 - **THEN** the text after it carries the mark for a quote, as does a line without ">" after it
+
+#### Scenario: A line GitHub shows in a quote (item 158)
+- **WHEN** a line of the principal's comment passes the Markdown rules as theirs, and GitHub's rendering of the comment shows its words only inside a quote
+- **THEN** the line carries the mark for a quote; the principal's "Yes please!" under a quoted question stays theirs, also when the quote holds a "Yes please!" too
 
 #### Scenario: An unclosed table in a quote (uellue-bot/werkstatt#119)
 - **WHEN** the principal's comment quotes `<table>` without its closing tag, and after a blank line answers "yes"

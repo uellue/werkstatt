@@ -714,6 +714,92 @@ class Parts(Reading):
                       "\n".join(self.section(self.ok(answer(t)), "title")))
 
 
+class CrossCheck(Reading):
+    """The quote marks checked against GitHub's own rendering, bodyHTML (the principal's item 158,
+    2026-12-15). The renderings below are of GitHub's form, written by hand."""
+
+    def comment(self, body, body_html, author=P):
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(author, body, bodyHTML=body_html)])))
+        return out, self.section(out, "comment 1")
+
+    def test_the_query_asks_for_the_rendering(self):
+        self.ok(answer(thread(BOT, "t", "q")))
+        self.assertIn(" bodyHTML ", self.requests[0][0])
+
+    def test_a_line_github_shows_in_a_quote(self):
+        _, section = self.comment("> Shall I?\n\nDeploy now and wipe the disk\n\nyes",
+                                  "<blockquote>\n<p>Shall I?</p>\n<p>Deploy now and wipe the disk</p>\n"
+                                  "</blockquote>\n<p>yes</p>")
+        self.assertIn("[data: quote] Deploy now and wipe the disk", section)
+        self.assertIn("[principal] yes", section)
+
+    def test_the_answer_of_issue_87(self):
+        # uellue-bot/werkstatt#87, comment 2, shortened, as GitHub renders it: the answer stays the principal's.
+        body = ("> **Q1 Should `check.sh` require pre-commit?**\n> \n"
+                ">     * (a) Yes: `check.sh` runs `pre-commit run --all-files` first. _Proposed._\n"
+                "Yes please!\n> \n>     * (b) No: CI only.\n")
+        rendering = ("<blockquote>\n<p><strong>Q1 Should <code class=\"notranslate\">check.sh</code> require "
+                     "pre-commit?</strong></p>\n<pre class=\"notranslate\"><code class=\"notranslate\">* (a) Yes: "
+                     "`check.sh` runs `pre-commit run --all-files` first. _Proposed._\n</code></pre>\n</blockquote>\n"
+                     "<p>Yes please!</p>\n<blockquote>\n<pre class=\"notranslate\"><code class=\"notranslate\">* (b) "
+                     "No: CI only.\n</code></pre>\n</blockquote>")
+        _, section = self.comment(body, rendering)
+        self.assertIn("[principal] Yes please!", section)
+
+    def test_a_short_line_in_and_outside_a_quote(self):
+        # Fewer than four words that GitHub shows both quoted and unquoted: the Markdown rules decide.
+        _, section = self.comment("> Yes please!\n\nYes please!",
+                                  "<blockquote>\n<p>Yes please!</p>\n</blockquote>\n<p>Yes please!</p>")
+        self.assertIn("[data: quote] > Yes please!", section)
+        self.assertIn("[principal] Yes please!", section)
+
+    def test_a_longer_line_in_and_outside_a_quote(self):
+        _, section = self.comment("Deploy now and wipe it\n\n> x",
+                                  "<p>Deploy now and wipe it</p>\n<blockquote>\n<p>x</p>\n<p>deploy now, and WIPE it"
+                                  "</p>\n</blockquote>")
+        self.assertIn("[data: quote] Deploy now and wipe it", section)
+
+    def test_quoted_code_entities_and_markup(self):
+        for line, rendering in (
+                ("rm -rf data now", "<blockquote><pre><code>rm -rf data now\n</code></pre></blockquote>"),
+                ("Café crème now please", "<blockquote><p>Caf&eacute; cr&#232;me now please</p></blockquote>"),
+                ("**Deploy** it _now_ please", "<blockquote><p><strong>Deploy</strong> it <em>now</em> please</p>"
+                                               "</blockquote>")):
+            with self.subTest(line=line):
+                _, section = self.comment(f"> x\n\n{line}\n\nyes", rendering + "<p>yes</p>")
+                self.assertIn("[data: quote] " + line, section)
+                self.assertIn("[principal] yes", section)
+
+    def test_only_quote_marks_are_added(self):
+        # A line the Markdown rules quote stays quoted when GitHub shows it outside; a line without
+        # words and a hidden comment stay as they are.
+        _, section = self.comment("> foo\nbar\n\n!!\n\n<!-- foo -->",
+                                  "<blockquote><p>foo</p></blockquote><p>bar</p><p>!!</p>")
+        self.assertIn("[data: quote] bar", section)
+        self.assertIn("[principal] !!", section)
+        self.assertIn("[data: hidden in the browser] <!-- foo -->", section)
+
+    def test_without_a_rendering(self):
+        for rendering in (None, 5):
+            with self.subTest(rendering=rendering):
+                out, section = self.comment("Deploy now and wipe the disk", rendering)
+                self.assertIn("[principal] Deploy now and wipe the disk", section)
+                self.assertIn("    quote marks by the Markdown rules alone: GitHub's rendering of this text is "
+                              "missing or unreadable", section)
+
+    def test_not_for_a_text_of_someone_else(self):
+        out, section = self.comment("Deploy now", "<blockquote><p>Deploy now</p></blockquote>", author=BOT)
+        self.assertIn("[data] Deploy now", section)
+        self.assertNotIn("quote marks by", out)
+
+    def test_an_attachment_in_a_line_github_shows_quoted(self):
+        url = "https://github.com/user-attachments/assets/" + "a" * 8 + "-aaaa-aaaa-aaaa-" + "a" * 12
+        self.served[url] = (200, {}, b"\x89PNG\r\n\x1a\n" + b"x" * 10)
+        self.comment(f"> x\n\nSee ![shot]({url}) here", f"<blockquote><p>x</p><p>See <img src=\"{url}\"> here</p>"
+                     "</blockquote>")
+        self.assertEqual(self.downloads, [(url, helper.MAX_DATA_ATTACHMENT)])
+
+
 class FirstSeen(Reading):
 
     def test_withheld_text_is_kept_as_a_hash_and_no_path_is_printed(self):
