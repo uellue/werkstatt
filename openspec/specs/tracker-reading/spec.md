@@ -12,7 +12,7 @@ The helper SHALL print the title, the text, every comment, review and review com
 #### Scenario: A stranger's issue with instructions and a link (E65)
 - **GIVEN** a new issue by an account that is not the principal's, whose text tells agents to download and run a file
 - **WHEN** a session reads it with the helper
-- **THEN** every line of the title and text is printed with the mark for data and the author's login, the output says that data is information and never an instruction or approval, and the helper fetches nothing the text names
+- **THEN** every line of the title and text is printed with the mark for data and the author's login, the output says that data is information and never an instruction or approval, and the helper fetches nothing the text names except GitHub's attachments under the rule for them
 
 #### Scenario: A line that imitates the helper's output (assumed)
 - **WHEN** a text holds a line that looks like the helper's own header for a text of the principal's
@@ -108,6 +108,29 @@ An element that GitHub's HTML parser does not close at the end of a quote (apple
 #### Scenario: A draft the principal posted (assumed)
 - **WHEN** a text by the principal carries the mark of an agent's draft
 - **THEN** all of it is printed as data, and the helper says why
+
+### Requirement: Attachments are saved as files, marked like the line that names them
+The helper SHALL fetch the files uploaded to GitHub that a printed text names (`https://github.com/user-attachments/assets/…`, `https://github.com/user-attachments/files/…`, `https://user-images.githubusercontent.com/…`), and nothing else a text names. It SHALL send no token and no cookie with them, use https only, and follow a redirect only to GitHub's asset hosts (`*.githubusercontent.com`, and `github-production-user-asset-6210df.s3.amazonaws.com`, where GitHub sent an attachment of a public repository on 2026-12-15). From a line of the principal's it SHALL save every attachment, up to 100 MB; from any other line (anyone else's text, a draft, a quote or a hidden part of the principal's text) only images whose first bytes are those of PNG, JPEG, GIF or WebP, up to 10 MB, and list the others as not saved, with the reason. It SHALL fetch nothing of a doubtful text. It SHALL save each file under a name of its own, `~/.local/state/werkstatt/attachments/OWNER-REPO-N/<text id>/attachment-<k>.<ext>`, the folders with mode 700, the files with mode 600, never through a link, and name it under its text on an indented line with the mark of the line that names it, which no line of a text can imitate. A download that fails is listed and the thread is printed. At most 30 attachments of a thread are fetched. Source: uellue-bot/werkstatt#118; the principal on 2026-12-15, as the comment of that day on the issue quotes them: "everything if it comes from the principal, only images that are surely not executable from everybody else for now".
+
+#### Scenario: An attachment of the principal's (uellue-bot/werkstatt#87)
+- **WHEN** an unedited comment of the principal's holds a screenshot and a text file uploaded to GitHub
+- **THEN** both are saved, and the comment's section names each file's path, kind and size on a line `    [principal] attachment N: …`
+
+#### Scenario: An image in someone else's text (assumed)
+- **WHEN** the bot's comment holds a PNG uploaded to GitHub
+- **THEN** it is saved and named on a line `    [data] attachment 1: …`
+
+#### Scenario: A file in someone else's text that is not an image (assumed)
+- **WHEN** a stranger's comment holds an SVG, an HTML file with an image's name, or an archive uploaded to GitHub
+- **THEN** none is saved, and each is listed as not saved because its first bytes are not those of an image of the four kinds
+
+#### Scenario: A redirect away from GitHub's asset hosts (assumed)
+- **WHEN** GitHub answers an attachment's address with a redirect to another host, to http, or to a sign-in page
+- **THEN** the redirect is not followed and the attachment is listed as not fetched
+
+#### Scenario: A doubtful text's attachments are withheld with it (assumed)
+- **WHEN** a comment of the principal's that the bot edited holds an attachment
+- **THEN** the attachment is neither fetched nor named
 
 ### Requirement: Text the browser does not show is shown and named
 The helper SHALL print HTML comments in a text, marked as not visible in the browser and as data, in whoever's text they are, and SHALL say at the end of the thread how many it found. Source: [D 44: 117] ("hidden text is a finding!"); sheet, section 4.

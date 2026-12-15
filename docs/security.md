@@ -19,7 +19,8 @@ The instruction text gives a text one of three standings: what you type at the t
 
 - **What:** prints an issue or pull request with every line marked: `[principal]` for your own text, `[data]` for everyone else's, the bot's included, quoted lines and text hidden from the browser set apart. Your account is known by number, not login. A text of yours that another account edited is withheld. It fails closed: when a request fails or a field is missing, it prints nothing of the thread.
 - **Where:** `enrolment/reading-helper/werkstatt-read`, placed by `enrolment/place.d/40-reading-helper`; the rules for the session in `enrolment/instructions.d/40-reading-helper.md`; details in [reading-helper.md](reading-helper.md); specification `tracker-reading`.
-- **Not covered:** a GitHub App posting with your account prints as yours; hidden text other than HTML comments is printed but not counted as hidden; the helper and its first-seen copies are in the machine, so a turned session can change them.
+- **Attachments:** it saves the files uploaded to GitHub that a text names: every one from your own lines, only PNG, JPEG, GIF and WebP images (by their first bytes, at most 10 MB) from anyone else's; without a token, and following redirects only to GitHub's asset hosts. What an image shows is data like its text (uellue-bot/werkstatt#118).
+- **Not covered:** a GitHub App posting with your account prints as yours; hidden text other than HTML comments is printed but not counted as hidden; the helper and its first-seen copies are in the machine, so a turned session can change them; an image someone else attached can hold text written for the agent, which the helper cannot mark line by line.
 - **Tested:** `tests/test_reading_helper.py` with recorded threads (`tests/reading-helper/`); `tests/vm/reading-helper-place.sh`.
 
 ### The reading guard (safeguard)
