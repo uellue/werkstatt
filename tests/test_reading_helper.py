@@ -559,8 +559,42 @@ class Parts(Reading):
         self.assertIn("[data: quote] LAZY", section)
         self.assertIn("[principal] foo ", section)
 
+    def test_second_review_lines_github_shows_in_a_quote(self):
+        # Second review of the quote fixes (uellue-bot/werkstatt#118, #119), H1 to H5, each checked with
+        # gh api markdown -f mode=gfm on 2026-12-15.
+        cases = {
+            "H1 MathML and SVG elements": (
+                "> <math><mi>x\n\nLAZY", "> <math><mo>+\n\nLAZY", "> <math><mn>1\n\nLAZY", "> <math><ms>s\n\nLAZY",
+                "> <math><mtext>t\n\nLAZY", "> <math><annotation-xml>a\n\nLAZY", "> <math display=block><mi>x\n\nLAZY",
+                "> <svg><foreignObject>f\n\nLAZY", "> <svg><foreignobject>a\n\nLAZY", "> <svg><desc>d\n\nLAZY",
+                "<blockquote>\n<math><mi>x\n</blockquote>\n\nLAZY"),
+            "H2 a quote ending within a tag": (
+                "> <?php\n\nLAZY", "> <?php\n\n?>\nLAZY", "> <?php\n\nfoo > bar\n\nLAZY", "> foo\n> <?php\n\nLAZY",
+                "> # h\n> <?php\n\nLAZY", "> <!DOCTYPE\n\nLAZY", "> <!DOCTYPE x\n\nLAZY", "> <!ELEMENT x\n\nLAZY",
+                "> <![CDATA[\n\nLAZY", "> <![CDATA[\n\n]]>\n\nLAZY", "> <![CDATA[ x ]]\n\nLAZY", "> <div\n\nLAZY",
+                "> <div x\n\n>\n\nLAZY", "> <div title='x\n\n'>\n\nLAZY", "> <div>\n> <a title='x\n\n'>\n\nLAZY",
+                "<blockquote>\n<?php\n</blockquote>\n\nLAZY"),
+            "H3 a </blockquote> that is no tag": (
+                "<blockquote>\n\n`</blockquote>`\n\nLAZY", "<blockquote>\n\n    </blockquote>\n\nLAZY",
+                "<blockquote>\n\n\\</blockquote>\n\nLAZY", "<blockquote>\n\n[x](</blockquote>)\n\nLAZY",
+                "<blockquote>\n\n![</blockquote>](u)\n\nLAZY", "<blockquote>\n\n```\n</blockquote>\n```\n\nLAZY",
+                "<blockquote>\n\n[a]: </blockquote>\n\nLAZY"),
+            "H4 a </table> in a link": (
+                "> <table>\n>\n> [x](</table>)\n\nLAZY", "> <table>\n>\n> [a]: </table>\n\nLAZY",
+                "> <table>\n>\n> [x](u '</table>')\n\nLAZY", "> <table>\n>\n> ![</table>](u)\n\nLAZY",
+                "> <table>\n>\n> [x](u\n> \"</table>\")\n\nLAZY", "> <table>\n>\n> [a]: u\n> \"</table>\"\n\nLAZY"),
+            "H5 a quote in a footnote": ("[^1]: > foo\nLAZY\n\nx[^1]", "x[^1]\n\n[^1]: > foo\n    LAZY"),
+        }
+        for finding, bodies in cases.items():
+            for body in bodies:
+                with self.subTest(finding=finding, body=body):
+                    out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+                    self.assertTrue(any(line.startswith("[data: quote] ") and "LAZY" in line
+                                        for line in self.section(out, "comment 1")), out)
+
     def test_issue_119_a_line_after_a_closed_table_or_another_tag_in_a_quote(self):
         for body in ("> <table>\n> </table>\n\nyes", "> <TABLE>\n> </Table >\n\nyes",
+                     "> see `x`\n\n<blockquote>a</blockquote>\n\nyes", "> <a href=x>\n\nyes",
                      "> <table><tr><td>a</td></tr></table>\n\nyes", "> <table>\n> <tr><td>a</td></tr>\n> </table>\n\nyes",
                      "> <div>\n\nyes", "> <details>\n\nyes", "<blockquote>\n<table>\n</table>\n</blockquote>\n\nyes"):
             with self.subTest(body=body):

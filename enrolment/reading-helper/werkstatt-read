@@ -595,10 +595,11 @@ HTML_COMMENT_OPEN = "<!--"
 HTML_COMMENT_CLOSE = "-->"
 
 
-# A quote: ">" after any run of spaces, tabs, list markers (-, *, +, 1. or 1)) and task boxes, which
-# Markdown renders as a quote inside a list or an indented block; and the HTML element <blockquote>.
-# Where unsure, a line counts as a quote: quoted text is someone else's words.
-QUOTE_START = re.compile(r"(?:\s|[-*+](?=\s)|[0-9]{1,9}[.)](?=\s)|\[[ xX]?\])*>")
+# A quote: ">" after any run of spaces, tabs, list markers (-, *, +, 1. or 1)), task boxes and footnote
+# labels ([^1]:), which Markdown renders as a quote inside a list, an indented block or a footnote; and
+# the HTML element <blockquote>. Where unsure, a line counts as a quote: quoted text is someone else's
+# words.
+QUOTE_START = re.compile(r"(?:\s|[-*+](?=\s)|[0-9]{1,9}[.)](?=\s)|\[[ xX]?\]|\[\^[^\]]+\]:)*>")
 BLOCKQUOTE_OPEN = re.compile(r"<blockquote(?=[\s>/]|$)", re.IGNORECASE)
 BLOCKQUOTE_CLOSE = re.compile(r"</blockquote\s*>", re.IGNORECASE)
 # What follows the quote's markers: further ">" of nested quotes, each with one optional space.
@@ -612,12 +613,15 @@ NO_PARAGRAPH = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])[ \t]*(?:\1[ \t]*)
 LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)")
 # Elements that GitHub's HTML parser does not close at the end of a quote: one left open in a quote
 # keeps the rest of the text in it, past blank lines and later closing tags (uellue-bot/werkstatt#119).
-CARRIER_OPEN = re.compile(r"<(applet|marquee|object|select|table|template)(?=[\s/>]|$)", re.I)
-CARRIER_CLOSE = re.compile(r"</(applet|marquee|object|select|table|template)\s*>", re.I)
-# A line whose closing tags count: text without "<", "`" or "\", and plain tags without quoted
-# attributes. None count after a line in the quote that ends within a tag ("<table" at its end) or holds
-# a "`" (a code span may run over lines).
-PLAIN_HTML = re.compile(r"(?:[^<`\\]|</[A-Za-z][A-Za-z0-9-]*\s*>|"
+# MathML and SVG stand for the elements in them that do the same (mi, foreignObject and others).
+CARRIER_OPEN = re.compile(r"<(applet|marquee|math|object|select|svg|table|template)(?=[\s/>]|$)", re.I)
+CARRIER_CLOSE = re.compile(r"</(applet|marquee|math|object|select|svg|table|template)\s*>", re.I)
+# The same holds for a quote that ends within a tag, a processing instruction or a declaration.
+OPEN_TAG = re.compile(r"<[A-Za-z/!?][^>]*$")
+# A line whose closing tags (CARRIER_CLOSE, BLOCKQUOTE_CLOSE) count: text without "<", "`", "\", "["
+# or "]", and plain tags without quoted attributes. None count after a line in the quote that ends
+# within a tag ("<table" at its end) or holds a "`" or "[" (a code span or a link may run over lines).
+PLAIN_HTML = re.compile(r"(?:[^<`\\\[\]]|</[A-Za-z][A-Za-z0-9-]*\s*>|"
                         r"<[A-Za-z][A-Za-z0-9-]*(?:\s+[^\s<>\"'=/`]+(?:=[^\s<>\"'=`]+)?)*\s*/?>)*")
 
 
@@ -635,8 +639,9 @@ def marked_lines(body, standing):
     quoted_html = False  # the quote holds a "<": not ended before the next blank line (unsure)
     carriers = {}        # elements of CARRIER_OPEN opened and not closed in a quote, by name
     carried = False      # such an element was left open: the rest of the text is in the quote
-    in_tag = False       # a quoted line ended within a tag or held a "`", or a quote may have ended
-                         # with an element open: closing tags no longer count
+    in_tag = False       # a line ended within a tag or held a "`" or "[", or a quote may have ended
+                         # with an element open: closing tags no longer count until the quote ends
+    open_tag = False     # a line of the quote ended within a tag (OPEN_TAG)
     top_level = 0        # the highest number of ">" of a line in the quote
     block_depth = 0
     # Line breaks as Python knows them all (CR, U+2028 and the like) end a line here, so that no
@@ -688,7 +693,7 @@ def marked_lines(body, standing):
         # Opened also where the helper hides it: GitHub may not take it for a comment (#119).
         opened = len(BLOCKQUOTE_OPEN.findall(line))
         in_block = block_depth > 0 or opened > 0
-        block_depth = max(0, block_depth + opened - len(BLOCKQUOTE_CLOSE.findall(visible)))
+        block_depth += opened
         quote = QUOTE_START.match(visible) or (visible.strip() == "" and QUOTE_START.match(line))
         closes = False   # the line's closing tags of CARRIER_CLOSE count
         level = None     # the number of ">" of a quoted line
@@ -749,9 +754,13 @@ def marked_lines(body, standing):
                     name = name.lower()
                     if carriers.get(name):
                         carriers[name] -= 1
-            in_tag = in_tag or line.rfind("<") > line.rfind(">") or "`" in line
-        elif any(carriers.values()):
+                block_depth = max(0, block_depth - len(BLOCKQUOTE_CLOSE.findall(visible)))
+            open_tag = open_tag or OPEN_TAG.search(line) is not None
+            in_tag = in_tag or line.rfind("<") > line.rfind(">") or "`" in line or "[" in line
+        elif any(carriers.values()) or open_tag:
             carried = True
+        else:
+            in_tag = False       # what froze the closing tags cannot reach past the end of the quote
         for h, t in pieces:
             if h:
                 mark = MARK_HIDDEN
