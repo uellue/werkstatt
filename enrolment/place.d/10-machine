@@ -162,7 +162,7 @@ def github_address(url):
 
 def repository_name(url):
     name = re.split(r"[/:]", url.rstrip("/"))[-1]
-    name = name[:-4] if name.endswith(".git") else name
+    name = name.removesuffix(".git")
     if not REPO_NAME.fullmatch(name) or name in (".", ".."):
         raise Refused(f"the name of upstream's repository cannot be read from {printable(url)}")
     return name

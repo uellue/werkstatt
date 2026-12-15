@@ -232,8 +232,7 @@ class Submodules(unittest.TestCase):
         hostile = {"ext": f"ext::sh -c touch% {marker}", "file": "file:///etc", "ssh": "git@github.com:me/x",
                    "path": os.path.join(self.tmp, "github", "me", "docs")}
         with open(os.path.join(self.project_up, ".gitmodules"), "w") as f:
-            for name, url in hostile.items():
-                f.write(f'[submodule "{name}"]\n\tpath = {name}\n\turl = {url}\n')
+            f.writelines(f'[submodule "{name}"]\n\tpath = {name}\n\turl = {url}\n' for name, url in hostile.items())
         commit = git(self.docs_up, "rev-parse", "HEAD")
         git(self.project_up, "update-index", "--force-remove", "crawler", "docs")
         for name in hostile:

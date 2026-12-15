@@ -281,7 +281,7 @@ def run(argv, *, graphql=None, token_path=TOKEN_PATH):
     try:
         if graphql is None:
             token = read_token(token_path)
-            graphql = lambda query, variables: gh_graphql(query, variables, token)  # noqa: E731
+            graphql = lambda query, variables: gh_graphql(query, variables, token)
         project, fields = board_of(graphql, owner, number)
         if verb == "fields":
             return 0, list_fields(fields, owner, number), ""

@@ -10,20 +10,19 @@ The plain way runs without a terminal; the candidate way gets its answer through
 import contextlib
 import hashlib
 import importlib.machinery
-import io
 import importlib.util
+import io
 import os
 import pty
 import re
 import shutil
 import struct
-import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import zlib
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "bin", "werkstatt-update")
@@ -1658,7 +1657,7 @@ class ReadmeCommands(unittest.TestCase):
                           ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
                           ("https://github.com/uellue-bot/devvm", p.fork["devvm"])):
             text = text.replace(url, path)
-        blocks = re.findall(r"```sh\n(.*?)```", text, re.S)
+        blocks = re.findall(r"```sh\n(.*?)```", text, re.DOTALL)
         way_back = [l for l in text.splitlines() if l.startswith("**The way back**")][0]
         return blocks, re.findall(r"`(git -C [^`]+)`", way_back)
 

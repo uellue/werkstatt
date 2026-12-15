@@ -177,7 +177,7 @@ class Image(unittest.TestCase):
         with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
             rules = [line.strip() for line in f if line.strip() and not line.startswith("#")]
         self.assertEqual(rules[0], "*")
-        copied = set(re.findall(r"^COPY (\S+)", containerfile(), re.M))
+        copied = set(re.findall(r"^COPY (\S+)", containerfile(), re.MULTILINE))
         self.assertEqual({r[1:] for r in rules[1:] if r.startswith("!")} - {"**/__pycache__"}, copied)
         self.assertIn("**/__pycache__", rules)
 

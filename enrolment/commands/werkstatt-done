@@ -75,13 +75,13 @@ def refused(url, err):
     if not m:
         return None
     name = re.escape(f"{m.group(1)}/{m.group(2)}")
-    found = re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M)
+    found = re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.IGNORECASE | re.MULTILINE)
     if found:
         return "permission denied to the token's account", found.group(0)
-    base = re.escape(url[:-4] if url.endswith(".git") else url)
-    found = re.search(r"^remote: Write access to repository not granted\.$", err, re.M)
+    base = re.escape(url.removesuffix(".git"))
+    found = re.search(r"^remote: Write access to repository not granted\.$", err, re.MULTILINE)
     if found and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
-                           err, re.M):
+                           err, re.MULTILINE):
         return "no write access granted to this token", found.group(0)
     return None
 

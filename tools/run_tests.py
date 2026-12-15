@@ -152,7 +152,7 @@ def main(args):
     print("-" * 70, file=sys.stderr)
     left_out = f", left out: {' '.join(args.leave_out)}" if args.leave_out else ""
     print(f"Ran {ran} tests in {time.perf_counter() - start:.3f}s with {args.j} workers{left_out}", file=sys.stderr)
-    print("", file=sys.stderr)
+    print(file=sys.stderr)
     if problems:
         print(f"FAILED ({len(problems)} problems, skipped={skipped})", file=sys.stderr)
         return 1

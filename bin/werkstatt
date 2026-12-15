@@ -932,7 +932,7 @@ def same_name_why(a, b):
 
 def one_form(url):
     """An upstream in one form, for comparing: without .git and in lower case (GitHub's names have no case)."""
-    url = url[:-4] if url.endswith(".git") else url
+    url = url.removesuffix(".git")
     return url.lower()
 
 
@@ -1410,12 +1410,12 @@ class Create:
         if proc.returncode != 0:
             return None
         text = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
-        m = re.search(r"^Definition: \.devvm/ of (\S+) at commit", text, re.M)
+        m = re.search(r"^Definition: \.devvm/ of (\S+) at commit", text, re.MULTILINE)
         added = []
         for a in re.finditer(r"^Added: +~/\S+, (cloned in the VM from|not cloned: add-work could not clone) "
-                             r"([^\s,]+)(?:, branch \S+)?$", text, re.M):
+                             r"([^\s,]+)(?:, branch \S+)?$", text, re.MULTILINE):
             added.append((a.group(2), a.group(1).startswith("cloned")))
-        e = re.search(r"^Enrolment: +(\S+) of (\S+) at commit ([0-9a-f]{40})$", text, re.M)
+        e = re.search(r"^Enrolment: +(\S+) of (\S+) at commit ([0-9a-f]{40})$", text, re.MULTILINE)
         return (m.group(1) if m else None), added, (e.groups() if e else None)
 
     def machine_found(self):

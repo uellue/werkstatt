@@ -1,4 +1,6 @@
-import sys, re, collections
+import collections
+import sys
+
 P={"fable":(8,40),"sonnet":(2,10),"opus":(4,20),"haiku":(0.1,0.5)}
 tot=collections.defaultdict(lambda:[0,0,0,0])
 for l in sys.stdin:

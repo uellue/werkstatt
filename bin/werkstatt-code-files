@@ -71,7 +71,7 @@ REASONS = ("holds the quiet declaration", "loaded at a session's start",
            "quiet declaration could not be read")
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
-QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.M)  # the plain form only
+QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.MULTILINE)  # the plain form only
 LOADED_FOLDERS ={b".claude", b".claude-plugin"}
 RUN_BY_NAME = {b"makefile", b"gnumakefile", b"conftest.py", b".envrc", b"package.json",
                b"pyproject.toml", b".pre-commit-config.yaml", b"tox.ini", b"justfile",
@@ -314,9 +314,9 @@ COMMAND_MARK = re.compile(rb"!\s*`|```!")
 # JavaScript's \s, which Claude Code's patterns use, and Python's extra white space.
 SPACE = ("\t\n\v\f\r             "
          "     　﻿\x1c\x1d\x1e\x1f\x85")
-CLOSING_LINE = re.compile("^---[%s]*$" % re.escape(SPACE.replace("\n", "")), re.M)
+CLOSING_LINE = re.compile("^---[%s]*$" % re.escape(SPACE.replace("\n", "")), re.MULTILINE)
 KEY_LINE = re.compile(r"([A-Za-z0-9_-]+)[ \t]*:")
-ANCHOR = re.compile(r"(?:^|[\s\[{,])&\S", re.M)
+ANCHOR = re.compile(r"(?:^|[\s\[{,])&\S", re.MULTILINE)
 TEXT_KEYS = {"name", "description"}  # frontmatter keys that only name or describe
 
 

@@ -96,8 +96,8 @@ MARK_QUOTE = "[data: quote] "
 MARK_HIDDEN = "[data: hidden in the browser] "
 
 # The mark of an agent's draft, until piece s2 fixes it (change 4-reading-helper, decision 10).
-DRAFT_FIRST_LINE = re.compile(r"drafted by an agent\b", re.I)
-DRAFT_ANY_LINE = re.compile(r"generated with \[claude code\]\(", re.I)
+DRAFT_FIRST_LINE = re.compile(r"drafted by an agent\b", re.IGNORECASE)
+DRAFT_ANY_LINE = re.compile(r"generated with \[claude code\]\(", re.IGNORECASE)
 
 REPO = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})")
 NODE_ID = re.compile(r"[A-Za-z0-9_=-]{1,200}")
@@ -599,8 +599,8 @@ HTML_COMMENT_CLOSE = "-->"
 # Markdown renders as a quote inside a list or an indented block; and the HTML element <blockquote>.
 # Where unsure, a line counts as a quote: quoted text is someone else's words.
 QUOTE_START = re.compile(r"(?:\s|[-*+](?=\s)|[0-9]{1,9}[.)](?=\s)|\[[ xX]?\])*>")
-BLOCKQUOTE_OPEN = re.compile(r"<blockquote(?=[\s>/]|$)", re.I)
-BLOCKQUOTE_CLOSE = re.compile(r"</blockquote\s*>", re.I)
+BLOCKQUOTE_OPEN = re.compile(r"<blockquote(?=[\s>/]|$)", re.IGNORECASE)
+BLOCKQUOTE_CLOSE = re.compile(r"</blockquote\s*>", re.IGNORECASE)
 
 
 def marked_lines(body, standing):
@@ -1159,7 +1159,7 @@ def read_board(argv, accounts_path, graphql, project_token, now):
     try:
         if graphql is gh_graphql:
             token = read_project_token(project_token or PROJECT_TOKEN)
-            graphql = lambda query, variables: gh_graphql(query, variables, token=token)  # noqa: E731
+            graphql = lambda query, variables: gh_graphql(query, variables, token=token)
         viewer, viewer_id, items = fetch_board(owner, number, graphql)
         if viewer_id in accounts:
             raise Failed(f"the token belongs to {escaped(viewer)} (account {viewer_id}), which the list of the "

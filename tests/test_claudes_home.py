@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -20,7 +21,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import re
 import unicodedata
 import unittest
 import unittest.mock
@@ -153,8 +153,8 @@ class Scratch(unittest.TestCase):
             f.write(text)
 
     def place(self, enrolment_record=True, **kw):
-        args = dict(root=self.root, tree=self.tree, vm="w1", commit=COMMIT, checkout=self.checkout,
-                    upstream=self.upstream_url, params=self.params, date="2026-12-03 10:00 UTC")
+        args = {"root": self.root, "tree": self.tree, "vm": "w1", "commit": COMMIT, "checkout": self.checkout,
+                "upstream": self.upstream_url, "params": self.params, "date": "2026-12-03 10:00 UTC"}
         args.update(kw)
         if enrolment_record:
             self.write_enrolment_record(args["vm"], [(args["checkout"], args["upstream"]), *args.get("more", ())])
@@ -348,7 +348,7 @@ class PlacingStep(Scratch):
         heading = "Werkstatt's own lines (enrolment/instructions.d/ of Werkstatt at " + COMMIT + ")"
         before = ["", "```a`b", "```", "~~~", "````\ncode\n```", "> ```", "    code"]
         prefixes = ["", " ", "   ", "    ", "\t", "> ", ">> ", "- ", "* ", "+ ", "1. ", "1) ", "> - ", " \t> 1. ",
-                    " ", "​", "﻿", "　", "⁠", "­", "\\", "|", ":", "[", "_",
+                    " ", "\u200b", "﻿", "　", "⁠", "­", "\\", "|", ":", "[", "_",
                     "a. ", "(1) ", "- [ ] ", "*"]
         ends = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]
         cases = ["## " + heading, "### 10-werkstatt.md", heading + "\n---", "<h2>" + heading + "</h2>",

@@ -173,7 +173,7 @@ def kaizen_standing_instructions(pin, scratch):
     git(repo, "remote", "add", "origin", pin["repository"], what=what)
     git(repo, "fetch", "--quiet", "--depth", "1", "--no-tags", "origin", pin["commit"], what=what)
     text = text_of_blob(repo, f"{pin['commit']}:{pin['path']}", what)
-    block = re.search(r"^```text\n(.*?)^```$", text, re.S | re.M)
+    block = re.search(r"^```text\n(.*?)^```$", text, re.DOTALL | re.MULTILINE)
     if not block:
         raise Refused(f"{what}: {pin['path']} holds no ```text block")
     return block.group(1).rstrip("\n")
@@ -221,7 +221,7 @@ def host_and_owner(url):
         rest = url.split("@", 1)[1]
         host, path = rest.split(":", 1)
     host = host.split(":", 1)[0]
-    path = path[1:] if path.startswith("/") else path
+    path = path.removeprefix("/")
     return host, path.split("/", 1)[0]
 
 
@@ -248,7 +248,7 @@ def github_full(url):
     if parts is None or parts[0].lower() != "github.com":
         return None
     path = re.sub(r"^[^/]*://[^/]*/|^[^@]*@[^:]*:", "", url).strip("/")
-    path = path[:-4] if path.endswith(".git") else path
+    path = path.removesuffix(".git")
     return path if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", path) else None
 
 
@@ -531,7 +531,7 @@ def rules_answers(values, pairs):
 LEAD = re.compile(r"[^A-Za-z0-9#]*")  # any run of characters that are not ASCII letters or digits
 INLINE_HASHES = re.compile(r"(?<![A-Za-z0-9#])(#{1,3})(?=\s|$)")
 UNDERLINE = re.compile(r"[ \t>]*[=-][=\- \t]*")
-HTML_HEADING = re.compile(r"<(?=\s*/?\s*h[1-6])", re.I)
+HTML_HEADING = re.compile(r"<(?=\s*/?\s*h[1-6])", re.IGNORECASE)
 
 
 def demoted(text):

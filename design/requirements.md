@@ -638,4 +638,3 @@ Started 2026-12-10 in the agent machine `werkstatt-dev`, with the principal in t
 - Whether the board's columns and the Disponent's flags need labels beyond `release` and `idea` (the machine's instructions: ask before creating a label); in the session.
 - Private projects and other people's repositories: the token now, a GitHub App later (#99); at the stage of support for private projects.
 - Grouping the cards into workstreams (section 6): "good idea, but later!" — a task for the Disponent once it runs [assumed].
-

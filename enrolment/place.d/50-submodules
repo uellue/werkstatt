@@ -101,7 +101,7 @@ def one_form(url):
         if m:
             return f"https://github.com/{m.group(1)}/{m.group(2)}".lower()
     url = url.rstrip("/")
-    return url[:-4] if url.endswith(".git") else url
+    return url.removesuffix(".git")
 
 
 def same_project(a, b):
@@ -111,10 +111,10 @@ def same_project(a, b):
 def resolved(url, base):
     """A submodule's address; a relative one (./ or ../) against base, the outer checkout's upstream,
     as git resolves it against a superproject's remote."""
-    if not (url.startswith("./") or url.startswith("../")):
+    if not url.startswith(("./", "../")):
         return url
     base = base.rstrip("/")
-    base = base[:-4] if base.endswith(".git") else base
+    base = base.removesuffix(".git")
     while True:
         if url.startswith("./"):
             url = url[2:]

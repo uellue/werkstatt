@@ -31,10 +31,10 @@ Exit status: 0 when the placed text is listed and nothing is unexpected; 1 when 
 unexpected, the placed text is missing, or no list was recorded for the session; 2 without a
 session id or with one that is not an id.
 """
-import re
 import datetime
 import json
 import os
+import re
 import stat
 import sys
 

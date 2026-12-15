@@ -212,7 +212,7 @@ class Incoming(unittest.TestCase):
 
     def test_a_ref_upstreams_refspecs_do_not_write_is_not_upstream(self):
         fork, foreign = self.fork_with_a_foreign_commit()
-        git(self.checkout, "fetch", "-q", fork, f"+refs/heads/main:refs/remotes/upstream/planted")
+        git(self.checkout, "fetch", "-q", fork, "+refs/heads/main:refs/remotes/upstream/planted")
         git(self.checkout, "config", "--replace-all", "remote.upstream.fetch", "+refs/heads/main:refs/remotes/upstream/main")
         status, out, _ = self.check("upstream/planted")
         self.assertEqual(status, 1, out)

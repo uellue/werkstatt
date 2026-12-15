@@ -11,8 +11,8 @@ import datetime
 import json
 import os
 import pty
-import resource
 import re
+import resource
 import select
 import shutil
 import signal
@@ -1713,7 +1713,7 @@ class Token(Base):
         self.assertNotIn("token-permissions", s.asked)
         # Nothing more is said than without the check: the lines of [token] are those of before issue 83
         step = s.out[s.out.index("[token]"):s.out.index("[machine]")]
-        self.assertEqual(re.findall(r"^\[token\] (\S+ \S+)", step, re.M),
+        self.assertEqual(re.findall(r"^\[token\] (\S+ \S+)", step, re.MULTILINE),
                          ["Open this", "There, under", "The token", "Paste the", "The token"])   # "Checked" follows the prompt
         # The probes were made, each a read or a POST without a body, which GitHub refuses without acting
         probes = [r["args"][4:] for r in self.calls("gh") if r["env"].get("GH_TOKEN") == GOOD]

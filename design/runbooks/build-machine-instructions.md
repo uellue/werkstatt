@@ -10,4 +10,3 @@ This folder is the starting folder of Claude Code sessions on the machine that b
 - **A pull request for the principal to open:** push the branch to the bot's fork and hand it over in an issue there, assigned to the principal: the link to GitHub's compare page, then the title and the description each in a fenced code block of its own, which GitHub shows with a copy button (the principal, 2026-12-09). Fence the description with four backticks (````), so that its own code blocks stay in it.
 
 This file stands in for the instruction text that the enrolment will place in Claude's home (piece 3 of the plan). It was copied here by the principal from `design/runbooks/build-machine-instructions.md` of Werkstatt's repository; change it there, not here. The standing instructions of the kaizen plugin follow below, as taken from `uellue/skills`.
-

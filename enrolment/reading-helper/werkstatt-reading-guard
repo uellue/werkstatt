@@ -42,7 +42,7 @@ SEGMENT_SPLIT = re.compile(r"&&|\|\||[;|&\n()]|\$\(|`|<\(|>\(")
 PREFIX_WORDS = {"env", "command", "builtin", "nice", "time", "sudo", "doas", "exec", "eval", "do", "then",
                 "else", "elif", "{", "}", "!", "xargs", "nohup", "stdbuf", "watch", "unbuffer", "setsid",
                 "flock", "ionice", "chronic", "strace", "ltrace"}
-STORE = re.compile(r"first-seen", re.I)
+STORE = re.compile(r"first-seen", re.IGNORECASE)
 # The words of the forms the hook denies: a word after a flag that is one of them is taken as the form's.
 GH_WORDS = {"status", "issue", "pr", "search", "release", "api", "view", "project"}
 SHELLS ={"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
@@ -81,12 +81,12 @@ API_TEXT_PATH = re.compile(API_TEXT_WORDS + r"\b")
 GRAPHQL = re.compile(r"(^|[\s/])graphql(\s|$)")
 MUTATION = re.compile(r"\bquery=\s*mutation\b")
 REST_WRITE = re.compile(r"(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)\b|(^|\s)(-f|-F|--field|--raw-field|--input)"
-                        r"(\s|=|$)", re.I)
-REST_GET = re.compile(r"(-X|--method)[\s=]*GET\b", re.I)
+                        r"(\s|=|$)", re.IGNORECASE)
+REST_GET = re.compile(r"(-X|--method)[\s=]*GET\b", re.IGNORECASE)
 # GitHub's API, and the pages of an issue, pull request, discussion or commit (with its comments).
-PAGE_PATH = re.compile(r"/+[^/]+/+[^/]+/+(issues|pull|pulls|discussions|commit|commits)(/|$)", re.I)
-API_PATH = re.compile(API_TEXT_WORDS + r"\b|/+graphql\b", re.I)
-URLISH = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?[^\s/'\"]*github\.com\.?(?::[0-9]+)?(?:/[^\s'\"]*)?", re.I)
+PAGE_PATH = re.compile(r"/+[^/]+/+[^/]+/+(issues|pull|pulls|discussions|commit|commits)(/|$)", re.IGNORECASE)
+API_PATH = re.compile(API_TEXT_WORDS + r"\b|/+graphql\b", re.IGNORECASE)
+URLISH = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?[^\s/'\"]*github\.com\.?(?::[0-9]+)?(?:/[^\s'\"]*)?", re.IGNORECASE)
 
 
 def words_of(segment):
@@ -111,7 +111,7 @@ def command_words(words):
 
 def github_kind(url):
     """The kind of GitHub read a URL is, or None. A URL it cannot parse that names github.com counts."""
-    text = url if re.match(r"[a-z][a-z0-9+.-]*://", url, re.I) else "https://" + url
+    text = url if re.match(r"[a-z][a-z0-9+.-]*://", url, re.IGNORECASE) else "https://" + url
     try:
         parts = urllib.parse.urlsplit(text)
         host = (parts.hostname or "").lower().rstrip(".")
