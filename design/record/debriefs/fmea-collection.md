@@ -4002,4 +4002,44 @@ The principal answered the open questions of Mission B (uellue-bot/werkstatt#110
 - Not yet: Q2, Q4, Q5 and the pool (385 to 388) are to be marked in `openspec/changes/containers/design.md` with 377, 379 and 383, when the branch `containers` is rebased onto `main`.
 - `design/README.md`: the collection holds rounds 1 to 140.
 
-The next free item number is 393.
+## Round 141, 2026-12-15: shared folders for agent machines, setup's defaults, devvm's ls
+
+Written by the session in the agent machine `werkstatt-dev`. Not reviewed by a person as a text.
+
+### What happened
+
+An agent session in the agent machine `kontor` filed uellue-bot/devvm#32: an agent machine has no way to share a folder with the host, which office work with an agent needs. The principal filed uellue-bot/werkstatt#114 (usability, devvm and Werkstatt in lockstep): always test with an SSH key that needs a passphrase, and let setup's questions default to yes. The session answered with what devvm has (shared folders by `DEVVM_MOUNTS` at `create`, refused for agent machines; none added later; a container's mounts are fixed at its creation) and with an inventory of the yes/no questions in both tools, each with a lean.
+
+### The principal's words
+
+> 393 128 yes, the barrier was preliminary and it is clear that there are cases where data exchange with the host through a shared folder is necessary.
+
+> 394 129 I think this is fine if we can add a "recreate" option that stops the guest and creates a new version that replaces the old version, with all files in the old ones transferred to the new one. That should be possible, right? Some sort of duplication or derive command in docker and podman, possibly?
+
+> 395 130 Yes!
+
+> 396 131 I don't like that the default is different between devvm and agents. I'd say ro default everywhere a user specifies a folder. The current repo folder for "traditional" `devvm create` is the exception, that one is shared RW (wouldn't work otherwise).
+
+> 397 132 make that 200 we have reset soon and tokens left
+
+> 398 Your proposal for 130/#114 sounds sensible!
+
+> 399 Another small thing to change: I've been using `devvm ls -a` pretty much exclusively now with agent machines. I think we can just make that behavior the default and drop that option resp. just ignore it since it change nothing. Should be a good simplification, no?
+
+(The numbers 393 to 399 are added here; 128 to 133 are the chat's items. The principal's message before 393 described the use: "working on selected shared folders on the host: E.g. test data, and also other data exchange related to the new Kontor. I'd like to include them on creation, and after add, list and remove them from the host side. RO should be no problem (also the default), and RW be possible with explicitly saying RW, triggering a warning but no refusal.")
+
+### Read for its form
+
+- **393 (128): the barrier "an agent machine gets no shared folder" was a trial and ends:** an agent machine may get host folders the person names, read-only unless the person writes `rw`, which gives a warning and no refusal.
+- **394 (129): shared folders are named at `create` first; adding and removing them later goes through a re-creation** that stops the machine and makes a new one with the machine's files (for a container: its file system committed to an image, its volumes kept; for a VM: its definition changed while it is stopped). The session's answer, not yet tried: possible with `podman commit` and `docker commit`.
+- **395 (130): the scope of #114's second point is the questions of devvm's `setup` and `create` and of Werkstatt's `init`, `setup`, `create` and `enrol`.**
+- **396 (131): read-only is the default for every folder a person names, on every machine**, not only on agent machines; the checkout that a plain `devvm create` shares stays writable.
+- **397 (132): the ceiling for #114 and devvm#32 together is $200.**
+- **398: the inventory of #114 is accepted with its leans:** Enter means yes for the step questions; Enter stays no for deleting the Claude token's file (the principal's exception), for `destroy`, `reset` and trusting a remote definition (they guard data or the host), and for the three questions the session asked about (133): the account that counts as the principal's, going on with a token after a warning, setting a new token limit. Tests use a key with a passphrase, typed through a pseudo-terminal or `SSH_ASKPASS` (134).
+- **399: `devvm ls` lists every machine on the host,** as `ls -a` did; `-a` is still accepted and changes nothing. Read as a question answered yes by the session, with the argument against (a shorter list on a host with many projects).
+
+### Done
+
+- `design.md`: the line on shared folders between an agent's machine and the workstation (393, 396).
+
+The next free item number is 400.
