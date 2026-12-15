@@ -36,7 +36,8 @@ class Installs(unittest.TestCase):
         self.assertEqual(plan["claude"], "stable")
         # xz: tar unpacks Node.js's .tar.xz with it, which a distribution's container image may lack
         # (change containers, the trial of task 4.3: "tar (child): xz: Cannot exec")
-        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "xz-utils"])
+        # python3-venv: pre-commit's virtual environment (change pre-commit)
+        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "xz-utils", "python3-venv"])
         self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick", "xz"])
         self.assertEqual(plan["gh"], "cli.github.com")
         with open(os.path.join(REPO, "enrolment", "kaizen.pin")) as f:
@@ -50,6 +51,11 @@ class Installs(unittest.TestCase):
         self.assertRegex(markets["mattpocock"][2], "^[0-9a-f]{40}$")
         self.assertEqual(plan["node"], "22")
         self.assertEqual(plan["npm"], "@fission-ai/openspec")
+        # Change pre-commit: pre-commit 4.7.0 of 2026-10-12 (PyPI), gitleaks 8.30.1 of 2026-03-21 with the SHA256
+        # of gitleaks_8.30.1_linux_x64.tar.gz that the release's gitleaks_8.30.1_checksums.txt names
+        self.assertEqual(plan["pre-commit"], "4.7.0")
+        self.assertEqual(plan["gitleaks"],
+                         ("8.30.1", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"))
 
     def write_list(self, text):
         os.makedirs(os.path.join(self.tmp, "enrolment"))
@@ -66,6 +72,15 @@ class Installs(unittest.TestCase):
         self.write_list("pip=something\n")
         with self.assertRaises(self.step.Refused):
             self.step.read_installs(self.tmp)
+
+    def test_pre_commit_and_gitleaks_lines_are_checked(self):
+        for text in ("pre-commit=4.7\n", "pre-commit=latest\n", "gitleaks=8.30.1\n", "gitleaks=8.30.1 abc\n",
+                     "gitleaks=v8.30.1 " + "a" * 64 + "\n", "gitleaks=8.30.1 " + "A" * 64 + "\n"):
+            with self.subTest(text=text):
+                shutil.rmtree(os.path.join(self.tmp, "enrolment"), ignore_errors=True)
+                self.write_list(text)
+                with self.assertRaises(self.step.Refused):
+                    self.step.read_installs(self.tmp)
 
     def test_dnf_and_gh_lines_are_checked(self):
         # Change distros, decision 14: gh comes from GitHub's repository, named by one value only
@@ -133,13 +148,16 @@ class Installs(unittest.TestCase):
         # devvm#13's review: ~/.local/bin on the PATH of every shell, first, as the tools below go there
         self.assertEqual(said[:3], ["Installing the PATH line at the top of ~/.bashrc ...", "(doing path_line)",
                                     "path_line done."])
-        self.assertEqual(said[3:6], ["Installing the packages xvfb xterm xdotool imagemagick xz-utils with apt ...",
+        self.assertEqual(said[3:6], ["Installing the packages xvfb xterm xdotool imagemagick xz-utils python3-venv "
+                                     "with apt ...",
                                      "(doing apt)", "apt done."])
         self.assertEqual(said[6:9], ["Installing gh from GitHub's repository cli.github.com ...", "(doing gh)",
                                      "gh done."])
         self.assertEqual(said[9], "Installing Claude Code, channel stable ...")
         self.assertIn("Installing the plugin kaizen@uellue ...", said)
         self.assertIn("Installing Node.js 22 ...", said)
+        self.assertIn("Installing pre-commit 4.7.0 ...", said)
+        self.assertIn("Installing gitleaks 8.30.1 ...", said)
         self.assertEqual(said[-3:], ["Installing @fission-ai/openspec with npm ...", "(doing npm)", "npm done."])
 
     def test_the_path_line_at_the_top_of_bashrc_once(self):
@@ -248,6 +266,96 @@ class Installs(unittest.TestCase):
         said = self.step.Installs("egg", self.tmp).dnf(["xterm"])
         self.assertEqual(ran, [["rpm", "-q", "xterm"]])
         self.assertEqual(said, "Packages: all of xterm were installed already.")
+
+    # Change pre-commit: gitleaks's release archive, checked against the SHA256 of the list before it is unpacked
+
+    def without_user_prefix(self, cmd):
+        prefix = self.step.as_user_prefix("egg", self.tmp)
+        return list(cmd[len(prefix):]) if list(cmd[:len(prefix)]) == prefix else list(cmd)
+
+    def stub_downloads(self, content):
+        """run replaced: mktemp answers a scratch folder, curl -o writes CONTENT, gitleaks version answers 8.30.1;
+        status answers 0. Returns the list of commands run."""
+        ran, scratch = [], os.path.join(self.tmp, "scratch")
+        os.makedirs(scratch)
+
+        def run(cmd, what, env=None):
+            cmd = self.without_user_prefix(cmd)
+            ran.append(cmd)
+            if cmd[0] == "mktemp":
+                return scratch + "\n"
+            if cmd[0] == "curl":
+                with open(cmd[cmd.index("-o") + 1], "wb") as f:
+                    f.write(content)
+            if cmd[-1] == "version":
+                return "8.30.1\n"
+            return ""
+        self.step.run = run
+        self.step.status = lambda cmd, env=None: 0
+        return ran
+
+    def test_gitleaks_with_its_checksum_checked(self):
+        archive = b"the archive"
+        ran = self.stub_downloads(archive)
+        said = self.step.Installs("egg", self.tmp).gitleaks("8.30.1", hashlib.sha256(archive).hexdigest())
+        self.assertEqual(said, "gitleaks 8.30.1 installed in ~/.local/bin, checksum verified.")
+        names = [c[0] for c in ran]
+        self.assertEqual(names, ["mktemp", "curl", "tar", "mkdir", "install", "rm",
+                                 os.path.join(self.tmp, ".local", "bin", "gitleaks")])
+        self.assertIn("https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+                      ran[1])
+
+    def test_gitleaks_with_another_checksum_is_refused_before_it_is_unpacked(self):
+        ran = self.stub_downloads(b"another archive")
+        with self.assertRaises(self.step.Refused) as cm:
+            self.step.Installs("egg", self.tmp).gitleaks("8.30.1", "0" * 64)
+        self.assertIn("does not match the SHA256 of enrolment/installs", str(cm.exception))
+        self.assertEqual([c[0] for c in ran], ["mktemp", "curl"])
+
+    def stub_pythons(self, pythons):
+        """run and status replaced: PYTHONS answer as Python 3.11 or later, every other one fails."""
+        ran = []
+
+        def run(cmd, what, env=None):
+            ran.append(self.without_user_prefix(cmd))
+            return "pre-commit 4.7.0\n" if cmd[-1] == "--version" else ""
+
+        def status(cmd, env=None):
+            cmd = self.without_user_prefix(cmd)
+            ran.append(cmd)
+            return 0 if cmd[0] in pythons else 1
+        self.step.run, self.step.status = run, status
+        return ran
+
+    def test_pre_commit_in_a_virtual_environment_of_the_machines_python(self):
+        ran = self.stub_pythons(["python3"])
+        said = self.step.Installs("egg", self.tmp).pre_commit("4.7.0", "apt")
+        env = os.path.join(self.tmp, ".local", "lib", "pre-commit")
+        self.assertIn(["python3", "-m", "venv", "--clear", env], ran)
+        self.assertIn([os.path.join(env, "bin", "python"), "-m", "pip", "install", "--quiet",
+                       "--disable-pip-version-check", "pre-commit==4.7.0"], ran)
+        self.assertIn(["ln", "-sfn", os.path.join(env, "bin", "pre-commit"),
+                       os.path.join(self.tmp, ".local", "bin", "pre-commit")], ran)
+        self.assertFalse([c for c in ran if c[0] in ("apt-get", "dnf")], ran)
+        self.assertEqual(said, "pre-commit 4.7.0 installed from PyPI, with python3.")
+
+    def test_pre_commit_on_rocky_9_gets_python_3_12(self):
+        # Rocky 9's python3 is 3.9; pre-commit 4.7.0 needs 3.11 or later (PyPI: Requires-Python >=3.11)
+        ran = self.stub_pythons([])
+        with self.assertRaises(self.step.Refused):  # python3.12 still fails after its install in this stand-in
+            self.step.Installs("egg", self.tmp).pre_commit("4.7.0", "dnf")
+        self.assertIn(["dnf", "install", "-y", "-q", "python3.12"], ran)
+        ran = self.stub_pythons(["python3.12"])
+        said = self.step.Installs("egg", self.tmp).pre_commit("4.7.0", "dnf")
+        self.assertEqual(said, "pre-commit 4.7.0 installed from PyPI, with python3.12.")
+        self.assertFalse([c for c in ran if c[0] == "dnf"], ran)
+
+    def test_pre_commit_on_ubuntu_22_04_gets_python_3_11(self):
+        ran = self.stub_pythons([])
+        with self.assertRaises(self.step.Refused):
+            self.step.Installs("egg", self.tmp).pre_commit("4.7.0", "apt")
+        self.assertIn(["apt-get", "install", "-y", "-qq", "--no-install-recommends", "python3.11", "python3.11-venv"],
+                      ran)
 
     def test_the_installed_commit_is_read_from_claudes_record(self):
         folder = os.path.join(self.tmp, ".claude", "plugins")

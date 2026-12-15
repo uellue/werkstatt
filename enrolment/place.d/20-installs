@@ -21,6 +21,14 @@ enrolment/installs of this tree lists, and nothing else:
                      into ~/.local, when ~/.local/bin/node is not there
   npm=PACKAGE        installed with npm into ~/.local, when ~/.local/bin/openspec is not there;
                      OPENSPEC_TELEMETRY=0 at the top of ~/.bashrc
+  pre-commit=VERSION pre-commit at that release from PyPI, with pip in a virtual environment of its own,
+                     ~/.local/lib/pre-commit, linked as ~/.local/bin/pre-commit, unless that one is at
+                     VERSION. It needs Python 3.11 or later: python3, else python3.12 or python3.11; when
+                     the machine has none, the family's newer Python is installed (apt: python3.11 and
+                     python3.11-venv, as on Ubuntu 22.04; dnf: python3.12, as on Rocky 9)
+  gitleaks=VERSION SHA256
+                     gitleaks's release archive for linux x64 from GitHub, its SHA256 checked against the
+                     list's before it is unpacked, into ~/.local/bin/gitleaks, unless that one is at VERSION
 Before these, whatever the list holds, it puts the line that adds ~/.local/bin and ~/bin to the
 PATH at the top of ~/.bashrc, once, as devvm's guest/setup-dev.sh does, so that every shell
 of the user, and devvm ssh CMD, find what is installed there.
@@ -57,6 +65,13 @@ NPM_PACKAGE = re.compile(r"(@[a-z0-9-]+/)?[a-z0-9][a-z0-9._-]*")
 URL = re.compile(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+")
 INSTALLER = "https://claude.ai/install.sh"
 NODE_DIST = "https://nodejs.org/dist"
+GITLEAKS_RELEASES = "https://github.com/gitleaks/gitleaks/releases/download"
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+# pre-commit 4.7.0 needs Python 3.11 or later (PyPI: Requires-Python >=3.11); the interpreters tried, in this order,
+# and the packages that bring one where none is (Ubuntu 22.04 has Python 3.10, Rocky 9 Python 3.9)
+PRE_COMMIT_PYTHONS = ("python3", "python3.12", "python3.11")
+NEWER_PYTHON = {"apt": ("python3.11", ["python3.11", "python3.11-venv"]), "dnf": ("python3.12", ["python3.12"])}
 SECONDS = 900
 MAX_JSON = 4 * 1024 * 1024
 # Lines put at the top of ~/.bashrc, before its early return for shells that are not interactive
@@ -123,7 +138,8 @@ def shipped_key(name):
 
 def read_installs(tree):
     """The list as {"apt": [...], "claude": str, "plugins": [(marketplace, url, commit, plugin)], ...}."""
-    plan = {"apt": [], "dnf": [], "gh": None, "claude": None, "plugins": [], "node": None, "npm": None}
+    plan = {"apt": [], "dnf": [], "gh": None, "claude": None, "plugins": [], "node": None, "npm": None,
+            "pre-commit": None, "gitleaks": None}
     with open(os.path.join(tree, "enrolment", "installs"), encoding="utf-8") as f:
         lines = [line.strip() for line in f if line.strip() and not line.lstrip().startswith("#")]
     for line in lines:
@@ -165,6 +181,16 @@ def read_installs(tree):
             if not NPM_PACKAGE.fullmatch(value):
                 raise Refused("enrolment/installs: npm is not a package name")
             plan["npm"] = value
+        elif name == "pre-commit":
+            if not VERSION.fullmatch(value):
+                raise Refused("enrolment/installs: pre-commit is a release, such as 4.7.0")
+            plan["pre-commit"] = value
+        elif name == "gitleaks":
+            parts = value.split()
+            if len(parts) != 2 or not VERSION.fullmatch(parts[0]) or not SHA256.fullmatch(parts[1]):
+                raise Refused("enrolment/installs: gitleaks takes VERSION SHA256, such as 8.30.1 and the 64 "
+                              "hexadecimal digits of its archive's SHA256")
+            plan["gitleaks"] = tuple(parts)
         else:
             raise Refused(f"enrolment/installs: unknown line {printable(name)}")
     return plan
@@ -347,6 +373,68 @@ class Installs:
                          os.path.join(local_bin, b), what=f"linking {b}")
         return f"Node.js {version} installed, checksum verified."
 
+    def user_status(self, *cmd):
+        return status([*as_user_prefix(self.user, self.home), *cmd])
+
+    def pre_commit_python(self, tool):
+        """The first interpreter of PRE_COMMIT_PYTHONS that is Python 3.11 or later with venv, the family's newer
+        Python installed first when there is none."""
+        test = "import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 11))"
+        for attempt in range(2):
+            for python in PRE_COMMIT_PYTHONS:
+                if self.user_status(python, "-I", "-c", test) == 0:
+                    return python
+            if attempt == 0 and tool in NEWER_PYTHON:
+                packages = NEWER_PYTHON[tool][1]
+                if tool == "apt":
+                    run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
+                    run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages],
+                        f"apt-get install {' '.join(packages)}", ROOT_ENV)
+                else:
+                    run(["dnf", "install", "-y", "-q", *packages], f"dnf install {' '.join(packages)}", ROOT_ENV)
+        raise Refused("no Python 3.11 or later with venv for pre-commit (tried "
+                      f"{', '.join(PRE_COMMIT_PYTHONS)})")
+
+    def pre_commit(self, version, tool):
+        link = os.path.join(self.home, ".local", "bin", "pre-commit")
+        if os.path.exists(link) and self.user_status(link, "--version") == 0 and \
+                self.as_user(link, "--version", what="pre-commit --version").split()[-1:] == [version]:
+            return f"pre-commit {version} was installed already."
+        python = self.pre_commit_python(tool)
+        env = os.path.join(self.home, ".local", "lib", "pre-commit")
+        self.as_user(python, "-m", "venv", "--clear", env, what="the virtual environment of pre-commit")
+        self.as_user(os.path.join(env, "bin", "python"), "-m", "pip", "install", "--quiet",
+                     "--disable-pip-version-check", f"pre-commit=={version}", what=f"pip install pre-commit=={version}")
+        self.as_user("mkdir", "-p", os.path.dirname(link), what="mkdir ~/.local/bin")
+        self.as_user("ln", "-sfn", os.path.join(env, "bin", "pre-commit"), link, what="linking pre-commit")
+        said = self.as_user(link, "--version", what="pre-commit --version").strip()
+        return f"{printable(said)} installed from PyPI, with {python}."
+
+    def gitleaks(self, version, sha256):
+        target = os.path.join(self.home, ".local", "bin", "gitleaks")
+        if os.path.exists(target) and self.user_status(target, "version") == 0 and \
+                self.as_user(target, "version", what="gitleaks version").strip() == version:
+            return f"gitleaks {version} was installed already."
+        archive = f"gitleaks_{version}_linux_x64.tar.gz"
+        scratch = self.as_user("mktemp", "-d", what="mktemp").strip()
+        path = os.path.join(scratch, archive)
+        self.as_user("curl", "-fsSL", "-o", path, f"{GITLEAKS_RELEASES}/v{version}/{archive}",
+                     what=f"downloading {archive}")
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != sha256:
+            raise Refused(f"{archive} does not match the SHA256 of enrolment/installs; nothing was unpacked")
+        self.as_user("tar", "-xzf", path, "-C", scratch, "gitleaks", what="unpacking gitleaks")
+        self.as_user("mkdir", "-p", os.path.dirname(target), what="mkdir ~/.local/bin")
+        self.as_user("install", "-m", "755", os.path.join(scratch, "gitleaks"), target, what="installing gitleaks")
+        self.as_user("rm", "-r", "--", scratch, what="removing the download")
+        said = self.as_user(target, "version", what="gitleaks version").strip()
+        if said != version:
+            raise Refused(f"the installed gitleaks says it is {printable(said)}, not {version}")
+        return f"gitleaks {version} installed in ~/.local/bin, checksum verified."
+
     def path_line(self):
         self.as_user("python3", "-I", "-c", TOP_OF_BASHRC, os.path.join(self.home, ".bashrc"), PATH_LINE,
                      what="the PATH line in ~/.bashrc")
@@ -419,6 +507,10 @@ def install(plan, user, home, say=say_now, tool=None):
         items.append((f"Claude Code, channel {plan['claude']}", i.claude, (plan["claude"],)))
     for market, url, commit, plugin in plan["plugins"]:
         items.append((f"the plugin {plugin}@{market}", i.plugin, (market, url, commit, plugin)))
+    if plan["pre-commit"]:
+        items.append((f"pre-commit {plan['pre-commit']}", i.pre_commit, (plan["pre-commit"], tool)))
+    if plan["gitleaks"]:
+        items.append((f"gitleaks {plan['gitleaks'][0]}", i.gitleaks, plan["gitleaks"]))
     if plan["node"]:
         items.append((f"Node.js {plan['node']}", i.node, (plan["node"],)))
     if plan["npm"]:

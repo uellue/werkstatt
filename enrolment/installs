@@ -8,8 +8,9 @@
 # tool (its /etc/os-release; change distros, decision 10): apt on Debian and Ubuntu, dnf with EPEL
 # and CRB on Rocky. A package the machine's repositories lack (Xvfb and xdotool on Rocky 10) is
 # named, and the rest installed. And xz, with which tar unpacks Node.js below (the cloud images
-# have it, the distributions' container images not all: change containers).
-apt=xvfb xterm xdotool imagemagick xz-utils
+# have it, the distributions' container images not all: change containers). And on Debian and Ubuntu
+# python3-venv, for pre-commit's virtual environment below (change pre-commit).
+apt=xvfb xterm xdotool imagemagick xz-utils python3-venv
 dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick xz
 
 # gh from GitHub's own apt or rpm repository (change distros, decision 14): the distributions'
@@ -33,3 +34,12 @@ node=22
 
 # OpenSpec at its latest, with npm into ~/.local; telemetry off (OPENSPEC_TELEMETRY=0 in ~/.bashrc)
 npm=@fission-ai/openspec
+
+# The programs of the repository's check (change pre-commit, the principal's answers Q1 and Q2 on
+# uellue-bot/werkstatt#87): check.sh and the commit hook run pre-commit, which calls the installed gitleaks.
+# pre-commit at this release from PyPI (4.7.0 of 2026-10-12), in a virtual environment of its own; it needs
+# Python 3.11 or later, which the step installs where the machine's python3 is older (Ubuntu 22.04, Rocky 9)
+pre-commit=4.7.0
+# gitleaks: GitHub's release archive for linux x64 (8.30.1 of 2026-03-21), checked against this SHA256, which
+# the release's gitleaks_8.30.1_checksums.txt names for gitleaks_8.30.1_linux_x64.tar.gz
+gitleaks=8.30.1 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
