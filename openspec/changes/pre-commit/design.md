@@ -18,10 +18,14 @@ Not reviewed by a person. The principal answered the questions on `uellue-bot/we
 - **3 `tools/check_compile.py` stays.** `check-ast` would parse with the running Python only; `check_compile.py` also refuses syntax newer than Python 3.9, the oldest Python of the supported families. pre-commit's `identify` does classify the tracked scripts without `.py` as Python (52 files, task 1.2), so ruff checks them.
 - **4 gitleaks scans twice in one hook:** `gitleaks git --pre-commit --staged` (what a commit adds) and `gitleaks git --log-opts=HEAD` (every commit of the branch checked out, about 1 s on Werkstatt's history). Under `pre-commit run --all-files` nothing is staged, so the second scan is what makes `check.sh`, and the pre-push hook through it, see tokens in the tracked files and in what a push of the branch publishes, also a token added and removed again. `--redact` keeps values out of the output. `.gitleaks.toml` allows two harmless matches of the rule `generic-api-key`, each by its line.
 - **5 Hooks:** `.githooks/pre-commit` calls `pre-commit run`; `pre-commit install` refuses to install beside `core.hooksPath`, which Werkstatt uses for `pre-push`.
-- **6 `--files` runs gitleaks.** Texts that are posted (issues, comments) pass no `check.sh`; without gitleaks there, dropping the token patterns would have left them unchecked for tokens. `--files` ends with status 2 when gitleaks is missing.
+- **6 `--push` and `--files` hand their lines to gitleaks** (`gitleaks stdin`, one call, a line's number naming its place; with the checkout's `.gitleaks.toml`). gitleaks's own scans see neither commit and tag messages and authors nor the commits of a branch other than HEAD, and texts that are posted (issues, comments) pass no `check.sh`: without this, dropping the token patterns would have lost that coverage (review of the build, findings 1 and 2; stdin and not `gitleaks dir`, which follows no symbolic link and skips files such as `go.sum`, finding 3). Both end with status 2 when gitleaks is missing.
 - **7 Installation in agent machines:** pre-commit with pip into `~/.local/lib/pre-commit`, a virtual environment of its own, linked as `~/.local/bin/pre-commit`, because the enrolment already installs into `~/.local` (Node.js, OpenSpec) and pipx is not packaged alike on every family; pre-commit 4.7.0 needs Python 3.11 or later, so Ubuntu 22.04 gets `python3.11` and Rocky 9 `python3.12`. gitleaks into `~/.local/bin`, its archive checked against the SHA256 in `enrolment/installs`.
 - **8 Hooks switched on by `10-machine`,** the step that already sets each checkout's remotes: `core.hooksPath .githooks` where the checkout has `.githooks/` and no `core.hooksPath`. A checkout with only a `.pre-commit-config.yaml` gets nothing: no such repository is in use (open question 4).
 - **9 CI** installs pre-commit and gitleaks with `tools/install_check_tools.sh`, which reads the releases from `enrolment/installs`, so the versions stand in one place.
+
+## The review of the build
+
+An agent that did not write the branch reviewed it on 2026-12-15 (12 findings). Fixed: messages and other branches before a push, and links and `go.sum` in `--files` (decision 6); `gzip` for Rocky in the CI patch and a check of the programs `tools/install_check_tools.sh` needs; tests of a second enrolment; the advice on `gitleaks:allow` (a person's decision); comments. Open: pre-commit's dependencies (open question 3); Python 3.15 in CI (Not tried). Left: root hashing the user's download in `20-installs`, as the Node.js install already does (the user's own trust domain).
 
 ## ruff's findings (task 1.1)
 
@@ -31,9 +35,13 @@ ruff 0.17.6 with its defaults and Python 3.9 as target found 378 places in the 5
 
 1. **ruff's default rules.** Q3 described the defaults as "pyflakes and part of pycodestyle" (ruff's set before 0.17). ruff 0.17's defaults are broader (pyupgrade, bugbear, pylint, refurb and ruff's own rules among them), which is what is built, with the exceptions above. *Lean:* keep it; the alternative is one line, `select = ["E4", "E7", "E9", "F"]`, after which `ruff.toml`'s exceptions can go.
 2. **The CI workflow** is a patch (`werkstatt-ci-pre-commit.patch`, handed over with the branch): the bot's token cannot push `.github/workflows/`. Untried: `act` is not installed in the build machine. *Lean:* the principal applies it to this branch before the pull request, and CI's run is its trial.
-3. **A push of a branch other than HEAD.** gitleaks scans the history of HEAD, and `check_private_data.py --push` no longer looks for tokens. A push of another branch is checked for tokens only if its commits went through the commit hook. *Lean:* accept for now; `--push` could hand its commit range to `gitleaks git --log-opts` if a case asks.
+3. **pre-commit's dependencies are not pinned by hash.** `pip install pre-commit==4.7.0` takes the latest releases of cfgv, identify, nodeenv, pyyaml and virtualenv, in the enrolment and in CI alike; gitleaks, by contrast, is checked by its SHA256. *Lean:* accept; a requirements file with `--require-hashes` if the principal wants the same for pre-commit. (Answered by the build instead: a push of a branch other than HEAD, and commit messages, are now checked by `--push`, decision 6.)
 4. **Repositories with pre-commit but without `.githooks/`.** `10-machine` switches on `.githooks/` only. *Lean:* wait for such a repository; then `pre-commit install` in a step after the installs.
 5. **The look through the code before hooks are switched on** (Q6, second part): to be added to an existing or new issue on `uellue-bot/werkstatt`. *Lean:* the hand-over names it; the principal says whether to open it.
+
+## Not tried
+
+- The CI patch in the container `python:3.15-slim-trixie`: pre-commit's virtual environment uses Python 3.15 there; if PyYAML has no wheel for it, pip builds it, which may fail without a compiler. CI's first run shows it.
 
 ## Models
 

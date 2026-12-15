@@ -5,7 +5,7 @@
 # in an agent machine the enrolment installs them (enrolment/place.d/20-installs).
 #   tools/install_check_tools.sh DIR     installs into DIR, an absolute path (a new or empty folder); the
 #                                        programs are in DIR/bin
-# It needs curl, sha256sum, tar, and a Python 3.11 or later with venv as python3, python3.12 or python3.11
+# It needs curl, sha256sum, tar, gzip, and a Python 3.11 or later with venv as python3, python3.12 or python3.11
 # (Debian and Ubuntu: the package python3-venv, or python3.11-venv on Ubuntu 22.04; Rocky 9: python3.12).
 set -eu
 case "${1-}" in
@@ -33,6 +33,12 @@ if [ "${#gitleaks_sha256}" -ne 64 ]; then
     exit 1
 fi
 
+for program in curl sha256sum tar gzip; do
+    command -v "$program" >/dev/null 2>&1 || {
+        echo "install_check_tools: $program is not installed; it is needed to fetch and unpack gitleaks" >&2
+        exit 1
+    }
+done
 mkdir -p "$dir/bin"
 archive="gitleaks_${gitleaks_version}_linux_x64.tar.gz"
 curl -fsSL -o "$dir/$archive" \

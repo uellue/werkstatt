@@ -23,7 +23,7 @@ enrolment/installs of this tree lists, and nothing else:
                      OPENSPEC_TELEMETRY=0 at the top of ~/.bashrc
   pre-commit=VERSION pre-commit at that release from PyPI, with pip in a virtual environment of its own,
                      ~/.local/lib/pre-commit, linked as ~/.local/bin/pre-commit, unless that one is at
-                     VERSION. It needs Python 3.11 or later: python3, else python3.12 or python3.11; when
+                     VERSION (one installed another way is replaced). It needs Python 3.11 or later: python3, else python3.12 or python3.11; when
                      the machine has none, the family's newer Python is installed (apt: python3.11 and
                      python3.11-venv, as on Ubuntu 22.04; dnf: python3.12, as on Rocky 9)
   gitleaks=VERSION SHA256
@@ -71,7 +71,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 # pre-commit 4.7.0 needs Python 3.11 or later (PyPI: Requires-Python >=3.11); the interpreters tried, in this order,
 # and the packages that bring one where none is (Ubuntu 22.04 has Python 3.10, Rocky 9 Python 3.9)
 PRE_COMMIT_PYTHONS = ("python3", "python3.12", "python3.11")
-NEWER_PYTHON = {"apt": ("python3.11", ["python3.11", "python3.11-venv"]), "dnf": ("python3.12", ["python3.12"])}
+NEWER_PYTHON = {"apt": ["python3.11", "python3.11-venv"], "dnf": ["python3.12"]}
 SECONDS = 900
 MAX_JSON = 4 * 1024 * 1024
 # Lines put at the top of ~/.bashrc, before its early return for shells that are not interactive
@@ -385,15 +385,15 @@ class Installs:
                 if self.user_status(python, "-I", "-c", test) == 0:
                     return python
             if attempt == 0 and tool in NEWER_PYTHON:
-                packages = NEWER_PYTHON[tool][1]
+                packages = NEWER_PYTHON[tool]
                 if tool == "apt":
                     run(["apt-get", "update", "-qq"], "apt-get update", ROOT_ENV)
                     run(["apt-get", "install", "-y", "-qq", "--no-install-recommends", *packages],
                         f"apt-get install {' '.join(packages)}", ROOT_ENV)
                 else:
                     run(["dnf", "install", "-y", "-q", *packages], f"dnf install {' '.join(packages)}", ROOT_ENV)
-        raise Refused("no Python 3.11 or later with venv for pre-commit (tried "
-                      f"{', '.join(PRE_COMMIT_PYTHONS)})")
+        raise Refused("no Python 3.11 or later with venv and ensurepip for pre-commit (tried "
+                      f"{', '.join(PRE_COMMIT_PYTHONS)}, after installing {' '.join(NEWER_PYTHON.get(tool, []))})")
 
     def pre_commit(self, version, tool):
         link = os.path.join(self.home, ".local", "bin", "pre-commit")

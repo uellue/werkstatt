@@ -3,7 +3,8 @@ repositories, and of check.sh's first part.
 
 Scenarios cited: those of openspec/changes/pre-commit/specs/repository-check/spec.md. The secrets are made at
 run time, so that this file passes the check itself. pre-commit and gitleaks must be installed, as for
-check.sh, which runs pre-commit before the tests (and so fills pre-commit's cache of hook repositories).
+check.sh, which runs pre-commit before the tests (and so fills pre-commit's cache of hook repositories in
+~/.cache/pre-commit). Run alone on a machine whose cache is empty, the first commit here downloads them.
 """
 import os
 import random

@@ -64,7 +64,7 @@ No example of `design/examples.md` concerns this piece; the scenarios are marked
 
 ### What it guards, and what it does not
 
-Like the `pre-push` hook: a safety net against slips in a checkout where it is switched on, not a barrier; `git commit --no-verify` passes it. The configuration is committed, so a branch can change what runs on the next commit in a checkout that has the hooks switched on (README, "Check."). Pinning hook repositories to commits keeps a moved tag from changing the code. gitleaks scans the history of HEAD, not of every ref a push publishes: a push of a branch other than the one checked out relies on the commit hook having run when its commits were made (`design.md`, open question 3).
+Like the `pre-push` hook: a safety net against slips in a checkout where it is switched on, not a barrier; `git commit --no-verify` passes it. The configuration is committed, so a branch can change what runs on the next commit in a checkout that has the hooks switched on (README, "Check."). Pinning hook repositories to commits keeps a moved tag from changing the code. gitleaks in pre-commit scans the staged changes and the history of HEAD; before a push, `tools/check_private_data.py --push` hands the commits of every pushed ref, their messages included, to gitleaks.
 
 ### Capabilities
 

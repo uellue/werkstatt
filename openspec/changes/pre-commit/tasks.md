@@ -15,7 +15,8 @@
 - [x] 2.5 Tried by hand on Debian 13: the gitleaks install of `20-installs` (download, checksum, `~/.local/bin`) and its pre-commit install, outside the machine half; `tools/install_check_tools.sh` into a scratch folder
 - [ ] 2.6 The CI workflow: the patch applied by the principal; CI's run on the pull request is its trial (`act` was not available)
 - [ ] 2.7 The enrolment in an agent machine of each family (Rocky 9 and Ubuntu 22.04 above all: the newer Python), in a nested VM
-- [ ] 2.8 Review by an agent that did not write it; hallway test
+- [x] 2.8 Review by an agent that did not write it (`design.md`, "The review of the build")
+- [ ] 2.9 Hallway test
 
 ## 3. Later
 

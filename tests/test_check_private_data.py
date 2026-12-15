@@ -136,6 +136,27 @@ class Push(Scratch):
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("message line 3: denylist line 1", p.stderr)
 
+    # Review of the build of uellue-bot/werkstatt#87, findings 1 and 2: gitleaks's own scans see neither commit
+    # messages nor the commits of a branch other than HEAD, so --push hands what it collects to gitleaks
+
+    def test_a_secret_in_a_commit_message_is_refused(self):
+        base = self.commit("a.md", "start\n")
+        tip = self.commit("b.md", "b\n", message=f"Fix\n\nuse {RANDOM_TOKEN}")
+        p = self.push_check(tip, base)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertRegex(p.stderr, r"commit [0-9a-f]{12}, message line 3: a secret \(gitleaks rule github-pat\)")
+        self.assertNotIn(RANDOM_TOKEN, p.stderr + p.stdout)
+
+    def test_a_secret_added_and_removed_again_on_another_branch_is_refused(self):
+        base = self.commit("a.md", "start\n")
+        self.git("switch", "-q", "-c", "leaky")
+        self.commit("a.md", f"start\n{RANDOM_TOKEN}\n")
+        tip = self.commit("a.md", "start\n", message="Remove it again")
+        self.git("switch", "-q", "main")
+        p = self.push_check(tip, base, ref="refs/heads/leaky")
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertRegex(p.stderr, r"commit [0-9a-f]{12}, a\.md:2: a secret \(gitleaks rule github-pat\)")
+
     def test_commits_already_on_a_remote_are_not_checked_again(self):
         self.commit("a.md", f"{PRIVATE_IP}\n")
         remote = os.path.join(self.tmp, "remote.git")
@@ -258,6 +279,20 @@ class Files(unittest.TestCase):
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("body.md:2: a secret (gitleaks rule github-pat)", p.stderr)
         self.assertNotIn(RANDOM_TOKEN, p.stderr + p.stdout)
+
+    def test_a_secret_behind_a_link_or_in_a_file_gitleaks_skips_by_name(self):
+        # Review finding 3: gitleaks dir follows no link and skips files such as go.sum; the content goes by stdin
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "go.sum")
+            with open(target, "w") as f:
+                f.write(f"x\n{RANDOM_TOKEN}\n")
+            os.symlink(target, os.path.join(tmp, "link.md"))
+            for name in ("go.sum", "link.md"):
+                with self.subTest(name=name):
+                    p = subprocess.run([sys.executable, "-I", SCRIPT, "--files", name], cwd=tmp, env=ENV,
+                                       capture_output=True, text=True, check=False)
+                    self.assertEqual(p.returncode, 1, p.stderr)
+                    self.assertIn(f"{name}:2: a secret (gitleaks rule github-pat)", p.stderr)
 
     def test_without_gitleaks_a_text_cannot_be_checked(self):
         with tempfile.TemporaryDirectory() as tmp:

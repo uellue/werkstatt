@@ -1,14 +1,15 @@
 """Refuse what would publish private data: private IPv4 addresses and denylisted text.
 
 Secrets with a known shape (tokens, keys) are gitleaks's: check.sh and the commit hook run it through
-pre-commit (.pre-commit-config.yaml). Texts that are posted pass no such check, so --files runs gitleaks too.
+pre-commit (.pre-commit-config.yaml) on the files and the history of HEAD. What that leaves out (commit and tag
+messages, authors, the commits of a branch other than HEAD, texts that are posted), --push and --files hand to
+gitleaks themselves, with the checkout's .gitleaks.toml; both need gitleaks installed.
 
 Usage:
   python3 tools/check_private_data.py            every file git tracks (check.sh runs it this way)
   python3 tools/check_private_data.py --push=REMOTE   what a push to REMOTE would publish, from the lines git
                                                  hands a pre-push hook on standard input (.githooks/pre-push)
-  python3 tools/check_private_data.py --files FILE...   texts before they are posted (an issue, a comment), and
-                                                 with gitleaks, which must be installed, for secrets
+  python3 tools/check_private_data.py --files FILE...   texts before they are posted (an issue, a comment)
 
 In --push, it checks each new commit's author, committer, message, the names of the files it adds or changes
 and its added lines; an annotated tag's header and message; a pushed blob's lines. Commits that a branch of
@@ -20,7 +21,7 @@ must not become public, such as people's names or internal host names.
 A finding names the file (or commit), the line and the kind, never the value; a file name that is itself a
 finding is named by its number. Exit status: 0 nothing found,
 1 findings, 2 the check could not run. The override is a person's decision: git push --no-verify.
-Standard library only, and the gitleaks program for --files.
+Standard library only, and the gitleaks program for --push and --files.
 """
 import argparse
 import json
@@ -111,26 +112,41 @@ def file_lines(paths):
             raise CannotCheck(f"{path}: {e}") from e
 
 
-def gitleaks_findings(paths):
-    """Each secret gitleaks finds in the files, as "FILE:LINE: a secret (gitleaks rule RULE)", never the value."""
+def gitleaks_findings(lines, config=None):
+    """Each secret gitleaks finds in the texts of LINES, [(place, text)], as "PLACE: a secret (gitleaks rule
+    RULE)", never the value. The texts go to gitleaks stdin as one text, line by line, so that a line's number
+    names its place; CONFIG is a .gitleaks.toml to use."""
+    if not lines:
+        return []
     gitleaks = shutil.which("gitleaks")
     if not gitleaks:
-        raise CannotCheck("gitleaks is not installed, so the secrets in the files cannot be checked. Install it as "
+        raise CannotCheck("gitleaks is not installed, so secrets cannot be checked. Install it as "
                           "enrolment/installs of Werkstatt names it (the gitleaks= line)")
-    findings = []
+    text = "".join(line.replace("\r", " ") + "\n" for _, line in lines)
     with tempfile.TemporaryDirectory() as tmp:
         report = os.path.join(tmp, "report.json")
-        for path in paths:
-            p = subprocess.run([gitleaks, "dir", "--no-banner", "--redact", "--log-level", "error", "--exit-code", "0",
-                                "--report-format", "json", "--report-path", report, "--", path],
-                               capture_output=True, check=False)
-            if p.returncode != 0:  # its output is not shown: it may quote the file
-                raise CannotCheck(f"gitleaks could not check {path} (status {p.returncode})")
-            with open(report, encoding="utf-8") as f:
-                found = json.load(f)
-            findings += [f"{path}:{item.get('StartLine')}: a secret (gitleaks rule {item.get('RuleID')})"
-                         for item in found]
+        cmd = [gitleaks, "stdin", "--no-banner", "--redact", "--log-level", "error", "--exit-code", "0",
+               "--report-format", "json", "--report-path", report]
+        if config:
+            cmd += ["--config", config]
+        p = subprocess.run(cmd, input=text.encode("utf-8", "replace"), capture_output=True, check=False)
+        if p.returncode != 0:  # its output is not shown: it may quote the text
+            raise CannotCheck(f"gitleaks could not check the texts (status {p.returncode})")
+        with open(report, encoding="utf-8") as f:
+            found = json.load(f)
+    findings = []
+    for item in found:
+        number = item.get("StartLine")
+        place = lines[number - 1][0] if isinstance(number, int) and 0 < number <= len(lines) else "a line"
+        findings.append(f"{place}: a secret (gitleaks rule {item.get('RuleID')})")
     return findings
+
+
+def repository_config():
+    """The checkout's .gitleaks.toml, with its known harmless matches; None outside a checkout or without one."""
+    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    path = os.path.join(p.stdout.strip(), ".gitleaks.toml") if p.returncode == 0 else ""
+    return path if path and os.path.isfile(path) else None
 
 
 def git_bytes(*args):
@@ -237,14 +253,14 @@ def main(argv):
     try:
         denylist = load_denylist() if not args.files else _denylist_if_in_repository()
         if args.push is not None:
-            lines = pushed_lines(sys.stdin.read(), args.push, denylist)
+            lines = list(pushed_lines(sys.stdin.read(), args.push, denylist))
         elif args.files:
-            lines = file_lines(args.files)
+            lines = list(file_lines(args.files))
         else:
             lines = tracked_lines(denylist)
         findings = [f"{place}: {kind}" for place, text in lines for kind in kinds(text, denylist)]
-        if args.files:
-            findings += gitleaks_findings(args.files)
+        if args.push is not None or args.files:
+            findings += gitleaks_findings(lines, repository_config())
     except CannotCheck as e:
         print(f"check_private_data: cannot check: {e}", file=sys.stderr)
         return 2

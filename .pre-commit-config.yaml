@@ -31,9 +31,10 @@ repos:
         entry: shellcheck
         language: system
         files: \.sh$
-      # Secrets with a known shape: the staged changes (at a commit), then every commit of the branch
-      # checked out (so that ./check.sh, and the pre-push hook through it, see what a push publishes).
-      # --redact keeps the value out of the output. Known harmless matches: .gitleaks.toml.
+      # Secrets with a known shape: the staged changes (so also in ./check.sh a secret staged but not yet
+      # committed fails), then every commit of the branch checked out. Commit messages and the commits of
+      # other branches are checked before a push by tools/check_private_data.py --push, which hands them to
+      # gitleaks. --redact keeps the value out of the output. Known harmless matches: .gitleaks.toml.
       - id: gitleaks
         name: gitleaks (the staged changes and the history of HEAD)
         entry: >-

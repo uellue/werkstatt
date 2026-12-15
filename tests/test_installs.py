@@ -357,6 +357,25 @@ class Installs(unittest.TestCase):
         self.assertIn(["apt-get", "install", "-y", "-qq", "--no-install-recommends", "python3.11", "python3.11-venv"],
                       ran)
 
+    def test_a_second_enrolment_keeps_pre_commit_and_gitleaks_at_their_versions(self):
+        # Review of the build, finding 9: only the version queries run
+        bin_dir = os.path.join(self.tmp, ".local", "bin")
+        os.makedirs(bin_dir)
+        for name in ("pre-commit", "gitleaks"):
+            with open(os.path.join(bin_dir, name), "w"):
+                pass
+        ran = []
+
+        def run(cmd, what, env=None):
+            ran.append(self.without_user_prefix(cmd))
+            return "pre-commit 4.7.0\n" if cmd[-1] == "--version" else "8.30.1\n"
+        self.step.run = run
+        self.step.status = lambda cmd, env=None: ran.append(self.without_user_prefix(cmd)) or 0
+        i = self.step.Installs("egg", self.tmp)
+        self.assertEqual(i.pre_commit("4.7.0", "apt"), "pre-commit 4.7.0 was installed already.")
+        self.assertEqual(i.gitleaks("8.30.1", "0" * 64), "gitleaks 8.30.1 was installed already.")
+        self.assertEqual({c[-1] for c in ran}, {"--version", "version"}, ran)
+
     def test_the_installed_commit_is_read_from_claudes_record(self):
         folder = os.path.join(self.tmp, ".claude", "plugins")
         os.makedirs(folder)

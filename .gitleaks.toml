@@ -1,6 +1,6 @@
 # gitleaks (run by pre-commit, .pre-commit-config.yaml): its default rules, and the matches known to be
 # harmless, each by its line (change pre-commit). A new harmless match: add its line here, as narrow as
-# these, or end the line with a comment gitleaks:allow.
+# these. A comment gitleaks:allow in a line passes every rule there: like --no-verify, a person's decision.
 [extend]
 useDefault = true
 

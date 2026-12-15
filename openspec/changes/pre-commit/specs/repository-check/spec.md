@@ -51,7 +51,7 @@
 
 ### Requirement: Private data is refused before a push
 
-`check.sh` SHALL fail when a file git tracks contains a private IPv4 address outside the default networks of libvirt (192.168.122.0/24) and QEMU (10.0.2.0/24), or a match of a line of the local denylist `.git/info/denylist`; secrets with a known shape (tokens, keys, JSON web tokens) are gitleaks's, in its first part. `tools/check_private_data.py --push=REMOTE`, run by `.githooks/pre-push`, SHALL check the same in each commit a push would publish (those the remote's old tip does not reach, or, for a new ref, those no branch of REMOTE reaches): its author and committer, its message, the names of the files it adds or changes, and its added lines, whatever `.gitattributes` says; and in a pushed annotated tag's header and message and a pushed blob. `--files` SHALL check given files, also outside a checkout, and SHALL run gitleaks on each, ending with status 2 when gitleaks is not installed. A finding SHALL name the place and the kind, never the value; a file name that is itself a finding SHALL be named by its number. An invalid line in the denylist SHALL stop the check with status 2. Source: `uellue-bot/werkstatt#84`, the principal ("There was a check on private data before pushing, right? That needs to run before, obviously."); the general tool is `uellue-bot/skills#11`, which the principal placed in Werkstatt too; `uellue-bot/werkstatt#87`, Q5 ("Ok!": the token patterns go once gitleaks runs wherever `check.sh` runs).
+`check.sh` SHALL fail when a file git tracks contains a private IPv4 address outside the default networks of libvirt (192.168.122.0/24) and QEMU (10.0.2.0/24), or a match of a line of the local denylist `.git/info/denylist`; secrets with a known shape (tokens, keys, JSON web tokens) are gitleaks's, in its first part. `tools/check_private_data.py --push=REMOTE`, run by `.githooks/pre-push`, SHALL check the same in each commit a push would publish (those the remote's old tip does not reach, or, for a new ref, those no branch of REMOTE reaches): its author and committer, its message, the names of the files it adds or changes, and its added lines, whatever `.gitattributes` says; and in a pushed annotated tag's header and message and a pushed blob. `--files` SHALL check given files, also outside a checkout. `--push` and `--files` SHALL also hand every line they check to gitleaks (with the checkout's `.gitleaks.toml`), since gitleaks's own scans see neither commit and tag messages nor the commits of a branch other than HEAD, and SHALL end with status 2 when gitleaks is not installed. A finding SHALL name the place and the kind, never the value; a file name that is itself a finding SHALL be named by its number. An invalid line in the denylist SHALL stop the check with status 2. Source: `uellue-bot/werkstatt#84`, the principal ("There was a check on private data before pushing, right? That needs to run before, obviously."); the general tool is `uellue-bot/skills#11`, which the principal placed in Werkstatt too; `uellue-bot/werkstatt#87`, Q5 ("Ok!": the token patterns go once gitleaks runs wherever `check.sh` runs).
 
 #### Scenario: Private data refused before a push (assumed)
 
@@ -73,7 +73,12 @@
 - **WHEN** a tracked file holds a GitHub token, an Anthropic key, an AWS access key, a JSON web token and the header of a private key
 - **THEN** `tools/check_private_data.py` passes them, and gitleaks, in `check.sh`'s first part, is the check that refuses a token
 
+#### Scenario: A secret in a commit message, or on another branch (review of the build, findings 1 and 2)
+
+- **WHEN** a push would publish a commit whose message holds a GitHub token, or a branch other than the one checked out whose commits added a token, past the commit hook, and removed it again
+- **THEN** the hook refuses the push, naming the commit and the message line or the file and line, and `a secret (gitleaks rule github-pat)`, without the token
+
 #### Scenario: A secret in a text before it is posted (assumed)
 
 - **WHEN** `tools/check_private_data.py --files body.md` runs on a text whose line 2 holds a GitHub token
-- **THEN** it exits with status 1 and prints `body.md:2: a secret (gitleaks rule github-pat)`, without the token
+- **THEN** it exits with status 1 and prints `body.md:2: a secret (gitleaks rule github-pat)`, without the token; the same when `body.md` is a symbolic link or the file is named `go.sum`, which `gitleaks dir` would pass over
