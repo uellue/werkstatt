@@ -91,6 +91,11 @@ With `--fast`, `check.sh` SHALL run every part but leave out the test modules `t
 - **WHEN** a tracked file holds the short fake tokens of the tests, `192.168.122.1`, `10.0.2.2` and a version number
 - **THEN** the check passes
 
+#### Scenario: A remote this clone has not fetched (`uellue-bot/werkstatt#86`, comment 7)
+
+- **WHEN** a push goes to a remote that has no remote-tracking branch in the clone (a URL, or a fork added but never fetched), and a commit it reaches holds private data
+- **THEN** the check refuses the push, as every commit of it is checked (only another remote's branch reaching the commit does not count), and says that the remote has no remote-tracking branch and that `git fetch REMOTE` before the push leaves out what the remote already has
+
 ### Requirement: The check before a push
 
 `.githooks/pre-push` SHALL run the private-data check on the commits of the push and then `./check.sh --fast`, and SHALL refuse the push when either fails. It is active in a checkout after `git config core.hooksPath .githooks`. Source: `uellue-bot/werkstatt#84`, the principal's yes to running the fast check as a hook.

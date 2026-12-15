@@ -252,6 +252,25 @@ class Push(Scratch):
         p = self.push_check(tip, remote_name="origin")
         self.assertEqual(p.returncode, 1, p.stderr)
 
+    def test_a_remote_without_remote_tracking_branches(self):
+        # uellue-bot/werkstatt#86, comment 7: the first push to a fork never fetched checks every commit, also
+        # those the fork may have already; the hint names the fetch, not only a rebase
+        self.commit("a.md", f"{PRIVATE_IP}\n")
+        self.git("update-ref", "refs/remotes/upstream/main", "HEAD")
+        tip = self.commit("b.md", "clean\n")
+        p = self.push_check(tip, remote_name="origin")
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("no remote-tracking branch of origin", p.stderr)
+        self.assertIn("git fetch origin", p.stderr)
+
+    def test_the_fetch_hint_only_where_it_applies(self):
+        base = self.commit("a.md", "start\n")
+        tip = self.commit("a.md", f"start\n{PRIVATE_IP}\n")
+        self.git("update-ref", "refs/remotes/origin/main", base)
+        p = self.push_check(tip, base)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertNotIn("git fetch", p.stderr)
+
     def test_an_unexpected_line_is_not_echoed(self):
         p = self.check("--push", "origin", stdin=f"garbage {CLASSIC_TOKEN}\n")
         self.assertEqual(p.returncode, 2)

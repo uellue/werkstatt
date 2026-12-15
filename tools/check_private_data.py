@@ -200,13 +200,14 @@ def is_zero(sha):
     return set(sha) == {"0"}  # SHA-1 or SHA-256
 
 
-def pushed_lines(refs, remote, denylist):
+def pushed_lines(refs, remote, denylist, unknown=None):
     """Yield (place, text) for what a push publishes, from pre-push's lines
     '<local ref> <local sha> <remote ref> <remote sha>'.
 
     New commits are those the remote's old tip does not reach, or, for a new ref or a tip this clone has not
     fetched, those that no branch of the remote pushed to (refs/remotes/<remote>/) reaches. An annotated tag is
-    checked with its message and the commits it points to; a ref to a blob with the blob's lines.
+    checked with its message and the commits it points to; a ref to a blob with the blob's lines. When the
+    remote has no such branch, so that every commit of a ref was checked, True is appended to the list unknown.
     """
     remote_refs = git("for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/").split() if remote else []
     seen = set()
@@ -235,8 +236,12 @@ def pushed_lines(refs, remote, denylist):
             raise CannotCheck(f"line {number} from git on standard input pushes a {kind}, which this check cannot read")
         if not is_zero(remote_sha) and object_type(remote_sha) == "commit":
             spec = [target, "--not", remote_sha]
+        elif remote_refs:
+            spec = [target, "--not", *remote_refs]
         else:
-            spec = [target, "--not", *remote_refs] if remote_refs else [target]
+            spec = [target]
+            if unknown is not None:
+                unknown.append(True)
         for commit in git("rev-list", *spec).split():
             if commit not in seen:
                 seen.add(commit)
@@ -250,10 +255,11 @@ def main(argv):
                       help="check what a push to REMOTE publishes, from the lines git gives a pre-push hook")
     mode.add_argument("--files", nargs="+", metavar="FILE", help="check these files")
     args = parser.parse_args(argv)
+    unknown = []
     try:
         denylist = load_denylist() if not args.files else _denylist_if_in_repository()
         if args.push is not None:
-            lines = list(pushed_lines(sys.stdin.read(), args.push, denylist))
+            lines = list(pushed_lines(sys.stdin.read(), args.push, denylist, unknown))
         elif args.files:
             lines = list(file_lines(args.files))
         else:
@@ -269,6 +275,10 @@ def main(argv):
     print("check_private_data: private data found (the values are not shown):", file=sys.stderr)
     for finding in findings:
         print(f"  {finding}", file=sys.stderr)
+    if unknown:
+        print(f"This clone has no remote-tracking branch of {args.push}, so every commit of the push was checked,\n"
+              "also those the remote may have already. If a finding is in such a commit: git fetch "
+              f"{args.push}\n(for a URL, add it as a remote first), then push again.", file=sys.stderr)
     print("Remove or reword it. In a commit not yet pushed, change that commit: git commit --amend for the last\n"
           "one, git rebase -i for an earlier one (removing it in a new commit leaves it in the history).\n"
           "If a person decided that it may go public, they push with: git push --no-verify", file=sys.stderr)

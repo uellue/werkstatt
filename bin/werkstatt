@@ -15,8 +15,10 @@ Sets up agent machines for Werkstatt from the workstation, and the Disponent.
                       in a container of its own (rootless Podman)
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
-which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claude token's file
-at y); after a stop, run the same command again and it goes on.
+which account, and asks [Y/n]: Enter or y goes on, n stops. Four questions ask [y/N], only y
+going on: deleting the Claude token's file, the account that counts as yours, going on with a
+token after a warning, and setting a new limit on comments. Nothing is deleted (but the Claude
+token's file at y); after a stop, run the same command again and it goes on.
 
   werkstatt init --help, create --help, add --help, disponent --help: what each does.
   werkstatt --version: the commit it runs from, its date, and whether it is a release.
@@ -53,8 +55,8 @@ default: the bot's name and address (from GitHub) and the Werkstatt version to e
 (https://github.com/OWNER/REPO@REF, checked with git ls-remote; while there is no release,
 give a candidate); the account numbers are looked up on GitHub and kept.
 Without your gh login it asks [principal-login], looks it up on GitHub (curl, no token) and
-asks [principal] y: a weaker check, as a typed name proves nothing.
-At [init] y it writes ~/.config/werkstatt/bot-token
+asks [principal] [y/N], only y going on: a weaker check, as a typed name proves nothing.
+At [init] Enter or y it writes ~/.config/werkstatt/bot-token
 (mode 600), site.env and enrol-params; any other answer writes nothing. Your own gh login,
 its files and ~/.gitconfig are not changed. A second run offers the file's values (Enter at
 [bot-token] keeps the token) and says which lines changed.
@@ -72,14 +74,14 @@ public repository (upstream), cloned only; --image the guest (ubuntu:24.04), --b
 docker a container, --gpu the NVIDIA GPUs, as for devvm create. Asks [name] [from] [werkstatt]
 [claude-token] where no option gives the value, shows them all, then [rules OWNER/REPO] per
 repository: its CLAUDE.md as rules of the sessions (default yes for your own repositories, no for
-others'). Each step asked [y/N], per repository: as the bot [fork] it to BOT/REPO, [issues] on,
+others'). Each step asked [Y/n], per repository: as the bot [fork] it to BOT/REPO, [issues] on,
 [invite] you, as you [accept], as the bot [limit] comments and make the [label] idea. [token]: a
 link to GitHub's form for the machine's one token (open it as the bot, choose "All repositories":
 the token then reaches every repository of the bot, so a turned machine can push to every fork of
 the bot), then paste it (not shown); [machine] devvm create --agent --from, [add-work] per added
 repository, [enrol] devvm setup-dev, then [delete-claude-token] offers to delete the Claude token's
 file (y deletes), [token-in] the token into the machine; then werkstatt-done runs there.
-Without your own gh login, [accept] prints the invitation's link for your browser; after y the
+Without your own gh login, [accept] prints the invitation's link for your browser; after Enter the
 bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
 with its own name. A step found done is said and not asked. Nothing else is deleted: run the
@@ -92,7 +94,7 @@ Next: devvm -n NAME ssh, then werkstatt-claude
 HELP_ADD = """werkstatt add -n NAME --add-repo https://github.com/OWNER/REPO [--add-repo URL ...]
 
 Brings further public repositories into the agent machine NAME, made by werkstatt create.
-Asks [rules OWNER/REPO] per new repository, then each step [y/N]: the steps on GitHub of create
+Asks [rules OWNER/REPO] per new repository, then each step [Y/n]: the steps on GitHub of create
 per repository ([fork] ... [label]); [token] only when the machine's token does not reach a
 new fork (a token made for all repositories reaches it): a link for a new token for all
 repositories of the bot, pasted once, checked against each fork, sent in at [token-in] in
@@ -215,21 +217,24 @@ def ask(name, text, default=None, check=None):
         say(f"[{name}] {why}")
 
 
-def yes(name, text):
-    """A question whose answer is no unless it is y."""
-    print(f"[{name}] {text} [y/N] ", end="", flush=True)
-    return read_line().strip() == "y"
+def yes(name, text, enter=False):
+    """A yes/no question. With enter, Enter or y means yes, any other answer no ([Y/n]: a step the person
+    started); without, the answer is no unless it is y ([y/N]). The end of the input stops either way.
+    [D 141: 395, 398]"""
+    print(f"[{name}] {text} {'[Y/n]' if enter else '[y/N]'} ", end="", flush=True)
+    answer = read_line().strip()
+    return answer in ("", "y", "Y") if enter else answer == "y"
 
 
-def confirm(name, text, why=None):
-    """A question whose answer is y or stop, with why after the stop's first sentence; with why, also
-    the end of the input stops with it."""
+def confirm(name, text, why=None, enter=True):
+    """A question whose answer is yes or stop, Enter meaning yes unless enter is False; with why after the
+    stop's first sentence; with why, also the end of the input stops with it."""
     if why is None:
-        if not yes(name, text):
+        if not yes(name, text, enter):
             raise Stop(f"Stopped at [{name}].")
         return
     try:
-        answer = yes(name, text)
+        answer = yes(name, text, enter)
     except Stop:
         answer = False
     if not answer:
@@ -672,7 +677,7 @@ def typed_principal(bots):
         login = shown(data["login"])
         confirm("principal", f"GitHub knows the account {login}. Texts of this account will count as the "
                 "principal's for werkstatt-read, so it must be your own. Take it?",
-                "Nothing was written, and the token was not kept.")
+                "Nothing was written, and the token was not kept.", enter=False)
         return login, number
 
 
@@ -1480,7 +1485,7 @@ class Create:
             say("[token] Not checked: its other permissions, such as Actions, Workflows, Environments, Variables, "
                 "Pages and Deployments (docs/setup.md).")
             confirm("token-permissions", "Go on with this token all the same?",
-                    "The token was not sent; make one with the permissions the link fills in.")
+                    "The token was not sent; make one with the permissions the link fills in.", enter=False)
 
     def token_findings(self, token):
         """What the token has that is dangerous for a machine, or lacks that the work needs, in plain words;
@@ -1701,7 +1706,8 @@ MAX_REPOSITORIES = 32   # of one machine, as the enrolment takes them
 
 def parse(command, argv, options, flags=()):
     """{option: [values]} of argv, each option taking one value and each flag none (its values one True per
-    occurrence); None after a message on stderr."""
+    occurrence); None after a message on stderr. One trailing slash of an upstream is left out, as a URL copied
+    from the browser has it (uellue-bot/werkstatt#96)."""
     given = {o: [] for o in (*options, *flags)}
     i = 0
     while i < len(argv):
@@ -1710,7 +1716,8 @@ def parse(command, argv, options, flags=()):
             given[a].append(True)
             i += 1
         elif a in options and i + 1 < len(argv):
-            given[a].append(argv[i + 1])
+            value = argv[i + 1]
+            given[a].append(value[:-1] if a in ("--from", "--add-repo") and value.endswith("/") else value)
             i += 2
         else:
             print(f"werkstatt {command}: unknown or incomplete argument {shown(a)} (see werkstatt {command} --help)",
@@ -2027,7 +2034,7 @@ says how to use it.
 Each is pasted (not shown; an empty line stops) and checked: the GitHub tokens with GitHub (one
 of another kind or of another account than the bot is refused, and the project token with any
 scope but project); the Claude token by its form only, since its account cannot be checked
-without using it. At [write] y it is kept in ~/.config/werkstatt/disponent/KIND-token (mode
+without using it. At [write] Enter or y it is kept in ~/.config/werkstatt/disponent/KIND-token (mode
 600), replacing an earlier one. A new token reaches the Disponent at its next start.
 
   start   builds the image (podman build, from this checkout; the first build downloads Debian
@@ -2202,7 +2209,10 @@ def disponent_token(kind):
             break
         say(f"[{name}] {why}; it was not kept. Paste another one.")
     path = disponent_token_path(kind)
-    confirm("write", f"Keep the token in {path} (mode 600){', replacing the one there' if os.path.lexists(path) else ''}?")
+    # Enter writes a new file; replacing one guards data and takes a y (review of the branch for #114)
+    there = os.path.lexists(path)
+    confirm("write", f"Keep the token in {path} (mode 600){', replacing the one there' if there else ''}?",
+            enter=not there)
     write_disponent_token(kind, token)
     say(f"[write] The token is in {path}. It reaches the Disponent at its next start: werkstatt disponent start "
         "(after werkstatt disponent stop if it runs).")

@@ -72,7 +72,8 @@ check() {  # check DESCRIPTION -- COMMAND...: runs it; the run stops at the firs
 
 # A machine of this name that exists is not this run's: leave it alone, and stop
 status_out=$("$devvm" -n "$vm" status 2>&1) || true
-if [ "$status_out" != "No VM $vm (see: devvm ls -a)" ]; then
+# devvm's words since its ls lists every machine: "(see: devvm ls)"; before: "(see: devvm ls -a)"
+if [ "$status_out" != "No VM $vm (see: devvm ls)" ] && [ "$status_out" != "No VM $vm (see: devvm ls -a)" ]; then
     echo "A VM $vm exists, or devvm cannot say that none does ($status_out); this run makes and destroys"
     echo "its own. Destroy it first: flock $lock $devvm -n $vm destroy -y"
     exit 1

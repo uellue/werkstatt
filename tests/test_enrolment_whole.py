@@ -15,6 +15,7 @@ here=$(dirname "$0")
 echo "$*" >> "$here/calls"
 case "$*" in
     *" status") if [ -f "$here/exists" ]; then echo "p6-whole running"; exit 0; fi
+                if [ -f "$here/ls-lists-all" ]; then echo "No VM p6-whole (see: devvm ls)"; exit 1; fi
                 echo "No VM p6-whole (see: devvm ls -a)"; exit 1 ;;
     *" create "*) exit "$(cat "$here/create-status" 2>/dev/null || echo 0)" ;;
 esac
@@ -65,6 +66,15 @@ class Whole(unittest.TestCase):
         self.assertNotIn("setup-dev", calls)
         self.assertNotIn("ssh", calls)
         self.assertNotIn("destroy", calls)
+
+    def test_a_devvm_whose_ls_lists_every_machine_is_understood(self):
+        # devvm's "No VM" names "devvm ls" since its ls lists every machine (uellue-bot/werkstatt#114)
+        open(os.path.join(self.tmp, "ls-lists-all"), "w").close()
+        with open(os.path.join(self.tmp, "create-status"), "w") as f:
+            f.write("1\n")
+        status, calls = self.run_script()
+        self.assertNotEqual(status, 0)
+        self.assertIn("create", calls)
 
 
 if __name__ == "__main__":

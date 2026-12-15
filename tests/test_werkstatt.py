@@ -544,6 +544,19 @@ class Init(Base):
         self.assertIn("candidate", said)
         self.assertIn("https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID", said)
 
+    def test_enter_writes_at_the_confirmation(self):
+        # [D 141: 395, 398]: Enter means yes at a step the person started
+        s = self.init({"init": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[init\][^\n]*\[Y/n\] ")
+        self.assertTrue(os.path.exists(os.path.join(self.conf, "site.env")))
+
+    def test_the_end_of_input_at_the_confirmation_writes_nothing(self):
+        s = self.init(stop_at="init")
+        self.assertEqual(s.status, 1, s.out)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
@@ -675,6 +688,14 @@ class InitWithoutTheirGh(Base):
         self.assertNotIn("init", s.asked)
         for name in ("bot-token", "site.env", "enrol-params"):
             self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertIn("Nothing was written", s.out)
+
+    def test_enter_at_the_confirmation_stops(self):
+        # [D 141: 398]: the account that counts as the principal's stays Enter = no
+        s = self.typed({"principal": ""})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("init", s.asked)
+        self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertIn("Nothing was written", s.out)
 
     def test_github_cannot_be_asked(self):
@@ -1163,6 +1184,37 @@ class Steps(Base):
             self.assertIn("werkstatt create -n agent-1", s.last_lines())
             self.assertIn("exists", s.last_lines())
 
+    def test_enter_goes_on_at_each_step(self):
+        # [D 141: 395, 398]: Enter means yes at a step the person started, shown [Y/n]
+        steps = [n for n in CREATE_ORDER[STEPS_FROM:] if n != "token"]
+        s = self.create({name: "" for name in steps})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER)
+        for name in steps:
+            self.assertRegex(s.out, rf"\[{name}[^\]]*\][^\n]*\[Y/n\] ", name)
+        self.assertIn("agent-1", self.state()["vms"])
+
+    def test_the_end_of_input_at_each_step_stops_there(self):
+        for i, name in enumerate(CREATE_ORDER[STEPS_FROM:], STEPS_FROM):
+            if name == "token":
+                continue
+            self.set_state(base_state())
+            s = self.create(stop_at=name)
+            self.assertEqual(s.status, 1, f"{name}: {s.out}")
+            self.assertEqual(s.asked, CREATE_ORDER[:i + 1], name)
+            self.assertIn("werkstatt create -n agent-1", s.last_lines())
+
+    def test_enter_keeps_a_limit_found(self):
+        # [D 141: 398]: setting a new token limit stays Enter = no
+        self.change_state(lambda st: st["repos"].update({"egg-bot/project": {
+            "id": 2000, "owner": "egg-bot", "name": "project", "fork": True, "parent": "me/project",
+            "has_issues": True, "collaborators": ["me"], "labels": ["idea"],
+            "limit": {"limit": "collaborators_only", "expires_at": "2027-05-01T00:00:00Z"}}}))
+        s = self.create({"limit": "", "token": ""})
+        self.assertRegex(s.out, r"\[limit egg-bot/project\] Set a new limit[^\n]*\[y/N\] ")
+        self.assertIn("The current limit stays", s.out)
+        self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
+
     def test_found_done(self):
         def done(st):
             st["repos"]["egg-bot/project"] = {"id": 2000, "owner": "egg-bot", "name": "project", "fork": True,
@@ -1193,7 +1245,7 @@ class Steps(Base):
         # way. I thought it was picking up an issue to implement.")
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
-        question = re.search(r"\[label egg-bot/project\][^\n]*?\[y/N\] ", s.out).group(0)
+        question = re.search(r"\[label egg-bot/project\][^\n]*?\[Y/n\] ", s.out).group(0)
         for words in ('the label "idea"', "egg-bot/project", "parking ideas", "no issue is opened", "as egg-bot"):
             self.assertIn(words, question)
 
@@ -1286,7 +1338,8 @@ class Upstream(Base):
         x = os.path.join(self.home, "x")
         for url in ["https://github.com/me/project;touch x", "https://github.com/me/../egg-bot/project",
                     "https://github.com/me/-x", "git@github.com:me/project", "https://www.github.com/me/project",
-                    "https://github.com/me/project/", "https://github.com/.me/project"]:
+                    "https://github.com/me/project//", "https://github.com/me/project/.git",
+                    "https://github.com/.me/project"]:
             s = self.create(args=["create", "-n", "agent-1", "--from", url])
             self.assertNotEqual(s.status, 0, url)
             self.assertIn("https://github.com/OWNER/REPO", s.out, url)
@@ -1677,10 +1730,11 @@ class Token(Base):
         self.assertNotIn("lacks", s.out)
         self.assertIn("Not checked:", s.out[:s.out.index("[token-permissions]")])
         self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], token)
-        # Enter stops before the machine is made; the token is not sent
+        # Enter stops before the machine is made; the token is not sent ([D 141: 398]: Enter = no here)
         self.set_state(saved)
         s = self.create({"token": token, "token-permissions": ""})
         self.assertEqual(s.status, 1, s.out)
+        self.assertRegex(s.out, r"\[token-permissions\][^\n]*\[y/N\] ")
         self.assertIn("Stopped at [token-permissions]", s.out)
         self.assertNotIn("machine", s.asked)
         self.assertEqual([r["args"] for r in self.calls("devvm")][-1], ["-n", "agent-1", "status"])
@@ -2245,6 +2299,16 @@ class SeveralRepositories(Base):
         self.assertLess(s.asked_full.index("fork egg-bot/project"), s.asked_full.index("label egg-bot/project"))
         self.assertLess(s.asked_full.index("label egg-bot/project"), s.asked_full.index("fork egg-bot/lib"))
         self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
+
+    def test_a_trailing_slash_is_left_out(self):
+        # uellue-bot/werkstatt#96: a URL copied from the browser's address bar ends in a slash
+        s = self.create({"token": BOTH}, args=["create", "-n", "agent-1", "--from", PROJECT + "/",
+                                               "--add-repo", LIB + "/"])
+        self.assertEqual(s.status, 0, s.out)
+        devvm = [r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work")]
+        self.assertEqual(devvm, [["-n", "agent-1", "create", "--agent", "--from", PROJECT],
+                                 ["-n", "agent-1", "add-work", LIB]])
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
         self.assertIn("bot_login=egg-bot", self.machine_params())
         self.assertIn(f"Added:     {LIB}, checkout ~/lib, fork https://github.com/egg-bot/lib", s.out)
 
@@ -2366,6 +2430,13 @@ class AddCommand(Base):
         self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
         self.assertNotIn("--claude-token-file", enrol)
         self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
+
+    def test_a_trailing_slash_is_left_out(self):
+        # uellue-bot/werkstatt#96
+        self.change_state(self.reach_lib)
+        s = self.add(args=["add", "-n", "agent-1", "--add-repo", LIB + "/"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["added"], [LIB])
 
     def test_add_started_again(self):
         self.change_state(self.reach_lib)
@@ -2676,6 +2747,22 @@ class Disponent(Base):
         with open(self.token_file("claude")) as f:
             self.assertEqual(f.read().strip(), other)
         self.assertEqual(os.listdir(self.folder), ["claude-token"])
+
+    def test_enter_keeps_a_token_file_that_is_there(self):
+        # Replacing a file guards data: Enter stays no there, yes only for a new file (review of the
+        # branch for uellue-bot/werkstatt#114, finding 3)
+        self.place_tokens(("claude",))
+        with open(self.token_file("claude")) as f:
+            before = f.read()
+        other = "sk-ant-oat01-ANOTHERCLAUDETOKEN_0123456789"
+        s = self.run_it(["token", "claude"], {"claude-token": other, "write": ""})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("replacing the one there? [y/N]", s.out)
+        with open(self.token_file("claude")) as f:
+            self.assertEqual(f.read(), before)
+        s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("(mode 600)? [Y/n]", s.out)
 
     def test_the_token_is_not_echoed_at_a_terminal(self):
         s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": "y"}, tty=True)

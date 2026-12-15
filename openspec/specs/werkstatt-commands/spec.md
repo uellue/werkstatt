@@ -85,7 +85,7 @@ Specified in the change w1-werkstatt-commands, archived 2026-12-07.
 
 #### Scenario: The answer no (answer 5)
 
-- **WHEN** the principal answers anything but `y` at the last confirmation
+- **WHEN** the principal answers anything but Enter or `y` at the last confirmation, or the input ends there
 - **THEN** no token file, no settings and no parameter file are written or changed, and `init` says that the token was not kept and where the bot deletes it
 
 ### Requirement: The administrative token reaches only the bot's gh calls
@@ -109,7 +109,7 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: Every parameter shows its default and every step asks
 
-`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, and go on only at the answer `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. A parameter that an option gives (`-n`, `--from`, `--werkstatt`, `--claude-token-file`) SHALL NOT be asked again, and `create` SHALL show every parameter's value in a summary before its first step; no option answers a step's question (the principal, 2026-12-07, `uellue-bot/werkstatt#36`: "VM name and upstream repo doesn't need to be repeated.", which reverses answer 5's confirmation of every parameter and the double check kept on 2026-12-05; decision 5 for the steps).
+`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, ask `[Y/n]`, and go on at Enter or `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Four questions SHALL ask `[y/N]` instead and take only `y` as yes: `[delete-claude-token]`, `[principal]` of `init`, `[token-permissions]` and, at `limit`, setting a new limit when one is set already [D 141: 395, 398]. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. A parameter that an option gives (`-n`, `--from`, `--werkstatt`, `--claude-token-file`) SHALL NOT be asked again, and `create` SHALL show every parameter's value in a summary before its first step; no option answers a step's question (the principal, 2026-12-07, `uellue-bot/werkstatt#36`: "VM name and upstream repo doesn't need to be repeated.", which reverses answer 5's confirmation of every parameter and the double check kept on 2026-12-05; decision 5 for the steps).
 
 #### Scenario: The parameters and steps of create (answer 5; the steps: runbook `new-repository.md`, steps 2 to 4, 7 and 8)
 
@@ -134,6 +134,11 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 | `token-in` | send the token into the machine | the workstation |
 
   and then runs `werkstatt-done` in the machine without asking
+
+#### Scenario: Enter means yes at a step, no at the four exceptions ([D 141: 395, 398])
+
+- **WHEN** the principal presses Enter at every step of `create`, and at `[principal]`, `[token-permissions]`, `[delete-claude-token]` or at `limit` with a limit set already
+- **THEN** `create` goes through every step; `[principal]` and `[token-permissions]` stop, `[delete-claude-token]` keeps the file, and the limit found stays
 
 #### Scenario: A wrong answer makes nothing (answer 5)
 
@@ -162,12 +167,17 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: An upstream is an existing public repository on GitHub, named in one form
 
-`create` SHALL take the upstream only as `https://github.com/OWNER/REPO`, with or without `.git`, OWNER and REPO in ASCII letters, digits, `.`, `_` and `-` and not starting with `-` or `.`; SHALL refuse a second `--from`; and SHALL stop before it asks for a step when GitHub does not know the repository or reports it as private (line comment: "Normally one will start with an existing repo."; question 5, 2026-12-04: "We don't handle an upstream that doesn't exist yet"; a private upstream is `uellue-bot/werkstatt#29`; security).
+`create` SHALL take the upstream only as `https://github.com/OWNER/REPO`, with or without `.git`, OWNER and REPO in ASCII letters, digits, `.`, `_` and `-` and not starting with `-` or `.`; SHALL leave out one trailing `/` of `--from` and `--add-repo`, as a URL copied from the browser has it (`uellue-bot/werkstatt#96`, the principal: "it was the trailing slash"); SHALL refuse a second `--from`; and SHALL stop before it asks for a step when GitHub does not know the repository or reports it as private (line comment: "Normally one will start with an existing repo."; question 5, 2026-12-04: "We don't handle an upstream that doesn't exist yet"; a private upstream is `uellue-bot/werkstatt#29`; security).
 
 #### Scenario: A name that is not a repository's (assumed; security)
 
 - **WHEN** `--from` is `https://github.com/me/project;touch x`, `https://github.com/me/../egg-bot/project`, `https://github.com/me/-x`, `git@github.com:me/project` or `https://www.github.com/me/project`
 - **THEN** `create` stops, shows the form it takes, has called neither `gh` nor `devvm`, and no file `x` exists
+
+#### Scenario: A trailing slash (`uellue-bot/werkstatt#96`)
+
+- **WHEN** `--from` is `https://github.com/me/project/` and `--add-repo` is `https://github.com/me/lib/`
+- **THEN** `create` goes on with `https://github.com/me/project` and `https://github.com/me/lib`, without the slash, in every step and in the machine's parameters; `werkstatt add` does the same with `--add-repo`
 
 #### Scenario: A typo (question 5)
 
