@@ -14,7 +14,7 @@ The Disponent is one Claude Code session, in a container of its own on your work
 
 ## Its three tokens
 
-Each command asks you to paste the token (it is not shown; an empty line stops without writing), checks it, and at `[write]` Enter or `y` keeps it in `~/.config/werkstatt/disponent/` on the workstation, readable by you only. A new token reaches the Disponent at its next start.
+Each command asks you to paste the token (it is not shown; an empty line stops without writing), checks it, and at `[write]` Enter or `y` keeps it in `~/.config/werkstatt/disponent/` on the workstation, readable by you only; where a token file is there already, only `y` replaces it. A new token reaches the Disponent at its next start.
 
 - `werkstatt disponent token claude`: the Claude token it works with. Run `claude setup-token` on a machine with Claude Code, logged in to the Claude account the Disponent is to use, and copy what it prints (`sk-ant-oat01-…`). Do it outside any screen recording.
 - `werkstatt disponent token github`: a fine-grained token of the bot. The command prints a link to GitHub's form that fills in the bot as resource owner and the repository permissions: Issues read and write, Pull requests read and write, Contents read, Metadata read. Nothing else: without Contents write it can neither push nor merge. Open it in the browser profile where you are logged in as the bot, choose **All repositories** (the link cannot fill that in) and an expiration.

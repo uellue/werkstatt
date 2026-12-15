@@ -2207,7 +2207,10 @@ def disponent_token(kind):
             break
         say(f"[{name}] {why}; it was not kept. Paste another one.")
     path = disponent_token_path(kind)
-    confirm("write", f"Keep the token in {path} (mode 600){', replacing the one there' if os.path.lexists(path) else ''}?")
+    # Enter writes a new file; replacing one guards data and takes a y (review of the branch for #114)
+    there = os.path.lexists(path)
+    confirm("write", f"Keep the token in {path} (mode 600){', replacing the one there' if there else ''}?",
+            enter=not there)
     write_disponent_token(kind, token)
     say(f"[write] The token is in {path}. It reaches the Disponent at its next start: werkstatt disponent start "
         "(after werkstatt disponent stop if it runs).")

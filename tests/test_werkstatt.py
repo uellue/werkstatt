@@ -2730,6 +2730,22 @@ class Disponent(Base):
             self.assertEqual(f.read().strip(), other)
         self.assertEqual(os.listdir(self.folder), ["claude-token"])
 
+    def test_enter_keeps_a_token_file_that_is_there(self):
+        # Replacing a file guards data: Enter stays no there, yes only for a new file (review of the
+        # branch for uellue-bot/werkstatt#114, finding 3)
+        self.place_tokens(("claude",))
+        with open(self.token_file("claude")) as f:
+            before = f.read()
+        other = "sk-ant-oat01-ANOTHERCLAUDETOKEN_0123456789"
+        s = self.run_it(["token", "claude"], {"claude-token": other, "write": ""})
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertIn("replacing the one there? [y/N]", s.out)
+        with open(self.token_file("claude")) as f:
+            self.assertEqual(f.read(), before)
+        s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("(mode 600)? [Y/n]", s.out)
+
     def test_the_token_is_not_echoed_at_a_terminal(self):
         s = self.run_it(["token", "project"], {"project-token": PROJECT_TOKEN, "write": "y"}, tty=True)
         self.assertEqual(s.status, 0, s.out)
