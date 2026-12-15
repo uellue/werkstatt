@@ -162,12 +162,17 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: An upstream is an existing public repository on GitHub, named in one form
 
-`create` SHALL take the upstream only as `https://github.com/OWNER/REPO`, with or without `.git`, OWNER and REPO in ASCII letters, digits, `.`, `_` and `-` and not starting with `-` or `.`; SHALL refuse a second `--from`; and SHALL stop before it asks for a step when GitHub does not know the repository or reports it as private (line comment: "Normally one will start with an existing repo."; question 5, 2026-12-04: "We don't handle an upstream that doesn't exist yet"; a private upstream is `uellue-bot/werkstatt#29`; security).
+`create` SHALL take the upstream only as `https://github.com/OWNER/REPO`, with or without `.git`, OWNER and REPO in ASCII letters, digits, `.`, `_` and `-` and not starting with `-` or `.`; SHALL leave out one trailing `/` of `--from` and `--add-repo`, as a URL copied from the browser has it (`uellue-bot/werkstatt#96`, the principal: "it was the trailing slash"); SHALL refuse a second `--from`; and SHALL stop before it asks for a step when GitHub does not know the repository or reports it as private (line comment: "Normally one will start with an existing repo."; question 5, 2026-12-04: "We don't handle an upstream that doesn't exist yet"; a private upstream is `uellue-bot/werkstatt#29`; security).
 
 #### Scenario: A name that is not a repository's (assumed; security)
 
 - **WHEN** `--from` is `https://github.com/me/project;touch x`, `https://github.com/me/../egg-bot/project`, `https://github.com/me/-x`, `git@github.com:me/project` or `https://www.github.com/me/project`
 - **THEN** `create` stops, shows the form it takes, has called neither `gh` nor `devvm`, and no file `x` exists
+
+#### Scenario: A trailing slash (`uellue-bot/werkstatt#96`)
+
+- **WHEN** `--from` is `https://github.com/me/project/` and `--add-repo` is `https://github.com/me/lib/`
+- **THEN** `create` goes on with `https://github.com/me/project` and `https://github.com/me/lib`, without the slash, in every step and in the machine's parameters; `werkstatt add` does the same with `--add-repo`
 
 #### Scenario: A typo (question 5)
 

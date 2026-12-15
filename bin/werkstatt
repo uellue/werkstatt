@@ -1701,7 +1701,8 @@ MAX_REPOSITORIES = 32   # of one machine, as the enrolment takes them
 
 def parse(command, argv, options, flags=()):
     """{option: [values]} of argv, each option taking one value and each flag none (its values one True per
-    occurrence); None after a message on stderr."""
+    occurrence); None after a message on stderr. One trailing slash of an upstream is left out, as a URL copied
+    from the browser has it (uellue-bot/werkstatt#96)."""
     given = {o: [] for o in (*options, *flags)}
     i = 0
     while i < len(argv):
@@ -1710,7 +1711,8 @@ def parse(command, argv, options, flags=()):
             given[a].append(True)
             i += 1
         elif a in options and i + 1 < len(argv):
-            given[a].append(argv[i + 1])
+            value = argv[i + 1]
+            given[a].append(value[:-1] if a in ("--from", "--add-repo") and value.endswith("/") else value)
             i += 2
         else:
             print(f"werkstatt {command}: unknown or incomplete argument {shown(a)} (see werkstatt {command} --help)",

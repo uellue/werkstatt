@@ -1286,7 +1286,8 @@ class Upstream(Base):
         x = os.path.join(self.home, "x")
         for url in ["https://github.com/me/project;touch x", "https://github.com/me/../egg-bot/project",
                     "https://github.com/me/-x", "git@github.com:me/project", "https://www.github.com/me/project",
-                    "https://github.com/me/project/", "https://github.com/.me/project"]:
+                    "https://github.com/me/project//", "https://github.com/me/project/.git",
+                    "https://github.com/.me/project"]:
             s = self.create(args=["create", "-n", "agent-1", "--from", url])
             self.assertNotEqual(s.status, 0, url)
             self.assertIn("https://github.com/OWNER/REPO", s.out, url)
@@ -2245,6 +2246,16 @@ class SeveralRepositories(Base):
         self.assertLess(s.asked_full.index("fork egg-bot/project"), s.asked_full.index("label egg-bot/project"))
         self.assertLess(s.asked_full.index("label egg-bot/project"), s.asked_full.index("fork egg-bot/lib"))
         self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
+
+    def test_a_trailing_slash_is_left_out(self):
+        # uellue-bot/werkstatt#96: a URL copied from the browser's address bar ends in a slash
+        s = self.create({"token": BOTH}, args=["create", "-n", "agent-1", "--from", PROJECT + "/",
+                                               "--add-repo", LIB + "/"])
+        self.assertEqual(s.status, 0, s.out)
+        devvm = [r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work")]
+        self.assertEqual(devvm, [["-n", "agent-1", "create", "--agent", "--from", PROJECT],
+                                 ["-n", "agent-1", "add-work", LIB]])
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
         self.assertIn("bot_login=egg-bot", self.machine_params())
         self.assertIn(f"Added:     {LIB}, checkout ~/lib, fork https://github.com/egg-bot/lib", s.out)
 
@@ -2366,6 +2377,13 @@ class AddCommand(Base):
         self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
         self.assertNotIn("--claude-token-file", enrol)
         self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
+
+    def test_a_trailing_slash_is_left_out(self):
+        # uellue-bot/werkstatt#96
+        self.change_state(self.reach_lib)
+        s = self.add(args=["add", "-n", "agent-1", "--add-repo", LIB + "/"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["added"], [LIB])
 
     def test_add_started_again(self):
         self.change_state(self.reach_lib)
