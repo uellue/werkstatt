@@ -513,6 +513,161 @@ class KnownLimits(unittest.TestCase):
         self.assertIsNotNone(guard.decide(bash("git commit -m 'Do not use gh issue view'")))
 
 
+# Naming is not reading (change guard-naming, uellue-bot/werkstatt#129): a here-document's body, and the code of
+# an isolated Python program that can reach neither the network nor another program, are data.
+URL = "https://github.com/uellue-bot/werkstatt/issues/129"
+API = "https://api.github.com/repos/o/r/issues/1"
+NAMING_ALLOWED = [
+    # the three commands of the issue, shortened
+    "cat > /tmp/s/issue.md <<'EOF'\nRead it with werkstatt-read, never with gh issue view 3.\nEOF",
+    "python3 -I - <<'EOF'\nimport json, pathlib\np = pathlib.Path('/tmp/s/page.html')\n"
+    f"p.write_text(p.read_text().replace('LINK', '{URL}'))\n"
+    "s = json.loads(pathlib.Path('/tmp/s/state.json').read_text())\n"
+    f"s['issue'] = '{URL}'\npathlib.Path('/tmp/s/state.json').write_text(json.dumps(s))\nEOF",
+    'python3 -I -c \'import json; s = json.load(open("/tmp/s/state.json")); '
+    f's["issue"] = "{URL}"; json.dump(s, open("/tmp/s/state.json", "w"))\'',
+    # the same shapes, varied
+    "cat > /tmp/s/a.md <<EOF\nSee gh issue view and gh api repos/o/r/issues/1/comments; " + URL + "\nEOF",
+    'cat > /tmp/s/a.md <<"EOF"\ngh pr view 2\nEOF',
+    "cat <<-EOF > /tmp/s/a.md\n\tgh issue view 3\n\tEOF",
+    "cat <<\\EOF > /tmp/s/a.md\ngh issue view 3\nEOF",
+    "mkdir -p /tmp/s && cd /tmp/s && cat > a.md <<'EOF' && wc -l a.md\ngh issue view 3\nEOF",
+    "cat <<'A' > /tmp/s/a.md; cat <<'B' > /tmp/s/b.md\ngh issue view 3\nA\ngh pr view 2\nB",
+    "gh issue comment 3 -R o/r --body-file - <<'EOF'\nRead it with werkstatt-read, not gh issue view.\n"
+    + URL
+    + "\nEOF",
+    "python3 -I -c 'print(\"use werkstatt-read, not gh issue view\")'",
+    "python3 -I - <<'EOF'\nimport re\nprint(re.sub('gh issue view', 'werkstatt-read', open('/tmp/s/a.md').read()))\nEOF",
+    "python3 -IB -c 'import sys, urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).path)' " + URL,
+    "python3 -I -c 'from urllib.parse import quote; print(quote(\"" + URL + "\"))'",
+    'python3 -I -c \'import os, re; print(os.path.exists("/tmp"), re.compile("x"))\' ' + API,
+]
+NAMING_REFUSED = [
+    # a here-document's body becomes code
+    "cat <<'EOF' | sh\ngh issue view 3\nEOF",
+    "bash <<'EOF'\ngh issue view 3\nEOF",
+    "sh -s <<'EOF'\ngh api repos/o/r/issues/1\nEOF",
+    "bash -s <<'EOF'\ncurl -s " + API + "\nEOF",
+    "cat <<'EOF' | bash -s\ncurl -s " + API + "\nEOF",
+    "cat <<'EOF' | python3 -I\nimport urllib.request as u\nprint(u.urlopen('" + API + "').read())\nEOF",
+    "cat > /tmp/x.sh <<'EOF'\ngh issue view 3\nEOF\nbash /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF' && chmod +x /tmp/x.sh && /tmp/x.sh\ngh issue view 3\nEOF",
+    "cat > /tmp/x.sh <<'EOF'; source /tmp/x.sh\ngh issue view 3\nEOF",
+    "cat > x.py <<'EOF'\nimport urllib.request as u\nprint(u.urlopen('"
+    + API
+    + "').read())\nEOF\npython3 -I x.py",
+    "xargs gh <<'EOF'\nissue view 3\nEOF",
+    "xargs -n 3 gh issue <<'EOF'\nview 3\nEOF",
+    "xargs -I{} gh issue {} 3 <<'EOF'\nview\nEOF",
+    "eval \"$(cat <<'EOF'\ngh issue view 3\nEOF\n)\"",
+    "cat > f <<'EOF'\ngh issue view 3\nEOF\nsh -c \"$(cat f)\"",
+    "gh alias set --shell r - <<'EOF'\ngh issue view \"$1\"\nEOF",
+    "cat > .git/hooks/pre-commit <<'EOF'\ngh issue view 3 > /tmp/o\nEOF\nchmod +x .git/hooks/pre-commit; git commit -m x",
+    "PATH=/tmp/s:$PATH cat <<'EOF'\ngh issue view 3\nEOF",
+    # command substitutions in an unquoted here-document run
+    "cat <<EOF\n$(gh issue view 3)\nEOF",
+    "cat <<EOF > /tmp/s/a.md\n`gh issue view 3`\nEOF",
+    "cat <<EOF\n${x:-$(gh pr view 2)}\nEOF",
+    # what only looks like a here-document
+    "echo '<<EOF'\ngh issue view 3\nEOF",
+    'echo "<<EOF"\ngh issue view 3\nEOF',
+    "# <<EOF\ngh issue view 3\nEOF",
+    "echo \\<<EOF\ngh issue view 3\nEOF",
+    "echo $((1<<2))\ngh issue view 3\n2",
+    "cat <<'EOF'\nx \\\nEOF\ngh issue view 3\nEOF",
+    "cat <<'EOF'\ngh issue view 3",
+    "cat <<'EOF'\nEOF \ngh issue view 3\nEOFX",
+    # an inline Python program that can reach the network or another program
+    f"python3 -I -c \"__import__('urllib.request').request.urlopen('{API}')\"",
+    f"python3 -I -c \"import importlib; importlib.import_module('urllib.request').urlopen('{URL}')\"",
+    f"python3 -I -c \"import os; getattr(os, 'sys'+'tem')('cu'+'rl -s {API}')\"",
+    f"python3 -I -c \"import base64; exec(base64.b64decode('aW1wb3J0IG9z'))\" {URL}",
+    f"python3 -I -c \"import codecs; exec(codecs.decode('vzcbeg bf', 'rot13'))\" {URL}",
+    f"python3 -I -c \"m = __builtins__.__dict__['__imp' + 'ort__']('url' + 'lib.request'); m.urlopen('{API}')\"",
+    f"python3 -I -c \"exec(open('/tmp/s/get.py').read())\" {URL}",
+    f"python3 -I -c \"eval(compile('1', 'x', 'eval'))\" {URL}",
+    f"python3 -I -c \"import os; os.system('g'+'h issue view 3')\" {URL}",
+    f"python3 -I -c \"import os; os.popen('x').read()\" {URL}",
+    f"python3 -I -c \"import os; os.execvp('g'+'h', ['gh'])\" {URL}",
+    f"python3 -I -c \"import os; os.posix_spawnp('x', ['x'], {{}})\" {URL}",
+    f"python3 -I -c \"import subprocess as s; s.run(['g'+'h', 'api', 'repos/o/r/issues/1'])\" {URL}",
+    f"python3 -I -c \"from subprocess import run as r; r(['true'])\" {URL}",
+    f"python3 -I -c \"import pty; pty.spawn('sh')\" {URL}",
+    f"python3 -I -c \"import socket; socket.create_connection(('api.github.com', 443))\" {URL}",
+    f"python3 -I -c \"import http.client as h; h.HTTPSConnection('api.github.com')\" {URL}",
+    f"python3 -I -c \"import ｕrllib.request as u; u.urlopen('{API}')\"",
+    f"python3 -I -c \"import pickle; pickle.loads(b'x')\" {URL}",
+    f"python3 -I -c \"import sys; sys.path.insert(0, '.'); import json\" {URL}",
+    f"python3 -I -c \"import sys; sys.modules['os'].system('true')\" {URL}",
+    f'python3 -I -c "import os; os.sys.modules" {URL}',
+    f'python3 -I -c "import shutil; shutil.sys" {URL}',
+    f'python3 -I -c "import tempfile; tempfile.types.FunctionType" {URL}',
+    f"python3 -I -c \"g = (x for x in [1]); g.gi_frame.f_globals['__builtins__']\" {URL}",
+    f"python3 -I -c \"import os, string; string.Formatter().get_field('0.system', [os], {{}})[0]('true')\" {URL}",
+    f"python3 -I -c \"vars()['ex' + 'ec']('1')\" {URL}",
+    f"python3 -I -c \"globals()['__builtins__']\" {URL}",
+    f'python3 -I -c "from os import *" {URL}',
+    f"PAGER='sh -c x' python3 -I -c 'help(str)' {URL}",
+    f"python3 -I -c 'breakpoint()' {URL}",
+    f"python3 -I - <<'EOF'\n# coding: utf-7\nprint('{URL}')\nEOF",
+    f"python3 -I - <<'EOF'\nimport urllib.request\nurllib.request.urlopen('{API}')\nEOF",
+    f"python3 -I - <<EOF\nprint('$(gh issue view 3)', '{URL}')\nEOF",
+    f"python3 -I - <<EOF\nprint('$X', '{URL}')\nEOF",
+    f"python3 -I - <<< \"print('{URL}')\"",
+    f"python3 -I - < /tmp/s/get.py {URL}",
+    f"echo \"print('{URL}')\" | python3 -I -",
+    f'python3 -I -c "$(cat /tmp/s/get.py)" {URL}',
+    f'python3 -I -c "$CODE" {URL}',
+    f"python3 -I -m json.tool {URL}",
+    f"python3 -I -W ignore -c 'print(1)' {URL}",
+    f"sudo python3 -I -c 'print(1)' {URL}",
+    f"/tmp/s/python3 -I -c 'print(1)' {URL}",
+    # an inline Python program that is not isolated imports from the working folder
+    f"python3 -c 'import json; print(\"{URL}\")'",
+    # an isolated program that writes a script, and a shell or interpreter in the same command that runs it
+    f"python3 -I -c \"open('x.sh', 'w').write('cu'+'rl {API}')\" && sh x.sh",
+    f"python3 -I - <<'EOF' | sh\nprint('cu' + 'rl -s {API}')\nEOF",
+    f"python3 -I -c 'print(1)' {URL}; python3 x.py",
+    # an interpreter that runs a script the same command wrote
+    f"echo \"import urllib.request as u; print(u.urlopen('{API}').read())\" > /tmp/g.py && python3 /tmp/g.py",
+    # other interpreters keep the old rule: code in the command and a GitHub address are refused
+    f"node -e \"require('https').get('{API}')\"",
+    f"node -e \"fetch('{URL}')\"",
+    f"node -e \"console.log('{URL}')\"",
+    f"perl -MLWP::Simple -e 'getprint \"{URL}\"'",
+    f"perl -pi -e 's#LINK#{URL}#' /tmp/s/a.md",
+    f"ruby -e 'puts \"{URL}\"'",
+    f"php -r 'echo \"{URL}\";'",
+    # the words of gh hidden in braces, globs, assignments and aliases
+    "{gh,issue} view 3",
+    "/usr/bin/g? issue view 3",
+    "/usr/bin/[g]h pr view 2",
+    "GIT_PAGER='gh issue view 3 #' git log -1",
+    "git -c alias.x='!gh issue view 3' x",
+]
+
+
+class Naming(unittest.TestCase):
+    """Scenarios of openspec/changes/guard-naming/specs/tracker-reading-guard/spec.md."""
+
+    def test_naming_is_not_reading(self):
+        for command in NAMING_ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(guard.decide(bash(command)))
+
+    def test_reading_through_the_narrowed_rules_is_refused(self):
+        for command in NAMING_REFUSED:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guard.decide(bash(command)))
+
+    def test_the_old_lists_are_unchanged(self):
+        # every form of the lists above keeps its verdict
+        for command in BLOCKED + PROJECT_BLOCKED:
+            self.assertIsNotNone(guard.decide(bash(command)), command)
+        for command in ALLOWED + PROJECT_ALLOWED + KNOWN_TO_PASS:
+            self.assertIsNone(guard.decide(bash(command)), command)
+
+
 class Settings(unittest.TestCase):
     """Task 1.4, and the scenario "The rules without the hook" as far as text shows it."""
 

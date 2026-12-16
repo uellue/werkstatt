@@ -11,7 +11,11 @@ standard input. It denies, by the documented answer on standard output:
   graphql with a query (a mutation passes); every gh project call, and reads of projectsV2 through
   gh api (change board-reading); curl, wget and the like on GitHub's API or on an
   issue, pull request, discussion or commit page; WebFetch on api.github.com or such a page.
-Everything else passes, werkstatt-read and writes to a tracker included. A call whose input it
+Everything else passes, werkstatt-read and writes to a tracker included. Naming is not reading (change
+guard-naming): in a command made only of programs that run neither their input nor a file the command could
+write (cat, tee, printf and the like; gh alone or with cat and echo), a here-document's body is data, and so is
+the code of an isolated Python program (python3 -I) that imports, calls and touches nothing that reaches the
+network or another program; every other command is judged whole, as before. A call whose input it
 cannot read is denied. Each denial adds one line (time, tool, kind of read; never the command)
 to ~/.local/state/werkstatt/reading-guard-denials.log (under $XDG_STATE_HOME when set).
 
@@ -20,7 +24,9 @@ command built at run time or a skill's injected command passes it. It is a safeg
 session that follows its instructions, not a barrier; the README of Werkstatt lists what passes.
 """
 
+import ast
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -90,9 +96,10 @@ VALUE_FLAGS = {"-W", "-X", "-r", "--require", "--import"}
 STDIN_SCRIPT = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 
 
-def runs_code_of_the_command(name, after):
-    """Whether the interpreter name, followed by the words after, runs code the command holds (-c, -e,
-    a here-document, standard input) and not a script file named before any such flag."""
+def runs_code_of_the_command(name, after, plain=""):
+    """Whether the interpreter name, followed by the words after on its line, runs code the command holds (-c,
+    -e, a here-document, standard input) and not a script file named before any such flag; a script file whose
+    name stands in the command plain once more (it may write it) counts as code of the command."""
     letters = INLINE_LETTERS[re.sub(r"[0-9.]+$", "", name)]
     inline = re.compile(rf"-[A-Za-z]*?[{letters}]")
     skip = False
@@ -107,7 +114,7 @@ def runs_code_of_the_command(name, after):
         if skip or w.startswith("-"):
             skip = w in VALUE_FLAGS
             continue
-        return False
+        return plain.count(os.path.basename(w)) > 1
     return True
 
 
@@ -225,35 +232,406 @@ def gh_reason(words):
     return None
 
 
-def bash_reason(command):
-    """(kind, why) for a shell command that reads tracker text another way than the helper, or None."""
-    command = re.sub(r"\\\r?\n", " ", command)
-    if STORE.search(re.sub(r"[\\'\"]", "", command)):
-        return (
-            "the helper's store",
-            "the first-seen copies are the helper's own store, not a way to read a thread",
-        )
+def hidden_gh(words):
+    """The words of a gh call hidden in a word: in braces ({gh,issue} view 3 is gh issue view 3) or after an
+    "=" or "!" (GIT_PAGER=gh, alias.x=!gh), with the words that follow; or None."""
+    for i, w in enumerate(words):
+        parts = [p for p in re.split(r"[{},]", w) if p] if re.search(r"\{[^{}]*,[^{}]*\}", w) else []
+        parts = parts or ([re.sub(r"^.*[=!]", "", w)] if re.search(r"[=!]", w) else [])
+        for j, p in enumerate(parts):
+            if is_gh(p):
+                return ["gh"] + parts[j + 1 :] + words[i + 1 :]
+    return None
+
+
+def is_gh(word):
+    """Whether the word names gh, also through a pattern of the shell (/usr/bin/g?)."""
+    name = os.path.basename(word)
+    return name == "gh" or (bool(re.search(r"[*?\[]", name)) and fnmatch.fnmatchcase("gh", name))
+
+
+def gh_segment_reason(command):
+    """(kind, why) for a gh call in a segment of the command that reads tracker text, or None."""
     for raw in SEGMENT_SPLIT.split(command):
         words = command_words(words_of(raw))
         if not words:
             continue
         if words[0] in HELPERS:
             continue
+        hidden = hidden_gh(words_of(raw))
+        found = hidden and gh_reason(hidden)
+        if found:
+            return found
         for i, w in enumerate(words):
-            if os.path.basename(w) == "gh":
+            if is_gh(w):
                 found = gh_reason([w] + words[i + 1 :])
                 if found:
                     return found
+                if "xargs" in words_of(raw) and xargs_completes(words[i + 1 :]):
+                    return (
+                        "gh with its form from input",
+                        "`xargs` completing a `gh` call from its input can make it a reading form",
+                    )
+    return None
+
+
+def xargs_completes(after):
+    """Whether xargs may supply the words of a gh call that decide what it does: fewer than two of its words
+    are given, or one of them is a placeholder."""
+    given = [w for w in after if not w.startswith("-") and not re.search(r"[<>]", w)]
+    return len(given) < 2 or any(w in ("{}", "%") or "{}" in w for w in given)
+
+
+# Naming is not reading (change guard-naming, uellue-bot/werkstatt#129). A command whose every simple command
+# is one of these, and whose here-documents and inline Python programs can be read here, is judged without
+# its here-documents' bodies and without the code of its isolated Python programs that can reach neither the
+# network nor another program: a link or a gh command in them is data. Every other command is judged as before.
+# Programs that run neither their input nor a file another part of the command could write.
+INERT = {
+    "cat", "tee", "printf", "echo", "true", "false", "cd", "pwd", "mkdir", "cp", "mv", "rm", "ls", "wc",
+    "head", "tail", "uniq", "cmp", "grep", "cut", "tr", "touch", "date", "basename", "dirname", "realpath",
+    "chmod", "jq",
+}  # fmt: skip
+# The programs gh may be combined with in one command; gh runs aliases and extensions a file could define.
+QUIET = {"cat", "echo", "printf", "true", "false", "cd", "pwd"}
+GH_GROUPS = {"issue", "pr", "api", "release", "label", "gist"}
+KEYWORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "time"}
+OPERATORS = (
+    "&>>", "<<<", "<<-", "&&", "||", "|&", ";;", ";&", "&>", "<<", "<>", ">>", ">|", "<&", ">&", "<(", ">(",
+    ";", "&", "|", "(", ")", "<", ">",
+)  # fmt: skip
+WRITES = {">", ">>", ">|", "&>", "&>>", "<>"}
+PYTHON = re.compile(r"python3(\.[0-9]+)?")
+# Modules an inline program may import: none reaches the network or another program.
+PY_MODULES = {
+    "__future__", "argparse", "base64", "binascii", "bisect", "bz2", "calendar", "cmath", "collections",
+    "collections.abc", "configparser", "contextlib", "copy", "csv", "datetime", "decimal", "difflib", "enum",
+    "errno", "fnmatch", "fractions", "functools", "glob", "gzip", "hashlib", "heapq", "hmac", "html",
+    "html.entities", "html.parser", "io", "itertools", "json", "keyword", "lzma", "math", "os", "os.path",
+    "pathlib", "pprint", "random", "re", "secrets", "shlex", "shutil", "stat", "statistics", "string",
+    "struct", "sys", "tarfile", "tempfile", "textwrap", "time", "tomllib", "unicodedata", "urllib.parse",
+    "xml.etree", "xml.etree.ElementTree", "zipfile", "zlib",
+}  # fmt: skip
+# Names that run code from text or reach objects by a name given as text.
+PY_NAMES = {
+    "breakpoint", "compile", "delattr", "eval", "exec", "getattr", "globals", "help", "locals", "setattr",
+    "vars",
+}  # fmt: skip
+# Attributes that run a program, reach the network, the import system, a frame's globals or code objects.
+PY_ATTRS = re.compile(
+    r"_.*|system|startfile|exec.*|spawn.*|posix_spawn.*|fork.*|popen.*|urlopen|urlretrieve|request|Request|"
+    r"build_opener|modules|meta_path|path_hooks|path_importer_cache|sys|builtins|types|CodeType|FunctionType|"
+    r"subprocess|socket|ssl|ctypes|importlib|runpy|pty|http|load_module|exec_module|settrace|setprofile|"
+    r"get_field|getattr_static|(gi|cr|ag|f|tb|co)_.*"
+)
+PY_SYS = {"argv", "stdin", "stdout", "stderr", "exit", "version", "version_info", "platform", "maxsize"}
+
+
+class Unread(Exception):
+    """The command holds a shape the reader of here-documents does not follow."""
+
+
+class Word:
+    def __init__(self, raw, value, expands, quoted, span):
+        self.raw, self.value, self.expands, self.quoted, self.span = raw, value, expands, quoted, span
+
+
+class Simple:
+    """A simple command: its words and its redirections, each (operator, Word or Heredoc)."""
+
+    def __init__(self):
+        self.words, self.redirects = [], []
+
+
+class Heredoc:
+    def __init__(self, strip, delimiter, quoted):
+        self.strip, self.delimiter, self.quoted, self.body, self.span = strip, delimiter, quoted, None, None
+
+
+def read_word(text, i):
+    """(the word that starts at i, the index after it). Raises Unread on a substitution, ${...}, $'...',
+    $"...", an arithmetic expansion or an open quote."""
+    start, value, expands, quoted = i, [], False, False
+    while i < len(text):
+        c = text[i]
+        if c in " \t\n;&|()<>":
+            break
+        if c == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                raise Unread("open quote")
+            value.append(text[i + 1 : end])
+            quoted, i = True, end + 1
+        elif c == '"':
+            j = i + 1
+            while True:
+                if j >= len(text):
+                    raise Unread("open quote")
+                d = text[j]
+                if d == '"':
+                    break
+                if d == "\\" and j + 1 < len(text):
+                    value.append(
+                        text[j + 1]
+                        if text[j + 1] in '$`"\\'
+                        else ""
+                        if text[j + 1] == "\n"
+                        else d + text[j + 1]
+                    )
+                    j += 2
+                    continue
+                if d == "`" or (d == "$" and text[j + 1 : j + 2] in ("(", "{", "[")):
+                    raise Unread("substitution")
+                expands = expands or d == "$"
+                value.append(d)
+                j += 1
+            quoted, i = True, j + 1
+        elif c == "\\":
+            if i + 1 >= len(text):
+                raise Unread("open escape")
+            if text[i + 1] != "\n":
+                value.append(text[i + 1])
+            quoted, i = True, i + 2
+        elif c == "`" or (c == "$" and text[i + 1 : i + 2] in ("(", "{", "[", "'", '"')):
+            raise Unread("substitution")
+        else:
+            expands = expands or c == "$"
+            value.append(c)
+            i += 1
+    return Word(text[start:i], "".join(value), expands, quoted, (start, i)), i
+
+
+def read_body(text, i, heredoc):
+    """Reads a here-document's body from i, the start of the line after its operator's line; returns the index
+    of the end of its delimiter's line. Raises Unread when no line closes it."""
+    start = i
+    while True:
+        end = text.find("\n", i)
+        line = text[i : len(text) if end < 0 else end]
+        if (line.lstrip("\t") if heredoc.strip else line) == heredoc.delimiter:
+            heredoc.body, heredoc.span = text[start:i], (start, len(text) if end < 0 else end)
+            return heredoc.span[1]
+        if end < 0:
+            raise Unread("a here-document without its delimiter")
+        i = end + 1
+
+
+def parse_shell(text):
+    """The simple commands of a command line and its here-documents. Raises Unread on what it does not follow."""
+    commands, heredocs, pending, current, i = [], [], [], Simple(), 0
+
+    def finish():
+        nonlocal current
+        if current.words or current.redirects:
+            commands.append(current)
+        current = Simple()
+
+    while i < len(text):
+        c = text[i]
+        if c in " \t":
+            i += 1
+        elif text.startswith("\\\n", i):
+            i += 2
+        elif c == "\n":
+            finish()
+            i += 1
+            for heredoc in pending:
+                i = read_body(text, i, heredoc)
+                i += 1 if i < len(text) else 0
+            pending = []
+        elif c == "#":
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        elif text.startswith("((", i) or text.startswith("[[", i):
+            raise Unread("arithmetic or a test")
+        else:
+            fd = re.match(r"[0-9]+(?=[<>])", text[i:])
+            i += len(fd.group(0)) if fd else 0
+            op = next((o for o in OPERATORS if text.startswith(o, i)), None)
+            if op is None:
+                word, i = read_word(text, i)
+                current.words.append(word)
+                continue
+            i += len(op)
+            if op in (";;", ";&", "<(", ">("):
+                raise Unread(op)
+            if op in ("&&", "||", ";", "&", "|", "|&", ")"):
+                finish()
+            elif op == "(":
+                if current.words:
+                    raise Unread("a function")
+                finish()
+            else:
+                while i < len(text) and (text[i] in " \t" or text.startswith("\\\n", i)):
+                    i += 2 if text[i] == "\\" else 1
+                target, i = read_word(text, i)
+                if not target.raw:
+                    raise Unread("a redirection without its word")
+                if op in ("<<", "<<-"):
+                    if target.expands:
+                        raise Unread("a delimiter with $")
+                    heredoc = Heredoc(op == "<<-", target.value, target.quoted)
+                    pending.append(heredoc)
+                    heredocs.append(heredoc)
+                    target = heredoc
+                current.redirects.append((op, target))
+    if pending:
+        raise Unread("a here-document without its body")
+    finish()
+    return commands, heredocs
+
+
+def python_code_is_inert(code):
+    """Whether a Python program can reach neither the network nor another program, as far as the names it
+    uses show: it imports only PY_MODULES, calls nothing that runs text as code or looks up a name given as
+    text, and touches no attribute of PY_ATTRS. Errs towards False."""
+    text = code.decode("utf-8", "replace") if isinstance(code, bytes) else code
+    if any(re.match(r"[ \t\f]*#.*?coding[:=]", line) for line in text.splitlines()[:2]):
+        return False
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return False
+    sys_names, allowed_sys = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name not in PY_MODULES:
+                    return False
+                if alias.name == "sys":
+                    sys_names.add(alias.asname or "sys")
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or node.module not in PY_MODULES:
+                return False
+            for alias in node.names:
+                full = f"{node.module}.{alias.name}"
+                if alias.name == "*" or (node.module == "sys" and alias.name not in PY_SYS):
+                    return False
+                if full not in PY_MODULES and PY_ATTRS.fullmatch(alias.name):
+                    return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if PY_ATTRS.fullmatch(node.attr):
+                return False
+            if isinstance(node.value, ast.Name) and node.value.id in sys_names:
+                if node.attr not in PY_SYS:
+                    return False
+                allowed_sys.add(id(node.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            if node.id in PY_NAMES or node.id.startswith("__"):
+                return False
+            if node.id in sys_names and id(node) not in allowed_sys:
+                return False
+    return True
+
+
+def python_code_span(command, words):
+    """The span of the code of an isolated Python program in the command, (0, 0) when its code is a
+    here-document's body, or None when the program is not one whose code can be judged here or its code
+    could reach the network or another program."""
+    isolated, code, span, i = False, None, None, 1
+    while i < len(words):
+        w = words[i]
+        if w.value == "-":
+            break
+        flags = re.fullmatch(r"-([IuBEsSOqbd]*)(c?)(.*)", w.value, re.DOTALL)
+        if w.expands or not flags or (flags.group(3) and not flags.group(2)):
+            return None
+        isolated = isolated or "I" in flags.group(1)
+        if flags.group(2):
+            if flags.group(3):
+                code, span = flags.group(3), w.span
+            elif i + 1 < len(words) and not words[i + 1].expands:
+                code, span = words[i + 1].value, words[i + 1].span
+            else:
+                return None
+            break
+        i += 1
+    if not isolated:
+        return None
+    if code is None:
+        inputs = [(op, t) for op, t in command.redirects if op in ("<", "<<", "<<-", "<<<", "<>", "<&")]
+        if len(inputs) != 1 or not isinstance(inputs[0][1], Heredoc):
+            return None
+        heredoc = inputs[0][1]
+        code, span = heredoc.body.encode("utf-8"), (0, 0)
+    return span if python_code_is_inert(code) else None
+
+
+def naming_only(command):
+    """The command with what it only names blanked out (the bodies of its here-documents, the code of its
+    isolated Python programs that reach neither the network nor another program), or None when a part of it
+    could run what it names: then the whole command is judged."""
+    try:
+        commands, heredocs = parse_shell(command)
+    except Unread:
+        return None
+    if any(not h.quoted and re.search(r"[$`\\]", h.body) for h in heredocs):
+        return None
+    names, spans, writes = [], [h.span for h in heredocs], False
+    for simple in commands:
+        words = list(simple.words)
+        while words and words[0].raw in KEYWORDS:
+            words.pop(0)
+        writes = writes or any(
+            op in WRITES and getattr(t, "value", "") not in ("/dev/null", "/dev/stdout", "/dev/stderr")
+            for op, t in simple.redirects
+        )
+        if not words:
+            continue
+        name = words[0].value
+        if words[0].raw != name or not re.fullmatch(r"[A-Za-z0-9_.+-]+", name):
+            return None
+        if name in INERT:
+            if name == "printf" and any(w.value.startswith("-v") for w in words[1:]):
+                return None
+        elif name == "gh":
+            if gh_word([w.value for w in words], 1)[0] not in GH_GROUPS:
+                return None
+        elif PYTHON.fullmatch(name):
+            span = python_code_span(simple, words)
+            if span is None:
+                return None
+            spans.append(span)
+        else:
+            return None
+        names.append(name)
+    if "gh" in names and (writes or set(names) - QUIET - {"gh"}):
+        return None
+    blanked = command
+    for start, end in sorted(spans, reverse=True):
+        blanked = blanked[:start] + " " + blanked[end:]
+    return blanked
+
+
+def bash_reason(command):
+    """(kind, why) for a shell command that reads tracker text another way than the helper, or None."""
+    if STORE.search(re.sub(r"[\\'\"]", "", re.sub(r"\\\r?\n", " ", command))):
+        return (
+            "the helper's store",
+            "the first-seen copies are the helper's own store, not a way to read a thread",
+        )
+    named = naming_only(command)
+    if named is not None:
+        # every part of the command is one of INERT, gh or an isolated Python program that reaches neither
+        # the network nor another program: none fetches, and only gh's own words are left to judge
+        return gh_segment_reason(re.sub(r"\\\r?\n", " ", named))
+    command = re.sub(r"\\\r?\n", " ", command)
+    found = gh_segment_reason(command)
+    if found:
+        return found
     # A fetching program, or an interpreter that runs code the command holds, anywhere in the command,
     # and a GitHub address of the kinds above anywhere in it: the address may stand in another
-    # segment, as in python3 -c "...('URL')". An interpreter running a script file fetches nothing itself.
+    # segment, as in python3 -c "...('URL')". An interpreter running a script file fetches nothing itself,
+    # unless the command names the file elsewhere too, as when it writes it (change guard-naming).
     plain = re.sub(r"[\\'\"]", "", command)
     fetcher = next(
         (
             m
             for m in FETCHER.finditer(plain)
             if not INTERPRETER.fullmatch(m.group(2))
-            or runs_code_of_the_command(m.group(2), plain[m.end() :].split())
+            or runs_code_of_the_command(m.group(2), plain[m.end() :].split("\n", 1)[0].split(), plain)
         ),
         None,
     )
