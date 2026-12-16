@@ -2,6 +2,42 @@
 
 Run on 2026-12-16 on the build machine with `tests/vm/machine-upgrade-trial.sh` and `tests/vm/machine-upgrade-in-machine.sh`: a nested agent machine `mu-trial` made with devvm, destroyed afterwards. The branch `machine-update` at `4e778fc`. Two runs: the first at `ab5bfb1` (the lock, before the fix below) found one fault of the command and three of the trial's own checks; the second, after the fixes, passed all 33 checks.
 
+## After the reviews of `c16db94`: the run at `98a4a12`
+
+Two more runs, at `98a4a12` (the reviews' findings), with 7 checks added. The trial now:
+- asserts that nothing is placed that the new commit's `enrolment/placed` does not list;
+- asserts that what is shown holds the instruction text built from each tree, with the kaizen part at each pin, and names every other changed file;
+- sends SIGTERM to the command alone, not to its process group, and asserts status 143, that no step of the enrolment runs on, and that `--check` reports the pending move in one line.
+
+The first of the two runs failed only the three sideways checks: they still expected the old wording, "is not a fast-forward". The command's status and message were right. After the trial script was corrected, the second run passed all 40 checks:
+
+```
+OLD 39c416aacf0d0728d66a114520da9f2437460140
+NEW e714a4f54386b0f51dd9810673e3dd142fd5f6b5
+    | The instruction text (/etc/claude-code/CLAUDE.md) as built from each tree, with each repository's rules as upstream's default branch holds them now:
+    |   … (the two lines on werkstatt-upgrade added) …
+    |   -## The kaizen plugin's standing instructions (https://github.com/uellue/skills at 3c84b48…, plugins/kaizen/references/standing-instructions.md)
+    |   +## The kaizen plugin's standing instructions (https://github.com/uellue/skills at dd4156a…, plugins/kaizen/references/standing-instructions.md)
+    | Every file under enrolment/ that changes (A added, M changed, D deleted):
+    |   M	enrolment/claudes-home/managed-settings.json
+    |   D	enrolment/commands/werkstatt-trial-gone
+    |   M	enrolment/instructions.d/10-werkstatt.md
+    |   M	enrolment/kaizen.pin
+    |   M	enrolment/place.d/10-machine
+    |   M	enrolment/placed
+The first run interrupted (SIGTERM to the command alone) after the record named NEW: status 143.
+    | werkstatt-upgrade: signal 15; passed to the running step, waiting for it to end.
+    | werkstatt-upgrade was ended by signal 15.
+PASSED: the interrupted run ends with 128 + 15
+PASSED: no step of the enrolment runs on after it
+    | Werkstatt in mu-trial: a move from 39c416a… to e714a4f… was not finished (/var/lib/devvm/enrolment/upgrade-pending); werkstatt-upgrade --to e714a4f… takes it up again.
+PASSED: --check while the move is pending says it in one line
+PASSED: nothing is placed that NEW's enrolment/placed does not list
+    | … stable moved sideways: "The tip of stable …, 99d1294…, does not contain mu-trial's commit e714a4f…: stable was moved back or rewritten, or the machine was enrolled from a commit that it never held. Nothing was changed; tell the principal."
+In the machine: 0 check(s) failed.
+The trial PASSED.
+```
+
 ## How it was set up
 
 - **The upstream** is a bare repository in the run's scratch folder, with three commits on the branch's tip:

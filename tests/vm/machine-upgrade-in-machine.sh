@@ -64,6 +64,9 @@ expect 0 "werkstatt-upgrade --to $new" "werkstatt-upgrade shows, without a termi
 grep -q "Removed, because the new commit no longer places them:" "$dir/out" &&
     grep -q "/usr/local/bin/werkstatt-trial-gone" "$dir/out"
 ok $? "what is shown names werkstatt-trial-gone for removal"
+grep -q "^  +## The kaizen plugin's standing instructions (https://github.com/uellue/skills at dd4156a" "$dir/out"
+ok $? "what is shown holds the instruction text built from each tree, the kaizen part at each pin"
+grep -q "^  M	enrolment/place.d/10-machine$" "$dir/out"; ok $? "what is shown names every other changed file"
 
 step "3. refusals"
 expect 2 "takes no remote" "an argument naming a remote" -- upgrade https://github.com/uellue/werkstatt
@@ -78,9 +81,15 @@ expect 1 "Another werkstatt-upgrade is running" "a second run at the same time" 
 for _ in $(seq 300); do grep -q "^commit=$new$" /etc/werkstatt/enrolment && break; sleep 1; done
 sleep 3
 if kill -0 "$first" 2> /dev/null; then
-    kill -TERM -- "-$first"
+    kill -TERM "$first"   # to the command alone: it passes the signal on and waits for the step
     wait "$first"
-    echo "The first run interrupted (SIGTERM to its process group) after the record named NEW."
+    rc=$?
+    echo "The first run interrupted (SIGTERM to the command alone) after the record named NEW: status $rc."
+    ok "$((rc != 143))" "the interrupted run ends with 128 + 15"
+    steps=$(pgrep -af 'enrolment/(enrol|place\.d)' || true)
+    ok "${#steps}" "no step of the enrolment runs on after it${steps:+: $steps}"
+    expect 0 "was not finished" "--check while the move is pending" -- upgrade --check
+    ok "$(($(wc -l < "$dir/out") != 1))" "--check while the move is pending says it in one line"
     interrupted=yes
 else
     wait "$first"
@@ -123,7 +132,7 @@ done < "$tree/enrolment/placed"
 ok "$bad" "every file of NEW's enrolment/placed exists; its commands equal NEW's"
 extra=$( { sudo find /etc/claude-code /etc/werkstatt /opt/werkstatt/bin -type f; ls -d /usr/local/bin/werkstatt-*; } |
         sort | grep -vxF -f <(grep -v '^#' "$tree/enrolment/placed") || true)
-echo "Placed files not in NEW's list:"; printf '    %s\n' "${extra:-none}"
+ok "${#extra}" "nothing is placed that NEW's enrolment/placed does not list${extra:+: $extra}"
 absent /var/lib/devvm/enrolment/upgrade-pending; ok $? "no move is pending"
 sha256sum -c --quiet "$dir/planted.sha"; ok $? "memory, state, scratch and the worktree's file are untouched"
 git -C ~/sandbox worktree list | grep -q trial-topic; ok $? "the worktree is still listed"
@@ -134,9 +143,9 @@ expect 0 "a memory of the trial" "werkstatt-loaded --memory" -- werkstatt-loaded
 
 step "7. stable moved sideways"
 stable "$sideways"
-expect 0 "is not a fast-forward" "--check, sideways" -- upgrade --check
-expect 1 "is not a fast-forward" "werkstatt-upgrade, sideways" -- upgrade
-expect 1 "is not a fast-forward" "--to SIDEWAYS" -- upgrade --to "$sideways"
+expect 0 "does not contain mu-trial's commit $new" "--check, sideways" -- upgrade --check
+expect 1 "does not contain mu-trial's commit $new" "werkstatt-upgrade, sideways" -- upgrade
+expect 1 "does not contain mu-trial's commit $new" "--to SIDEWAYS" -- upgrade --to "$sideways"
 grep -q "^commit=$new$" /etc/werkstatt/enrolment; ok $? "the record still names NEW"
 
 echo
