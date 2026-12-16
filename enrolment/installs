@@ -9,9 +9,11 @@
 # and CRB on Rocky. A package the machine's repositories lack (Xvfb and xdotool on Rocky 10) is
 # named, and the rest installed. And xz, with which tar unpacks Node.js below (the cloud images
 # have it, the distributions' container images not all: change containers). And on Debian and Ubuntu
-# python3-venv, for pre-commit's virtual environment below (change pre-commit).
-apt=xvfb xterm xdotool imagemagick xz-utils python3-venv
-dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick xz
+# python3-venv, for pre-commit's virtual environment below (change pre-commit). And jq, a tool for
+# the sessions, which reach for it by habit (the principal, 2026-12-16: "that sounds like a useful
+# tool to have at an agent's disposal"); Werkstatt's own code does not use it and must not depend on it.
+apt=xvfb xterm xdotool imagemagick xz-utils python3-venv jq
+dnf=xorg-x11-server-Xvfb xterm xdotool ImageMagick xz jq
 
 # gh from GitHub's own apt or rpm repository (change distros, decision 14): the distributions'
 # gh is 2.45 or 2.46, which GitHub's install page calls broken, older, or missing

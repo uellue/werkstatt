@@ -37,8 +37,12 @@ class Installs(unittest.TestCase):
         # xz: tar unpacks Node.js's .tar.xz with it, which a distribution's container image may lack
         # (change containers, the trial of task 4.3: "tar (child): xz: Cannot exec")
         # python3-venv: pre-commit's virtual environment (change pre-commit)
-        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "xz-utils", "python3-venv"])
-        self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick", "xz"])
+        # jq: a tool for the sessions, which reach for it by habit; Werkstatt's code does not use it
+        # (the principal, 2026-12-16, item 245)
+        self.assertEqual(
+            plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "xz-utils", "python3-venv", "jq"]
+        )
+        self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick", "xz", "jq"])
         self.assertEqual(plan["gh"], "cli.github.com")
         with open(os.path.join(REPO, "enrolment", "kaizen.pin")) as f:
             pin = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
@@ -134,7 +138,7 @@ class Installs(unittest.TestCase):
         plan = self.step.read_installs(REPO)
         self.step.install(plan, "egg", self.tmp, said.append, tool="dnf")
         self.assertIn(
-            "Installing the packages xorg-x11-server-Xvfb xterm xdotool ImageMagick xz with dnf ...", said
+            "Installing the packages xorg-x11-server-Xvfb xterm xdotool ImageMagick xz jq with dnf ...", said
         )
         self.assertIn("Installing gh from GitHub's repository cli.github.com ...", said)
         self.assertIn("gh dnf done.", said)
@@ -168,7 +172,7 @@ class Installs(unittest.TestCase):
         self.assertEqual(
             said[3:6],
             [
-                "Installing the packages xvfb xterm xdotool imagemagick xz-utils python3-venv with apt ...",
+                "Installing the packages xvfb xterm xdotool imagemagick xz-utils python3-venv jq with apt ...",
                 "(doing apt)",
                 "apt done.",
             ],
