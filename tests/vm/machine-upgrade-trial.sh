@@ -18,16 +18,34 @@
 # the bare repository in the machine (protocol file allowed), as tests/test_upgrade.py does. sudo,
 # the enrolment, the placing steps, the installs and the removal are the real ones.
 #
-# Usage: TMPDIR=/home/dev/wt/tmp tests/vm/machine-upgrade-trial.sh TIP
-#   TIP  the full id of a commit of this checkout that holds werkstatt-upgrade
+usage() {
+    cat << 'EOF'
+Usage: TMPDIR=FOLDER tests/vm/machine-upgrade-trial.sh [TIP]
+       TMPDIR=FOLDER tests/vm/machine-upgrade-trial.sh --setup-only [TIP]
+       tests/vm/machine-upgrade-trial.sh --help
+  TIP           the full id of a commit of this checkout that holds werkstatt-upgrade; default HEAD
+  --setup-only  for a hallway test: make the scratch upstream, create and enrol the machine at OLD,
+                move stable to NEW and leave the machine running, with werkstatt-upgrade in it
+                standing in for the placed command (its fetch pointed at the copy of the upstream);
+                the last lines name the machine, how to reach it and how to clean up
+TMPDIR (default /home/dev/wt/tmp) holds the run's folder and its log; VM_LOCK the lock for nested
+VMs (default /home/dev/wt/vm.lock); DEVVM devvm's path (default /home/dev/devvm/devvm).
+EOF
+}
 # devvm's settings are read from ~/.config/devvm/site.env and copied, with the enrolment's four
 # lines added, into a HOME of this run's own; the real site.env is not changed.
 # It does not start when a VM mu-trial exists. Exit status 0 when every step passed.
 set -euo pipefail
 
-tip=${1:?usage: machine-upgrade-trial.sh TIP}
+setup_only=''
+case ${1:-} in
+    -h|--help) usage; exit 0 ;;
+    --setup-only) setup_only=yes; shift ;;
+    -*) usage >&2; exit 2 ;;
+esac
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
+tip=${1:-$(git -C "$repo" rev-parse HEAD)}
 devvm=${DEVVM:-/home/dev/devvm/devvm}
 lock=${VM_LOCK:-/home/dev/wt/vm.lock}   # the lock for nested VMs
 vm=mu-trial
@@ -73,7 +91,7 @@ g revert --no-edit HEAD > /dev/null
 new=$(g rev-parse HEAD)
 git -C "$TMP/work" diff --quiet "$tip" "$new" || { echo "NEW's tree is not TIP's" >&2; exit 1; }
 sideways=$(g commit-tree -p "$tip" -m "trial: sideways" "$tip^{tree}")
-git init -q --bare "$TMP/upstream.git"
+git init -q --bare --initial-branch=stable "$TMP/upstream.git"
 g push -q "$TMP/upstream.git" "$old:refs/heads/stable" "$new:refs/trial/new" "$sideways:refs/trial/sideways"
 git -C "$TMP/work" diff --stat "$tip" "$old"
 echo "OLD $old"; echo "NEW $new"; echo "SIDEWAYS $sideways"
@@ -105,6 +123,19 @@ git -C "$TMP/upstream.git" bundle create -q "$TMP/upstream.bundle" --all
 "$devvm" -n "$vm" ssh 'mkdir -p /var/tmp/upgrade-trial && cat > /var/tmp/upgrade-trial/upstream.bundle' < "$TMP/upstream.bundle"
 "$devvm" -n "$vm" ssh 'cat > /var/tmp/upgrade-trial/in-machine.sh' < "$here/machine-upgrade-in-machine.sh"
 rc=0
+if [ -n "$setup_only" ]; then
+    "$devvm" -n "$vm" ssh "bash /var/tmp/upgrade-trial/in-machine.sh --setup-only $remote $old $new $sideways" < /dev/null ||
+        { echo "The setup FAILED. Log: $log"; exit 1; }
+    made_vm='' keep=$TMP   # left for the hallway test; the cleanup line below removes both
+    trap - EXIT
+    echo
+    echo "Set up for a hallway test. Log: $log"
+    echo "Machine: $vm, enrolled at OLD $old; stable of its Werkstatt upstream is at NEW $new"
+    echo "Reach it: HOME=$keep/home $devvm -n $vm ssh"
+    echo "In it, werkstatt-upgrade is ~/.local/bin/werkstatt-upgrade: the placed /usr/local/bin/werkstatt-upgrade, its fetch pointed at /var/tmp/upgrade-trial/upstream.git"
+    echo "Clean up: HOME=$keep/home flock $lock $devvm -n $vm destroy -y && rm -rf -- $keep"
+    exit 0
+fi
 "$devvm" -n "$vm" ssh "bash /var/tmp/upgrade-trial/in-machine.sh $remote $old $new $sideways" < /dev/null || rc=$?
 echo
 if [ "$rc" = 0 ]; then echo "The trial PASSED. Log: $log"; else echo "The trial FAILED (status $rc). Log: $log"; fi

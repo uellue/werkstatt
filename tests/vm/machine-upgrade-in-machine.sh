@@ -3,8 +3,12 @@
 # from OLD to NEW of the scratch upstream, its refusals, a second run at the same time, an
 # interrupted move resumed, and the checks of what is placed afterwards. Each check prints PASSED or
 # FAILED; the run goes on after a failure and ends with status 1 if any failed.
-# Usage, in the machine: machine-upgrade-in-machine.sh REMOTE OLD NEW SIDEWAYS
+# Usage, in the machine: machine-upgrade-in-machine.sh [--setup-only] REMOTE OLD NEW SIDEWAYS
+#   --setup-only  only move stable to NEW and put werkstatt-upgrade, standing in for the placed
+#                 command, in ~/.local/bin; check that a shell finds it, and end
 set -uo pipefail
+setup_only=''
+if [ "${1:-}" = --setup-only ]; then setup_only=yes; shift; fi
 remote=$1 old=$2 new=$3 sideways=$4
 dir=/var/tmp/upgrade-trial
 up=$dir/upstream.git
@@ -36,6 +40,19 @@ upgrade() { python3 -I "$dir/run.py" "$@"; }
 stable() { git -C "$up" update-ref refs/heads/stable "$1"; }
 absent() { sudo test ! -e "$1"; }
 lacks() { ! grep -q -- "$1" "$2"; }
+
+if [ -n "$setup_only" ]; then
+    stable "$new"
+    mkdir -p ~/.local/bin
+    printf '#!/bin/sh\n# The trial'"'"'s stand-in: the placed command, its fetch pointed at %s\nexec python3 -I %s/run.py "$@"\n' \
+        "$up" "$dir" > ~/.local/bin/werkstatt-upgrade
+    chmod 755 ~/.local/bin/werkstatt-upgrade
+    # An interactive shell, as the tester's devvm ssh, finds the stand-in first and it answers
+    # shellcheck disable=SC2016  # $HOME is the inner shell's
+    expect 0 "a newer release exists, $new" "an interactive shell's werkstatt-upgrade is the stand-in" -- \
+        bash -ic 'command -v werkstatt-upgrade | grep -qx "$HOME/.local/bin/werkstatt-upgrade" && werkstatt-upgrade --check'
+    exit "$failed"
+fi
 
 step "0. enrolled at OLD; a session's files planted"
 grep -q "^commit=$old$" /etc/werkstatt/enrolment; ok $? "the record names OLD"
