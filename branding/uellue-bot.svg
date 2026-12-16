@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 460" width="460" height="460">
+  <!-- A dovetail joint: one board above, three tails locked into the piece below. -->
+  <rect width="460" height="460" fill="#2B6088"/>
+  <path fill="#F0A63A" d="M0 0H460V172H372L400 334H296L324 172H254L282 334H178L206 172H136L164 334H60L88 172H0Z"/>
+</svg>
