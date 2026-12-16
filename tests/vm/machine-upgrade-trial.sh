@@ -58,7 +58,7 @@ real_home=$HOME
 TMP=$(mktemp -d "${TMPDIR:-/home/dev/wt/tmp}/mu-trial.XXXXXX")
 made_vm=''
 log=${TMPDIR:-/home/dev/wt/tmp}/mu-trial-$(date -u +%Y%m%dT%H%M%SZ).log   # kept after the run
-# shellcheck disable=SC2317  # run by the trap
+# shellcheck disable=SC2317,SC2329  # run by the trap (SC2329: newer shellcheck, Ubuntu 26.04)
 cleanup() {
     set +e
     if [ -n "$made_vm" ]; then
