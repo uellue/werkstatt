@@ -562,7 +562,8 @@ def python_code_is_inert(code):
     for node in ast.walk(tree):
         # a class pattern names attributes as text (case object(system=run)); a class can override what a
         # module calls on it (a Formatter's format_field gets the object a format string looked up)
-        if isinstance(node, (ast.Match, ast.ClassDef)):
+        # (Python 3.9 has no match statement and no ast.Match)
+        if isinstance(node, (getattr(ast, "Match", ast.ClassDef), ast.ClassDef)):
             return False
         if isinstance(node, ast.Import):
             for alias in node.names:
