@@ -15,6 +15,6 @@
 
 ## 4. Review and hand-over
 
-- [ ] 4.1 Review by an agent that did not write it, briefed to find a command that reads tracker text and passes. Verified by: `review.md`, each finding answered with a test.
+- [x] 4.1 Review by an agent that did not write it, briefed to find a command that reads tracker text and passes. Verified by: `review.md`, each finding answered with a test.
 - [ ] 4.2 The whole `./check.sh`. Verified by: its last line.
 - [ ] 4.3 The harmless input of the proposal, in `werkstatt-dev` after the next enrolment. Verified by: a line in the denials log.

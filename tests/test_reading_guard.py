@@ -531,8 +531,10 @@ NAMING_ALLOWED = [
     'cat > /tmp/s/a.md <<"EOF"\ngh pr view 2\nEOF',
     "cat <<-EOF > /tmp/s/a.md\n\tgh issue view 3\n\tEOF",
     "cat <<\\EOF > /tmp/s/a.md\ngh issue view 3\nEOF",
-    "mkdir -p /tmp/s && cd /tmp/s && cat > a.md <<'EOF' && wc -l a.md\ngh issue view 3\nEOF",
-    "cat <<'A' > /tmp/s/a.md; cat <<'B' > /tmp/s/b.md\ngh issue view 3\nA\ngh pr view 2\nB",
+    "mkdir -p /tmp/s && cd /tmp/s && cat > a.md <<'EOF' && echo done\ngh issue view 3\nEOF",
+    "python3 -I - <<'EOF'\nimport json\nif __name__ == '__main__':\n    print('" + URL + "')\nEOF",
+    "python3 -I - <<-'EOF'\n\timport json\n\tprint('" + URL + "')\n\tEOF",
+    "cat <<'A' <<'B' > /tmp/s/a.md\ngh issue view 3\nA\ngh pr view 2\nB",
     "gh issue comment 3 -R o/r --body-file - <<'EOF'\nRead it with werkstatt-read, not gh issue view.\n"
     + URL
     + "\nEOF",
@@ -638,6 +640,37 @@ NAMING_REFUSED = [
     f"perl -pi -e 's#LINK#{URL}#' /tmp/s/a.md",
     f"ruby -e 'puts \"{URL}\"'",
     f"php -r 'echo \"{URL}\";'",
+    # found by the review (openspec/changes/guard-naming/review.md)
+    "cat <<'A' | python3 -I - 3<<'B'\nimport urllib.request as u\nprint(u.urlopen('"
+    + API
+    + "').read())\nA\nprint(1)\nB",
+    "cat <<'A' | python3 -I - 3>&0 <<'B' 0>&3\nimport urllib.request as u\nu.urlopen('"
+    + API
+    + "')\nA\nprint(1)\nB",
+    "cat <<'A' | python3 -I 3<<'B'\nimport urllib.request as u\nu.urlopen('" + API + "')\nA\nprint(1)\nB",
+    "cat <<EO\\\nF\n$(curl -s " + API + ")\nEOF",
+    "cat <<EO\\\nF\n$(gh issue view 3)\nEOF",
+    "cp /usr/bin/curl /home/dev/.local/bin/jq; jq -s " + API,
+    "cat > /home/dev/.local/bin/jq <<'EOF'\n#!/bin/sh\ngh issue view 3\nEOF\nchmod +x /home/dev/.local/bin/jq; jq",
+    "python3 -I -c \"import shutil; shutil.copy('/usr/bin/sh', '/home/dev/.local/bin/j' + 'q')\"; jq <<'EOF'\n"
+    "gh issue view 3\nEOF",
+    "python3 -I - <<'EOF'\nimport os\nmatch os:\n    case object(system=run):\n        run('cu' + 'rl -s "
+    + API
+    + "')\nEOF",
+    f"python3 -I -c \"import os, fractions; fractions.operator.attrgetter('system')(os)('true')\" {URL}",
+    f'python3 -I -c "from fractions import operator as o" {URL}',
+    f"python3 -I -c \"import enum, os; enum.bltns.getattr(os, 'system')('true')\" {URL}",
+    f"python3 -I -c \"import enum; enum.bltns.eval('1')\" {URL}",
+    "python3 -I - <<'EOF'\nimport os, string\nclass F(string.Formatter):\n    def format_field(self, value, spec):\n"
+    "        value('true')\n        return ''\nF().format('{0.system}', os)\nprint('" + URL + "')\nEOF",
+    "cat > /tmp/x.py <<'EOF'\nimport urllib.request as u\nu.urlopen('" + API + "')\nEOF\npython3 /tmp/x.p?",
+    f"echo \"import urllib.request as u; u.urlopen('{API}')\" > /tmp/g.py && python3 /tmp/g.p[y]",
+    "g{h..h} issue view 3",
+    "/usr/bin/g[[:lower:]] issue view 3",
+    "echo issue view 3 | xargs sh -c 'gh \"$@\"' x",
+    "echo view 3 | xargs gh -R o/r issue",
+    "echo repos/o/r/issues/1 | xargs gh api -H x",
+    "cat <<'EOF' >& /tmp/s/cfg | gh issue comment 3 --body-file -\ngh issue view 3\nEOF",
     # the words of gh hidden in braces, globs, assignments and aliases
     "{gh,issue} view 3",
     "/usr/bin/g? issue view 3",

@@ -109,12 +109,18 @@ def runs_code_of_the_command(name, after, plain=""):
             or w.split("=")[0] in INLINE_LONG
             or w in STDIN_SCRIPT
             or w[:1] in "<|;&)"
+            or re.match(r"[0-9]*[<>]", w)
         ):
             return True
         if skip or w.startswith("-"):
             skip = w in VALUE_FLAGS
             continue
-        return plain.count(os.path.basename(w)) > 1
+        # a script named by a pattern of the shell, or named once more, as where the command writes it
+        name = os.path.basename(w)
+        return (
+            bool(re.search(r"[*?\[{$]", w))
+            or len(re.findall(rf"(?<![\w.]){re.escape(name)}(?![\w.])", plain)) > 1
+        )
     return True
 
 
@@ -236,7 +242,9 @@ def hidden_gh(words):
     """The words of a gh call hidden in a word: in braces ({gh,issue} view 3 is gh issue view 3) or after an
     "=" or "!" (GIT_PAGER=gh, alias.x=!gh), with the words that follow; or None."""
     for i, w in enumerate(words):
+        w = re.sub(r"\{([^{}.,]*)\.\.[^{}]*\}", r"\1", w)  # a sequence: g{h..h} is gh
         parts = [p for p in re.split(r"[{},]", w) if p] if re.search(r"\{[^{}]*,[^{}]*\}", w) else []
+        parts = parts or ([w] if w != words[i] else [])
         parts = parts or ([re.sub(r"^.*[=!]", "", w)] if re.search(r"[=!]", w) else [])
         for j, p in enumerate(parts):
             if is_gh(p):
@@ -246,7 +254,7 @@ def hidden_gh(words):
 
 def is_gh(word):
     """Whether the word names gh, also through a pattern of the shell (/usr/bin/g?)."""
-    name = os.path.basename(word)
+    name = re.sub(r"\[:[a-z]+:\]", "a-zA-Z0-9", os.path.basename(word))  # fnmatch has no POSIX classes
     return name == "gh" or (bool(re.search(r"[*?\[]", name)) and fnmatch.fnmatchcase("gh", name))
 
 
@@ -276,10 +284,16 @@ def gh_segment_reason(command):
 
 
 def xargs_completes(after):
-    """Whether xargs may supply the words of a gh call that decide what it does: fewer than two of its words
-    are given, or one of them is a placeholder."""
-    given = [w for w in after if not w.startswith("-") and not re.search(r"[<>]", w)]
-    return len(given) < 2 or any(w in ("{}", "%") or "{}" in w for w in given)
+    """Whether xargs may supply the words of a gh call that decide what it does: its group or action is not
+    given, the group can read (api, search, status), or a word is a placeholder or a parameter."""
+    words = ["gh"] + [w for w in after if not re.search(r"[<>]", w)]
+    group, rest = gh_word(words, 1)
+    action, _ = gh_word(words, rest)
+    return (
+        not action
+        or group in ("api", "search", "status", "project")
+        or any(re.search(r"\{\}|%|\$", w) for w in words)
+    )
 
 
 # Naming is not reading (change guard-naming, uellue-bot/werkstatt#129). A command whose every simple command
@@ -301,6 +315,9 @@ OPERATORS = (
     ";", "&", "|", "(", ")", "<", ">",
 )  # fmt: skip
 WRITES = {">", ">>", ">|", "&>", "&>>", "<>"}
+# Programs of INERT that write files, and the shell's builtins, which no file in PATH replaces.
+WRITERS = {"tee", "cp", "mv", "touch"}
+BUILTINS = {"echo", "printf", "true", "false", "cd", "pwd"}
 PYTHON = re.compile(r"python3(\.[0-9]+)?")
 # Modules an inline program may import: none reaches the network or another program.
 PY_MODULES = {
@@ -322,8 +339,46 @@ PY_ATTRS = re.compile(
     r"_.*|system|startfile|exec.*|spawn.*|posix_spawn.*|fork.*|popen.*|urlopen|urlretrieve|request|Request|"
     r"build_opener|modules|meta_path|path_hooks|path_importer_cache|sys|builtins|types|CodeType|FunctionType|"
     r"subprocess|socket|ssl|ctypes|importlib|runpy|pty|http|load_module|exec_module|settrace|setprofile|"
-    r"get_field|getattr_static|(gi|cr|ag|f|tb|co)_.*"
+    r"get_field|getattr_static|(gi|cr|ag|f|tb|co)_.*|eval|bltns|operator|attrgetter|methodcaller|Formatter|"
+    r"format_field|convert_field|vformat|get_value"
 )
+# Names a program may use although they start with "__".
+PY_DUNDERS = {"__name__", "__file__"}
+# Builtins that run text as code or look up a name given as text, wherever a module exports them.
+PY_BUILTINS = {
+    "breakpoint",
+    "compile",
+    "delattr",
+    "eval",
+    "exec",
+    "getattr",
+    "globals",
+    "locals",
+    "setattr",
+    "vars",
+}
+PY_EXPORTS = []
+
+
+def py_exports():
+    """The names of attributes of the modules of PY_MODULES that hold a module outside them (fractions.operator,
+    enum.bltns) or a builtin of PY_BUILTINS; read once, from this Python's own modules."""
+    if not PY_EXPORTS:
+        import builtins
+        import importlib
+
+        modules = {m: importlib.import_module(m) for m in sorted(PY_MODULES)}
+        allowed = {id(m) for m in modules.values()}
+        danger = {id(getattr(builtins, n)) for n in PY_BUILTINS} | {id(builtins.__import__)}
+        names = {"-"}
+        for module in modules.values():
+            for name, value in vars(module).items():
+                if (isinstance(value, type(builtins)) and id(value) not in allowed) or id(value) in danger:
+                    names.add(name)
+        PY_EXPORTS.append(frozenset(names))
+    return PY_EXPORTS[0]
+
+
 PY_SYS = {"argv", "stdin", "stdout", "stderr", "exit", "version", "version_info", "platform", "maxsize"}
 
 
@@ -337,10 +392,11 @@ class Word:
 
 
 class Simple:
-    """A simple command: its words and its redirections, each (operator, Word or Heredoc)."""
+    """A simple command: its words, its redirections, each (operator, Word or Heredoc, the file descriptor
+    named before the operator or ""), and whether a pipe feeds it."""
 
-    def __init__(self):
-        self.words, self.redirects = [], []
+    def __init__(self, piped=False):
+        self.words, self.redirects, self.piped = [], [], piped
 
 
 class Heredoc:
@@ -389,9 +445,10 @@ def read_word(text, i):
         elif c == "\\":
             if i + 1 >= len(text):
                 raise Unread("open escape")
-            if text[i + 1] != "\n":
+            if text[i + 1] != "\n":  # a backslash before a newline joins the lines and quotes nothing
                 value.append(text[i + 1])
-            quoted, i = True, i + 2
+                quoted = True
+            i += 2
         elif c == "`" or (c == "$" and text[i + 1 : i + 2] in ("(", "{", "[", "'", '"')):
             raise Unread("substitution")
         else:
@@ -420,11 +477,11 @@ def parse_shell(text):
     """The simple commands of a command line and its here-documents. Raises Unread on what it does not follow."""
     commands, heredocs, pending, current, i = [], [], [], Simple(), 0
 
-    def finish():
+    def finish(piped=False):
         nonlocal current
         if current.words or current.redirects:
             commands.append(current)
-        current = Simple()
+        current = Simple(piped)
 
     while i < len(text):
         c = text[i]
@@ -455,7 +512,9 @@ def parse_shell(text):
             i += len(op)
             if op in (";;", ";&", "<(", ">("):
                 raise Unread(op)
-            if op in ("&&", "||", ";", "&", "|", "|&", ")"):
+            if op in ("|", "|&"):
+                finish(piped=True)
+            elif op in ("&&", "||", ";", "&", ")"):
                 finish()
             elif op == "(":
                 if current.words:
@@ -468,13 +527,13 @@ def parse_shell(text):
                 if not target.raw:
                     raise Unread("a redirection without its word")
                 if op in ("<<", "<<-"):
-                    if target.expands:
-                        raise Unread("a delimiter with $")
+                    if target.expands or "\n" in target.raw:
+                        raise Unread("a delimiter with $ or across lines")
                     heredoc = Heredoc(op == "<<-", target.value, target.quoted)
                     pending.append(heredoc)
                     heredocs.append(heredoc)
                     target = heredoc
-                current.redirects.append((op, target))
+                current.redirects.append((op, target, fd.group(0) if fd else ""))
     if pending:
         raise Unread("a here-document without its body")
     finish()
@@ -492,8 +551,12 @@ def python_code_is_inert(code):
         tree = ast.parse(code)
     except (SyntaxError, ValueError):
         return False
-    sys_names, allowed_sys = set(), set()
+    sys_names, allowed_sys, exports = set(), set(), py_exports()
     for node in ast.walk(tree):
+        # a class pattern names attributes as text (case object(system=run)); a class can override what a
+        # module calls on it (a Formatter's format_field gets the object a format string looked up)
+        if isinstance(node, (ast.Match, ast.ClassDef)):
+            return False
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name not in PY_MODULES:
@@ -507,11 +570,11 @@ def python_code_is_inert(code):
                 full = f"{node.module}.{alias.name}"
                 if alias.name == "*" or (node.module == "sys" and alias.name not in PY_SYS):
                     return False
-                if full not in PY_MODULES and PY_ATTRS.fullmatch(alias.name):
+                if full not in PY_MODULES and (PY_ATTRS.fullmatch(alias.name) or alias.name in exports):
                     return False
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
-            if PY_ATTRS.fullmatch(node.attr):
+            if PY_ATTRS.fullmatch(node.attr) or node.attr in exports:
                 return False
             if isinstance(node.value, ast.Name) and node.value.id in sys_names:
                 if node.attr not in PY_SYS:
@@ -519,7 +582,7 @@ def python_code_is_inert(code):
                 allowed_sys.add(id(node.value))
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):
-            if node.id in PY_NAMES or node.id.startswith("__"):
+            if node.id in PY_NAMES or (node.id.startswith("__") and node.id not in PY_DUNDERS):
                 return False
             if node.id in sys_names and id(node) not in allowed_sys:
                 return False
@@ -551,11 +614,19 @@ def python_code_span(command, words):
     if not isolated:
         return None
     if code is None:
-        inputs = [(op, t) for op, t in command.redirects if op in ("<", "<<", "<<-", "<<<", "<>", "<&")]
-        if len(inputs) != 1 or not isinstance(inputs[0][1], Heredoc):
+        # its code is its standard input: one here-document, no pipe, and no redirection that names a file
+        # descriptor or duplicates one, which could put another input in its place
+        heredocs = [t for op, t, fd in command.redirects if isinstance(t, Heredoc)]
+        if (
+            command.piped
+            or len(heredocs) != 1
+            or any(fd or op in ("<", "<<<", "<>", "<&", ">&", "&>", "&>>") for op, _, fd in command.redirects)
+        ):
             return None
-        heredoc = inputs[0][1]
-        code, span = heredoc.body.encode("utf-8"), (0, 0)
+        body = heredocs[0].body
+        if heredocs[0].strip:
+            body = "".join(line.lstrip("\t") for line in body.splitlines(keepends=True))
+        code, span = body.encode("utf-8"), (0, 0)
     return span if python_code_is_inert(code) else None
 
 
@@ -574,13 +645,23 @@ def naming_only(command):
         words = list(simple.words)
         while words and words[0].raw in KEYWORDS:
             words.pop(0)
-        writes = writes or any(
-            op in WRITES and getattr(t, "value", "") not in ("/dev/null", "/dev/stdout", "/dev/stderr")
-            for op, t in simple.redirects
+        name = words[0].value if words else ""
+        # after a command that may have written a file, only the shell's builtins: a program looked up in PATH
+        # could be one it wrote (cp /usr/bin/curl ~/.local/bin/jq; jq)
+        if words and writes and name not in BUILTINS:
+            return None
+        writes = (
+            writes
+            or name in WRITERS
+            or bool(PYTHON.fullmatch(name))
+            or any(
+                (op in WRITES or (op == ">&" and not re.fullmatch(r"[0-9]+-?|-", t.value)))
+                and t.value not in ("/dev/null", "/dev/stdout", "/dev/stderr")
+                for op, t, _ in simple.redirects
+            )
         )
         if not words:
             continue
-        name = words[0].value
         if words[0].raw != name or not re.fullmatch(r"[A-Za-z0-9_.+-]+", name):
             return None
         if name in INERT:
@@ -615,9 +696,11 @@ def bash_reason(command):
     named = naming_only(command)
     if named is not None:
         # every part of the command is one of INERT, gh or an isolated Python program that reaches neither
-        # the network nor another program: none fetches, and only gh's own words are left to judge
-        return gh_segment_reason(re.sub(r"\\\r?\n", " ", named))
-    command = re.sub(r"\\\r?\n", " ", command)
+        # the network nor another program: gh's own words are judged, and a fetcher's name with an address
+        # left in the rest, as before
+        command, interpreters = re.sub(r"\\\r?\n", " ", named), False
+    else:
+        command, interpreters = re.sub(r"\\\r?\n", " ", command), True
     found = gh_segment_reason(command)
     if found:
         return found
@@ -631,7 +714,8 @@ def bash_reason(command):
             m
             for m in FETCHER.finditer(plain)
             if not INTERPRETER.fullmatch(m.group(2))
-            or runs_code_of_the_command(m.group(2), plain[m.end() :].split("\n", 1)[0].split(), plain)
+            or interpreters
+            and runs_code_of_the_command(m.group(2), plain[m.end() :].split("\n", 1)[0].split(), plain)
         ),
         None,
     )
