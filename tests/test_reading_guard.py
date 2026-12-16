@@ -683,6 +683,30 @@ NAMING_REFUSED = [
 class Naming(unittest.TestCase):
     """Scenarios of openspec/changes/guard-naming/specs/tracker-reading-guard/spec.md."""
 
+    def test_a_module_this_python_lacks_does_not_stop_the_guard(self):
+        # CI of uellue/werkstatt#32: tomllib is missing on Python 3.10 (Ubuntu 22.04); importing the
+        # allowlist raised, and the guard's managed hook blocks on any failure
+        saved = (set(guard.PY_MODULES), list(guard.PY_EXPORTS))
+        try:
+            guard.PY_MODULES.add("no_such_module_in_any_python")
+            guard.PY_EXPORTS.clear()
+            for command in NAMING_ALLOWED:
+                with self.subTest(command=command):
+                    self.assertIsNone(guard.decide(bash(command)))
+        finally:
+            guard.PY_MODULES.clear()
+            guard.PY_MODULES.update(saved[0])
+            guard.PY_EXPORTS[:] = saved[1]
+
+    def test_a_failing_narrowing_falls_back_to_the_old_verdict(self):
+        real = guard.naming_only
+        try:
+            guard.naming_only = lambda command: 1 / 0
+            self.assertIsNotNone(guard.decide(bash("gh issue view 3")))
+            self.assertIsNone(guard.decide(bash("ls -la")))
+        finally:
+            guard.naming_only = real
+
     def test_naming_is_not_reading(self):
         for command in NAMING_ALLOWED:
             with self.subTest(command=command):

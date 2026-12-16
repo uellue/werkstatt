@@ -367,7 +367,14 @@ def py_exports():
         import builtins
         import importlib
 
-        modules = {m: importlib.import_module(m) for m in sorted(PY_MODULES)}
+        # A module this Python lacks (tomllib before 3.11, on Ubuntu 22.04) cannot be imported by the
+        # program either, so it is left out instead of stopping the guard (CI of uellue/werkstatt#32)
+        modules = {}
+        for m in sorted(PY_MODULES):
+            try:
+                modules[m] = importlib.import_module(m)
+            except ImportError:
+                continue
         allowed = {id(m) for m in modules.values()}
         danger = {id(getattr(builtins, n)) for n in PY_BUILTINS} | {id(builtins.__import__)}
         names = {"-"}
@@ -693,7 +700,11 @@ def bash_reason(command):
             "the helper's store",
             "the first-seen copies are the helper's own store, not a way to read a thread",
         )
-    named = naming_only(command)
+    try:
+        named = naming_only(command)
+    except Exception:
+        # the narrowing must never stop the guard: when it fails, the command is judged as before it
+        named = None
     if named is not None:
         # every part of the command is one of INERT, gh or an isolated Python program that reaches neither
         # the network nor another program: gh's own words are judged, and a fetcher's name with an address
