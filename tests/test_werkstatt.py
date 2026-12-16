@@ -2989,6 +2989,18 @@ class AddCommand(Base):
         self.assertNotIn("--claude-token-file", enrol)
         self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
 
+    def test_add_keeps_where_werkstatt_came_from(self):
+        # Change machine-upgrade, requirement "The machine's parameter file names where Werkstatt came from"
+        source = "werkstatt_remote=https://github.com/uellue/werkstatt\nwerkstatt_ref=stable\n"
+        with open(os.path.join(self.conf, "machines", "agent-1.params")) as f:
+            self.assertIn(source, f.read())
+        self.change_state(self.reach_lib)
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        params = self.state()["vms"]["agent-1"]["params_text"]
+        self.assertIn(source, params)
+        self.assertEqual(params.count("werkstatt_remote="), 1)
+
     def test_a_trailing_slash_is_left_out(self):
         # uellue-bot/werkstatt#96
         self.change_state(self.reach_lib)

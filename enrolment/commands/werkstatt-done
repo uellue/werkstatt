@@ -13,7 +13,7 @@ item, each passed, FAILED or not checked:
                             verifies under /etc/werkstatt/own-key
   the Claude token          ~/.config/werkstatt/claude-oauth-token, mode 600
   each placed command       werkstatt-incoming, werkstatt-done, werkstatt-claude, werkstatt-loaded,
-                            werkstatt-read, werkstatt-board, claude, gh, openspec
+                            werkstatt-read, werkstatt-board, werkstatt-upgrade, claude, gh, openspec
   a push to upstream        refused, as a dry run (git push --dry-run, with gh's token)
   a push to the fork        allowed, as a dry run
 
@@ -50,6 +50,7 @@ COMMANDS = {
     "werkstatt-loaded": "/usr/local/bin/werkstatt-loaded",
     "werkstatt-read": "/usr/local/bin/werkstatt-read",
     "werkstatt-board": "/usr/local/bin/werkstatt-board",
+    "werkstatt-upgrade": "/usr/local/bin/werkstatt-upgrade",
     "claude": os.path.join(LOCAL_BIN, "claude"),
     "gh": "/usr/bin/gh",
     "openspec": os.path.join(LOCAL_BIN, "openspec"),

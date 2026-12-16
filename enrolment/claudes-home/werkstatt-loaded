@@ -3,6 +3,7 @@
 
 Usage: werkstatt-loaded SESSION-ID
        werkstatt-loaded            (lists the sessions that recorded a list; no verdict)
+       werkstatt-loaded --memory   (the auto memory alone, as after the list; werkstatt-upgrade shows it)
        werkstatt-loaded --help
 
 Prints the list that the InstructionsLoaded hook of Claude's home recorded for the session
@@ -313,6 +314,9 @@ def main(argv):
     if not argv:
         list_sessions(state_dir())
         return 2
+    if argv == ["--memory"]:
+        print("\n".join(auto_memory(os.path.join(os.path.expanduser("~"), ".claude"), START_DIR)))
+        return 0
     session = argv[0]
     if len(argv) > 1 or not SESSION_ID.fullmatch(session):
         print(

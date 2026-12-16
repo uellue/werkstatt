@@ -139,6 +139,10 @@ GH_VARIABLES = (
     "GH_CONFIG_DIR",
 )
 DEFAULT_SOURCE = "https://github.com/uellue/werkstatt@stable"
+SOURCE_LINES = (
+    "werkstatt_remote",
+    "werkstatt_ref",
+)  # of the machine's parameter file (change machine-upgrade)
 TOKENS_PAGE = "https://github.com/settings/personal-access-tokens"
 LABEL = "idea"
 # The permissions of design/runbooks/agent-account.md, step 0
@@ -1939,7 +1943,7 @@ class Create:
         kept = [
             line
             for line in kept_params(p["params"])
-            if not line.partition("=")[0].strip().startswith("rules_")
+            if not line.partition("=")[0].strip().startswith(("rules_", *SOURCE_LINES))
         ]
         own = "".join(f"{n}={v}\n" for n, v in own_params(self.s).items())
         rules = "".join(
@@ -1950,7 +1954,22 @@ class Create:
             + own
             + "".join(line + "\n" for line in kept)
             + rules
+            + self.source_lines()
         )
+
+    def source_lines(self):
+        """werkstatt_remote and werkstatt_ref, where Werkstatt came from, for werkstatt-upgrade in the machine
+        (change machine-upgrade): create writes those of its source; add keeps those of the machine's file."""
+        m = SOURCE.fullmatch(self.source or "")
+        if m:
+            return f"werkstatt_remote={m.group(1)}\nwerkstatt_ref={m.group(3)}\n"
+        try:
+            with open(self.machine_params(), encoding="utf-8") as f:
+                return "".join(
+                    line.rstrip("\n") + "\n" for line in f if line.partition("=")[0].strip() in SOURCE_LINES
+                )
+        except FileNotFoundError:
+            return ""
 
     def write_machine_params(self, text):
         folder = os.path.dirname(self.machine_params())

@@ -579,6 +579,24 @@ class Enrol(unittest.TestCase):
             f"30-claudes-home --vm egg-1 --commit {COMMIT} {pairs}--params {self.params}\n", self.calls()
         )
 
+    def test_the_record_names_where_werkstatt_came_from(self):
+        # Change machine-upgrade, scenario "The source is recorded"
+        with open(self.params, "a") as f:
+            f.write("werkstatt_remote=https://github.com/uellue/werkstatt\nwerkstatt_ref=stable\n")
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.record()["werkstatt_remote"], "https://github.com/uellue/werkstatt")
+        self.assertEqual(self.record()["werkstatt_ref"], "stable")
+        self.assertIn("Werkstatt came from stable of https://github.com/uellue/werkstatt.", out)
+
+    def test_a_source_of_another_form_is_left_out_of_the_record(self):
+        with open(self.params, "a") as f:
+            f.write("werkstatt_remote=/elsewhere/werkstatt\nwerkstatt_ref=stable\n")
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("werkstatt_remote", self.record())
+        self.assertIn("left out of the record", out)
+
     def test_one_repository_writes_the_record_of_w1(self):
         status, out = self.enrol()
         self.assertEqual(status, 0, out)

@@ -108,6 +108,8 @@ Log in with `devvm -n NAME ssh`.
 
 `werkstatt-loaded SESSION-ID` lists the instruction files a session loaded; the first reply shows it for you.
 
+**`werkstatt-upgrade`** moves the machine to the newer release of Werkstatt, after showing what would change ("Updating the workstation", above).
+
 ## The Disponent
 
 The Disponent is one Claude Code session that keeps the board: it turns the agents' labels and assignees into card moves and flags what waits for you. It runs on the workstation in a container of its own (rootless Podman), reads through the same reading guard as an agent machine, and its GitHub tokens let it write the board, labels and comments on the bot's issues but push nowhere. Keep its three tokens once with `werkstatt disponent token claude`, `token github` and `token project`, then `werkstatt disponent start`, and `werkstatt disponent attach` to talk to it. For Remote Control you log in inside its session and log out when done; `werkstatt disponent status` says whether a login is left in. [docs/disponent.md](docs/disponent.md) has the steps.
@@ -137,6 +139,8 @@ werkstatt-update --candidate werkstatt FULL-COMMIT-ID
 The name is `werkstatt` or `devvm`; the commit is the full id (40 hexadecimal digits) on a branch of `origin` or `candidate`. The command lists the planned checks (the repository's check, a review by an agent that did not write it, the hallway test and the tests of the whole), cannot see whether they ran, and asks for a typed `yes`.
 
 **The way back** is a plain `werkstatt-update`: it takes a clone at a candidate to the release, and its line gives the candidate's full id for `werkstatt-update --candidate NAME ID`. By hand: `git -C ~/.local/share/werkstatt fetch origin stable`, then `git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable`. By hand, write the full name `refs/remotes/origin/stable` and add the fork with `--no-tags`: a tag `origin/stable` in the fork would be taken before the remote branch.
+
+**Agent machines** stay at the release they were enrolled with; `werkstatt-update` does not move them. Each moves itself with `werkstatt-upgrade`, in the machine: it fetches `stable` of the Werkstatt repository named in the machine's enrolment record and moves only forwards from the enrolled commit. It first shows what would change (Werkstatt's instruction lines, the managed settings, the commands, the installs and plugin pins, and what will be removed), and changes nothing until you say yes. Then it runs the enrolment again at the new commit and removes what the old commit placed and the new one does not; checkouts, worktrees and the auto memory stay. A session runs `werkstatt-upgrade --check` and offers the update when a newer release exists; on your "yes" in the chat it runs `werkstatt-upgrade --to FULL-ID`. Restart the sessions afterwards. Afterwards devvm on the workstation still names the old commit: for a later `devvm -n NAME setup-dev`, add `--enrol-commit` with the new one. A machine made before `werkstatt-upgrade` existed has no record of where Werkstatt came from; move it once from the workstation, as `werkstatt-upgrade` says. Details: [docs/machine.md](docs/machine.md).
 
 ## Limits
 

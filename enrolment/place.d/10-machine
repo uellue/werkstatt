@@ -12,13 +12,15 @@ repositories with the same name stop it before anything is placed. In this order
                                  once; per repository upstream, the fork, the checkout and whether
                                  upstream is the bot's fork, the first as upstream=, fork=,
                                  checkout=, upstream_is_bot_fork=, the n-th with the suffix _n
-                                 (upstream_2=, ...)
-  the bot's identity             git's user.name and user.email of the machine's user, from the
+                                 (upstream_2=, ...); where Werkstatt came from, werkstatt_remote= and
+                                 werkstatt_ref=, from the parameters of the same names, when both are
+                                 of their form (change machine-upgrade)
+  the bot's identity            git's user.name and user.email of the machine's user, from the
                                  parameters bot_name and bot_email
   a signing key                  ~/.ssh/werkstatt-signing-key, ed25519 without a passphrase, made
                                  when there is none; git signs every commit and tag with it
   /etc/werkstatt/own-key         its public key, as a line of git's allowed-signers file
-  /usr/local/bin/werkstatt-incoming, /usr/local/bin/werkstatt-done
+  /usr/local/bin/werkstatt-incoming, /usr/local/bin/werkstatt-done, /usr/local/bin/werkstatt-upgrade
   each checkout's remotes        origin the bot's fork, https://github.com/<bot_login>/<name of
                                  upstream's repository>, as gh's default repository; upstream the
                                  URL of its --upstream, fetched. When upstream is a repository of
@@ -29,7 +31,7 @@ repositories with the same name stop it before anything is placed. In this order
                                  The hooks are the checkout's code: they run at each commit and push.
 
 Parameters (the file of --params, lines name=value): bot_name, bot_email and bot_login, all three
-needed; when one is missing, nothing is set. It reads nothing from standard input.
+needed; when one is missing, nothing is set; werkstatt_remote and werkstatt_ref, optional. It reads nothing from standard input.
 
 Exit status 0 when placed; 3 when everything but a checkout's remotes was placed because that
 checkout does not exist yet; 1 when it stopped; 2 on wrong arguments.
@@ -52,6 +54,7 @@ OWN_KEY = "etc/werkstatt/own-key"
 COMMANDS = {
     "werkstatt-incoming": "usr/local/bin/werkstatt-incoming",
     "werkstatt-done": "usr/local/bin/werkstatt-done",
+    "werkstatt-upgrade": "usr/local/bin/werkstatt-upgrade",
 }
 KEY = ".ssh/werkstatt-signing-key"
 SKIPPED_NO_CHECKOUT = 3
@@ -152,6 +155,29 @@ def parameters(params):
     if not LOGIN.fullmatch(login):
         raise Refused("the parameter bot_login is not a GitHub login (letters, digits and -)")
     return name, email, login
+
+
+WERKSTATT_REMOTE = re.compile(r"https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]+")
+WERKSTATT_REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}")
+
+
+def werkstatt_source(params):
+    """({werkstatt_remote, werkstatt_ref} for the record, a line for the output) from the parameter file, where
+    werkstatt create writes them (change machine-upgrade); both, of their form, or neither."""
+    values = read_name_values(params) if params else {}
+    remote, ref = values.get("werkstatt_remote", ""), values.get("werkstatt_ref", "")
+    if not remote and not ref:
+        return {}, (
+            "The parameter file does not say where Werkstatt came from (werkstatt_remote, werkstatt_ref): "
+            "werkstatt-upgrade cannot move this machine; move it from the workstation."
+        )
+    if not WERKSTATT_REMOTE.fullmatch(remote) or not WERKSTATT_REF.fullmatch(ref):
+        return {}, (
+            f"werkstatt_remote={printable(remote)} and werkstatt_ref={printable(ref)} of the parameter file are not "
+            "https://github.com/OWNER/REPO and a branch: left out of the record, so werkstatt-upgrade cannot move "
+            "this machine."
+        )
+    return {"werkstatt_remote": remote, "werkstatt_ref": ref}, f"Werkstatt came from {ref} of {remote}."
 
 
 _OWNER, _REPO = r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))", r"([A-Za-z0-9._-]+?)(?:\.git)?"
@@ -320,9 +346,12 @@ def place(*, vm, commit, pairs, params, user, home, date):
                 "upstream_is_bot_fork" + suffix: "yes" if bot_fork else "no",
             }
         )
+    source, source_said = werkstatt_source(params)
+    record.update(source)
     record.update({"bot_login": bot_login, "enrolled": date})
     write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode(), 0o644)
     out.append(f"Placed /{RECORD}.")
+    out.append(source_said)
 
     m.git_config("user.name", bot_name)
     m.git_config("user.email", bot_email)
@@ -346,7 +375,7 @@ def place(*, vm, commit, pairs, params, user, home, date):
     for name, rel in COMMANDS.items():
         with open(os.path.join(TREE, "enrolment", "commands", name), "rb") as f:
             write_file(at(rel), f.read(), 0o755)
-    out.append("Placed werkstatt-incoming and werkstatt-done in /usr/local/bin.")
+    out.append("Placed werkstatt-incoming, werkstatt-done and werkstatt-upgrade in /usr/local/bin.")
 
     status = 0
     for checkout, upstream, fork, bot_fork, _ in repos:

@@ -138,6 +138,8 @@ def closing_lines(args, done, skipped, token_stored):
             f"The Claude token is in this machine, in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
             "if it leaks, remove it in the Claude account's list of tokens, which is the remedy."
         )
+    elif os.path.isfile(TOKEN_FILE):
+        lines.append(f"No Claude token was handed over; the one stored before stays in {TOKEN_FILE}.")
     else:
         lines.append(
             "No Claude token was handed over, and none was asked for. Make one on the workstation "

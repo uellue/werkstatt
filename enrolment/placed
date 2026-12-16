@@ -1,0 +1,21 @@
+# The files the enrolment's placing steps write outside the user's home (change machine-upgrade):
+# 10-machine, 30-claudes-home, 40-reading-helper. What 20-installs installs is not listed. werkstatt-upgrade
+# removes a file that the enrolled commit's list names and the new commit's does not.
+# tests/test_upgrade.py keeps this list equal to the steps' own.
+/etc/werkstatt/enrolment
+/etc/werkstatt/own-key
+/usr/local/bin/werkstatt-incoming
+/usr/local/bin/werkstatt-done
+/usr/local/bin/werkstatt-upgrade
+/etc/claude-code/managed-settings.json
+/etc/claude-code/CLAUDE.md
+/etc/werkstatt/claude-home
+/usr/local/bin/werkstatt-claude
+/usr/local/bin/werkstatt-loaded
+/opt/werkstatt/bin/werkstatt-instructions-loaded
+/opt/werkstatt/bin/werkstatt-session-start
+/usr/local/bin/werkstatt-read
+/usr/local/bin/werkstatt-board
+/opt/werkstatt/bin/werkstatt-reading-guard
+/etc/werkstatt/principal-accounts
+/etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json
