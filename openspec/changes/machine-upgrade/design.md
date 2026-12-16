@@ -21,6 +21,10 @@ Not reviewed by a person. The principal's decisions are quoted as theirs (`uellu
 - **8 The auto memory** is listed at the end by `werkstatt-loaded --memory`, the same lines as at the start of each session, for the principal's review.
 - **9 Root parts with sudo,** as the enrolment's machine half does (`sudo -n`); the command itself runs as the machine's user.
 
+## The review of the build
+
+An agent that did not write the branch (Sonnet 5.5; the plan asks for a guard's review on another model than the builder's) reviewed it on 2026-12-16, 8 findings, no vulnerability. Fixed: a failed move could not be resumed, since `10-machine` writes the new commit into the record first (`/var/lib/devvm/enrolment/upgrade-pending` now holds the old commit until all is done; finding 1); plugin and marketplace names from `enrolment/installs` checked as names and printed escaped (2); a fetch that times out, and `fetch.fsckObjects` (3); the machine's name checked (4); a skipped step said (5); `..` in `enrolment/placed`; the docs (8). Left: two runs at once are not locked out (6, the principal runs it); no test runs the real placing steps through the upgrade (7: the steps' second run is tested in `test_claudes_home.py` and `test_enrol.py`, and `enrolment/placed` against the steps' lists; the trial in a machine is task 2.8).
+
 ## Open questions
 
 - **1 The workstation's record stays at the old commit.** devvm keeps the commit of the last `setup-dev` (`DEF_DIR/enrolment`); a later `devvm -n VM setup-dev` or `werkstatt add` runs the old commit again and moves the machine back. The command says so in its last lines, with `--enrol-commit NEW`. Whether `werkstatt add` and `werkstatt status` (item 227) should read the machine's record is for the principal.

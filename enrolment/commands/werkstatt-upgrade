@@ -22,7 +22,8 @@ parameter file; no Claude token is sent, the stored one is kept. When that ends 
 file that the old commit's enrolment/placed lists and the new one's does not, and uninstalls each plugin
 of the old enrolment/installs that the new one does not list. Packages and programs in ~/.local stay;
 what a session made (checkouts, worktrees, the auto memory, ~/.local/state/werkstatt) is not touched.
-Last it lists the auto memory for the principal's review. The root parts run with sudo -n.
+Last it lists the auto memory for the principal's review. The root parts run with sudo -n. A move
+that failed half-way is noted in /var/lib/devvm/enrolment/upgrade-pending; the next run resumes it.
 
 A session runs --check and offers the move; it runs --to ID only after the principal said yes in the
 chat. On the workstation, devvm still names the old commit for this machine afterwards: a later
@@ -52,6 +53,9 @@ FOLLOWED = "stable"
 PROTOCOLS = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
 FETCH_SECONDS = 300
 FULL_ID = re.compile(r"[0-9a-f]{40}")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a machine, plugin or marketplace
+# A move begun and not finished: "OLD TIP", root-owned; the next run resumes from OLD
+PENDING = ENROL_DIR + "/upgrade-pending"
 SOURCE = re.compile(r"https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]+)")
 # Where a file the enrolment placed may be removed: its own folders and commands, nothing else
 REMOVABLE = re.compile(
@@ -138,8 +142,10 @@ def source(rec):
             f"This machine has no enrolment record ({RECORD}): it was not enrolled by Werkstatt, and there is "
             "nothing to move. Nothing was changed."
         )
-    vm, commit = printable(rec.get("vm", ""), 64), rec.get("commit", "")
+    vm, commit = rec.get("vm", ""), rec.get("commit", "")
     remote, ref = rec.get("werkstatt_remote", ""), rec.get("werkstatt_ref", "")
+    if not NAME.fullmatch(vm):
+        raise Stop(f"{RECORD} names no machine (vm=). Nothing was changed.")
     if not FULL_ID.fullmatch(commit):
         raise Stop(f"{RECORD} names no commit of 40 hexadecimal digits. Nothing was changed.")
     if not remote or not ref:
@@ -199,13 +205,16 @@ class Repo:
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def git(self, *args, ok=(0,)):
-        proc = subprocess.run(
-            [GIT, "-C", self.dir, *args],
-            env=self.env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=FETCH_SECONDS,
-        )
+        try:
+            proc = subprocess.run(
+                [GIT, "-C", self.dir, *args],
+                env=self.env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=FETCH_SECONDS,
+            )
+        except (subprocess.TimeoutExpired, OSError) as e:
+            raise Stop(f"git {args[0]} did not end well ({printable(str(e), 300)}). Nothing was changed.")
         if proc.returncode not in ok:
             last = (proc.stderr.decode("utf-8", "replace").strip().splitlines() or ["no message"])[-1]
             raise Stop(f"git {args[0]} failed: {printable(last, 300)}. Nothing was changed.")
@@ -218,6 +227,8 @@ class Repo:
         self.git("init", "-q", "--bare")
         proc = self.git(
             *PROTOCOLS,
+            "-c",
+            "fetch.fsckObjects=true",
             "fetch",
             "-q",
             "--no-tags",
@@ -256,6 +267,11 @@ def plugins(text):
         name, _, value = line.partition("=")
         fields = value.split()
         if name.strip() == "plugin" and len(fields) == 4:
+            if not NAME.fullmatch(fields[3]) or not NAME.fullmatch(fields[0]):
+                raise Stop(
+                    f"enrolment/installs names a plugin or marketplace that is not a name: "
+                    f"{printable(line, 200)}. Nothing was changed."
+                )
             out.add((fields[3], fields[0]))
     return out
 
@@ -267,7 +283,7 @@ def removals(repo, old, tip):
     )
     files = sorted(old_list - new_list) if old_list is not None and new_list is not None else []
     for path in files:
-        if not REMOVABLE.fullmatch(path) or "/../" in path or "/./" in path:
+        if not REMOVABLE.fullmatch(path) or any(part in ("", ".", "..") for part in path[1:].split("/")):
             raise Stop(
                 f"enrolment/placed of {old} names {printable(path, 200)}, which is not a file the enrolment "
                 "places. Nothing was changed."
@@ -317,6 +333,19 @@ def show(repo, vm, old, tip):
     return lines
 
 
+def resumed(commit):
+    """The commit a move began from, when one to the recorded commit was begun and not finished; else commit."""
+    try:
+        with open(PENDING, encoding="ascii") as f:
+            fields = f.read().split()
+    except (OSError, UnicodeDecodeError):
+        return commit
+    if len(fields) == 2 and all(FULL_ID.fullmatch(x) for x in fields) and fields[1] == commit:
+        print(f"A move from {fields[0]} to {commit} was not finished ({PENDING}); it is taken up again.")
+        return fields[0]
+    return commit
+
+
 def sudo(*args, stdin=subprocess.DEVNULL):
     return subprocess.run([SUDO, "-n", "--", *args], stdin=stdin).returncode
 
@@ -340,14 +369,19 @@ def move(repo, rec, vm, old, tip):
     call = [enrol, "--vm", rec["vm"], "--commit", tip, *pairs(rec)]
     if os.path.isfile(PARAMS):
         call += ["--params", PARAMS]
+    # Kept until everything is done, so that a run after a failure resumes from the old commit
+    if sudo("/bin/sh", "-c", 'printf "%s %s\\n" "$2" "$3" > "${1:?}"', "sh", PENDING, old, tip) != 0:
+        raise Stop(f"Could not write {PENDING}. Nothing was changed.", 1)
     print(f"Running the enrolment of {tip} in {vm} ...", flush=True)
     rc = subprocess.run(call, cwd=folder, stdin=subprocess.DEVNULL).returncode
     if rc not in (0, 3):
         raise Stop(
             f"The enrolment of {tip} ended with status {rc}: the steps before the one it named are placed, "
-            f"nothing was removed. Mend what it said and run werkstatt-upgrade --to {tip} again.",
+            f"nothing was removed. Mend what it said and run werkstatt-upgrade again: it resumes from {old}.",
             1,
         )
+    if rc == 3:
+        print("A step was skipped for want of a checkout (the enrolment said which above).")
     failed = []
     for path in files:
         full = os.path.join(ROOT, path.lstrip("/"))
@@ -376,7 +410,9 @@ def move(repo, rec, vm, old, tip):
         f"would move it back; give setup-dev --enrol-commit {tip}."
     )
     if failed:
-        print(f"Not done: {', '.join(failed)}.")
+        print(f"Not done: {', '.join(failed)}. Run werkstatt-upgrade again: it resumes from {old}.")
+    elif sudo("/bin/rm", "-f", "--", PENDING) != 0:
+        print(f"Could not remove {PENDING}; remove it with sudo rm.")
     print("Restart running sessions to load the new instruction text and settings.")
     print()
     subprocess.run([LOADED, "--memory"], stdin=subprocess.DEVNULL)
@@ -406,6 +442,7 @@ def main(argv):
     repo = None
     try:
         vm, old, remote = source(rec)
+        old = resumed(old)
         repo = Repo(remote)
         tip = repo.fetch()
         if tip == old:

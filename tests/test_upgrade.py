@@ -89,6 +89,7 @@ m.ROOT = os.path.join(TEST, "root")
 m.RECORD = os.path.join(TEST, "root", "etc", "werkstatt", "enrolment")
 m.ENROL_DIR = os.path.join(TEST, "root", "var", "lib", "devvm", "enrolment")
 m.PARAMS = os.path.join(m.ENROL_DIR, "params")
+m.PENDING = os.path.join(m.ENROL_DIR, "upgrade-pending")
 m.SUDO = os.path.join(TEST, "bin", "sudo")
 m.CLAUDE = os.path.join(TEST, "bin", "claude")
 m.LOADED = os.path.join(TEST, "bin", "werkstatt-loaded")
@@ -333,6 +334,42 @@ class Upgrade(unittest.TestCase):
         self.assertIn("nothing was removed", err)
         self.assertNotIn("uninstall", self.calls_made())
 
+    def test_a_move_that_failed_after_the_record_was_written_is_resumed(self):
+        # Review, finding 1: the record names the new commit once 10-machine ran; a later step failed
+        status, out, err = self.upgrade("--to", self.later, TEST_ENROL_STATUS="1")
+        self.assertEqual(status, 1)
+        self.assertIn(f"commit={self.later}", self.read("etc/werkstatt/enrolment"))
+        status, out, err = self.upgrade("--check")
+        self.assertIn("a newer release exists", out)
+        status, out, err = self.upgrade("--to", self.later)
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("is taken up again", out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "usr/local/bin/werkstatt-old")))
+        self.assertIn("claude plugin uninstall oldplugin@other", self.calls_made())
+        self.assertFalse(os.path.exists(os.path.join(self.root, "var/lib/devvm/enrolment/upgrade-pending")))
+        self.assertIn("at the release", self.upgrade("--check")[1])
+
+    def test_a_plugin_line_that_is_not_a_name_is_refused(self):
+        git(self.upstream, "checkout", "-q", "--detach", self.first)
+        bad = self.commit(
+            {"enrolment/installs": "plugin=-x https://github.com/o/p.git " + "a" * 40 + " \x1b[2Jp\n"}, "bad"
+        )
+        git(self.upstream, "branch", "-f", "stable", bad)
+        git(self.upstream, "checkout", "-q", "stable")
+        self.record(bad)
+        later = self.commit({"enrolment/installs": ""}, "later")
+        status, out, err = self.upgrade("--to", later)
+        self.assertEqual(status, 2)
+        self.assertIn("not a name", err)
+        self.assertNotIn("\x1b", out + err)
+        self.assertNotIn("claude plugin", self.calls_made())
+
+    def test_a_fetch_that_fails(self):
+        shutil.rmtree(self.upstream)
+        status, out, err = self.upgrade("--check")
+        self.assertEqual(status, 2)
+        self.assertIn("Could not fetch stable", err)
+
     def test_on_a_terminal_a_typed_yes_moves_it(self):
         status, out, err = self.upgrade(TEST_ANSWER="yes")
         self.assertEqual(status, 0, out + err)
@@ -453,17 +490,17 @@ class Upgrade(unittest.TestCase):
         self.assert_unchanged()
 
     def test_a_placed_list_naming_another_file_is_refused(self):
-        git(self.upstream, "checkout", "-q", "--detach", self.first)
-        bad = self.commit(
-            {"enrolment/placed": "/home/egg/.bashrc\n/usr/local/bin/werkstatt-old\n"}, "bad list"
-        )
-        git(self.upstream, "branch", "-f", "stable", bad)
-        git(self.upstream, "checkout", "-q", "stable")
-        self.record(bad)
-        later = self.commit({"enrolment/placed": "/usr/local/bin/werkstatt-done\n"}, "later")
-        status, out, err = self.upgrade("--to", later)
-        self.assertEqual(status, 2)
-        self.assertIn("not a file the enrolment places", err)
+        for path in ("/home/egg/.bashrc", "/etc/werkstatt/../passwd", "/etc/werkstatt/.."):
+            git(self.upstream, "checkout", "-q", "--detach", self.first)
+            bad = self.commit({"enrolment/placed": f"{path}\n/usr/local/bin/werkstatt-old\n"}, "bad list")
+            git(self.upstream, "branch", "-f", "stable", bad)
+            git(self.upstream, "checkout", "-q", "stable")
+            self.record(bad)
+            later = self.commit({"enrolment/placed": "/usr/local/bin/werkstatt-done\n"}, "later")
+            status, out, err = self.upgrade("--to", later)
+            self.assertEqual(status, 2, path)
+            self.assertIn("not a file the enrolment places", err)
+            self.assertNotIn(f"enrol --vm egg-1 --commit {later}", self.calls_made())
 
     # --- the newer release ---
 

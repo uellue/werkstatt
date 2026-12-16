@@ -51,6 +51,13 @@ Before it changes anything, the command SHALL show the commits between the two, 
 
 After the machine half ended well, the command SHALL remove every file that the old commit's `enrolment/placed` names and the new commit's does not, only under `/etc/claude-code/`, `/etc/werkstatt/`, `/opt/werkstatt/bin/` and `/usr/local/bin/werkstatt-*`, and SHALL uninstall every plugin of the old `enrolment/installs` that the new one does not list. It SHALL NOT touch the checkouts, worktrees, the auto memory, `~/.local/state/werkstatt/` or anything else a session made. At its end it SHALL list the auto memory (`werkstatt-loaded --memory`) for the principal's review, and say that devvm on the workstation still names the old commit. Source: decision 226 ("reconciles with what is in the machine"); this piece's request.
 
+A move begun and not finished (the machine half failed after the record named the new commit, or a removal failed) SHALL be noted in a root-owned file, and the next run SHALL resume from the old commit. Source: the review of the build, finding 1.
+
+#### Scenario: A failed move is resumed (assumed)
+
+- **WHEN** the machine half failed after `10-machine` wrote the new commit into the record, and `werkstatt-upgrade --to TIP` runs again
+- **THEN** it runs the machine half again and removes what the old commit placed and the new one does not, and then `--check` says the machine is at the release
+
 #### Scenario: A session's files stay (assumed)
 
 - **WHEN** the auto memory holds `MEMORY.md` and a checkout holds a worktree, and the upgrade runs
