@@ -2,7 +2,7 @@
 
 ### Requirement: The machine moves only to the tip of stable of its recorded source, as a fast-forward
 
-The enrolment SHALL place `werkstatt-upgrade` in `/usr/local/bin`. It SHALL take the remote and the branch from `werkstatt_remote` and `werkstatt_ref` of `/etc/werkstatt/enrolment` and never from an argument; it SHALL follow only a ref `stable`, and SHALL refuse a remote whose owner is the record's `bot_login`. It SHALL fetch `stable` from that remote and move the machine only when the recorded `commit` is an ancestor of its tip. Each refusal SHALL change nothing, say why and what to run instead, and end with status 1 (not a fast-forward) or 2 (wrong use, no record, no source in the record, another ref, the bot's remote, the fetch failed). Source: `uellue-bot/werkstatt#94`, the issue's list and decision 226.
+The enrolment SHALL place `werkstatt-upgrade` in `/usr/local/bin`. It SHALL take the remote and the branch from `werkstatt_remote` and `werkstatt_ref` of `/etc/werkstatt/enrolment` and never from an argument; it SHALL follow only a ref `stable`, and SHALL refuse a remote whose owner is the record's `bot_login`, and a record without `bot_login`. It SHALL fetch `stable` from that remote and move the machine only when the recorded `commit` is an ancestor of its tip. Each refusal SHALL change nothing, say why and what to run instead, and end with status 1 (not a fast-forward) or 2 (wrong use, no record, no source in the record, another ref, the bot's remote, the fetch failed). Source: `uellue-bot/werkstatt#94`, the issue's list and decision 226.
 
 #### Scenario: Not a fast-forward (from the issue)
 
@@ -26,7 +26,7 @@ The enrolment SHALL place `werkstatt-upgrade` in `/usr/local/bin`. It SHALL take
 
 ### Requirement: What would change is shown before anything changes
 
-Before it changes anything, the command SHALL show the commits between the two, the diff of Werkstatt's instruction lines (`enrolment/instructions.d/`), of the settings templates, of `enrolment/installs` and of `enrolment/kaizen.pin`, the names of the changed commands and steps, and the files and plugins that would be removed, as printable ASCII. On a terminal it SHALL then ask and go on only on a typed `yes`; without a terminal it SHALL end, changing nothing, with the line that moves the machine, `werkstatt-upgrade --to FULL-ID`. Source: decision 226 ("shows what would change … and reconciles").
+Before it changes anything, the command SHALL show, in full (no line cut, no limit on lines), with every character outside printable ASCII escaped: the commits between the two; the diff of the instruction text as the enrolled commit's placing step builds it from each tree, the kaizen plugin's standing instructions at each tree's pin included; the diff of the settings templates, of `enrolment/installs`, of `enrolment/kaizen.pin` and of the SessionStart hook; the names of every other file under `enrolment/` that changes; and the files and plugins that would be removed. It SHALL run no code of the new commit before the move, and SHALL offer no move when it cannot build what it shows. Source: decision 226; the reviews of 2026-12-16 (A and B, blocking). On a terminal it SHALL then ask and go on only on a typed `yes`; without a terminal it SHALL end, changing nothing, with the line that moves the machine, `werkstatt-upgrade --to FULL-ID`. Source: decision 226 ("shows what would change … and reconciles").
 
 #### Scenario: Shown without a terminal (assumed)
 
@@ -58,6 +58,16 @@ A move begun and not finished (the machine half failed after the record named th
 - **WHEN** the machine half failed after `10-machine` wrote the new commit into the record, and `werkstatt-upgrade --to TIP` runs again
 - **THEN** it runs the machine half again and removes what the old commit placed and the new one does not, and then `--check` says the machine is at the release
 
+#### Scenario: stable went back after a failed move (assumed)
+
+- **WHEN** a move from OLD to NEW failed after the record named NEW, and `stable` no longer contains NEW
+- **THEN** `--check` says so in one line, and `--to` refuses with status 1, runs no step, and names `devvm -n VM setup-dev --enrol-commit OLD`
+
+#### Scenario: A signal to the command alone (assumed)
+
+- **WHEN** the command gets SIGTERM, SIGHUP or SIGINT while a step runs
+- **THEN** the step gets the signal, the command ends with status 128 + N once the step has ended, and its scratch repository is removed
+
 #### Scenario: Two runs at the same time (assumed)
 
 - **WHEN** a `werkstatt-upgrade` runs in the machine and a second one starts, other than `--check`
@@ -70,7 +80,7 @@ A move begun and not finished (the machine half failed after the record named th
 
 ### Requirement: Whether a newer release exists, in one line
 
-`werkstatt-upgrade --check` SHALL fetch as above and print one line: that the machine is at the release, that a newer release exists (with its id and the command to show it), or why it cannot tell; it SHALL change nothing and end with status 0 when it could tell, 2 otherwise. Source: decision 226 ("The session offers it when a newer release exists").
+`werkstatt-upgrade --check` SHALL read the tip of `stable` (fetching its history only when the tip is not the recorded commit) and print one line: that the machine is at the release, that a newer release exists (with its id and the command to show it), that a move was not finished and what runs next, or why it cannot tell; it SHALL change nothing and end with status 0 when it could tell, 2 otherwise. Source: decision 226 ("The session offers it when a newer release exists").
 
 #### Scenario: A newer release (assumed)
 

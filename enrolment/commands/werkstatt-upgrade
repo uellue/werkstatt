@@ -10,21 +10,29 @@ from, and only as a fast-forward of the commit it was enrolled with (change mach
 remote and the branch are those of the enrolment's record, /etc/werkstatt/enrolment (werkstatt_remote,
 werkstatt_ref); it takes no remote, branch or other commit as an argument.
 
-It fetches stable into a scratch repository and shows, before it changes anything: the commits
-between the two, the diff of Werkstatt's instruction lines (enrolment/instructions.d), of the managed
-settings, of the installs and the plugin pins (enrolment/installs, enrolment/kaizen.pin), the commands
-and steps that changed, and the files and plugins that would be removed. Each repository's rules
-(its CLAUDE.md) are taken anew from upstream's default branch, as at every enrolment.
+It fetches stable into a scratch repository and shows, before it changes anything, in full: the
+commits between the two; the diff of the instruction text /etc/claude-code/CLAUDE.md as the enrolled
+commit's placing step builds it from each tree (Werkstatt's lines, the part on the repositories, the
+kaizen plugin's standing instructions at each tree's pin, and each repository's rules as upstream's
+default branch holds them now); the diff of the managed settings, of the installs and the plugin
+pins, and of the SessionStart hook; every other file under enrolment/ that changes, by name; and the
+files and plugins that would be removed. No code of the new commit runs before the move. When the
+instruction text cannot be built (a fetch failed), it offers no move.
 
 On the move it unpacks the new commit's tree as root in /var/lib/devvm/enrolment/<commit>, where devvm
 puts it, and runs its enrolment/enrol with the record's machine, checkouts and upstreams and devvm's
-parameter file; no Claude token is sent, the stored one is kept. When that ends well, it removes each
-file that the old commit's enrolment/placed lists and the new one's does not, and uninstalls each plugin
-of the old enrolment/installs that the new one does not list. Packages and programs in ~/.local stay;
-what a session made (checkouts, worktrees, the auto memory, ~/.local/state/werkstatt) is not touched.
-Last it lists the auto memory for the principal's review. The root parts run with sudo -n. A move
-that failed half-way is noted in /var/lib/devvm/enrolment/upgrade-pending; the next run resumes it.
-Each run but --check locks /var/lib/devvm/enrolment until it ends; a second run meanwhile is refused.
+parameter file, in a clean environment; no Claude token is sent, the stored one is kept. When that
+ends well, it removes each file that the old commit's enrolment/placed lists and the new one's does
+not, and uninstalls each plugin of the old enrolment/installs that the new one does not list.
+Packages and programs in ~/.local stay; what a session made (checkouts, worktrees, the auto memory,
+~/.local/state/werkstatt) is not touched. Last it lists the auto memory for the principal's review.
+The root parts run with sudo -n. The move takes minutes.
+
+A move that failed half-way is noted in /var/lib/devvm/enrolment/upgrade-pending; the next run resumes
+it. When the new commit's enrolment keeps failing, move the machine back from the workstation:
+devvm -n VM setup-dev --enrol-commit OLD-FULL-ID, or rebuild it. Each run but --check locks
+/var/lib/devvm/enrolment until it ends; a second run meanwhile is refused. A signal (SIGTERM, SIGHUP,
+SIGINT) is passed to the running step, and the run ends once that step has ended.
 
 A session runs --check and offers the move; it runs --to ID only after the principal said yes in the
 chat. On the workstation, devvm still names the old commit for this machine afterwards: a later
@@ -32,10 +40,14 @@ devvm -n VM setup-dev needs --enrol-commit with the new one.
 
 Exit status: 0 when moved, at the release, or shown without a terminal; 1 when refused (not a
 fast-forward, --to not the tip, no yes) or a step failed; 2 on wrong use, without a usable record,
-or when stable could not be fetched.
+or when stable or what is shown could not be fetched; 3 when moved, but the enrolment skipped a step
+for want of a checkout (it said which); 128 + N when ended by signal N.
 """
 
+import difflib
 import fcntl
+import importlib.machinery
+import importlib.util
 import os
 import re
 import shutil
@@ -57,6 +69,7 @@ PROTOCOLS = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
 FETCH_SECONDS = 300
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a machine, plugin or marketplace
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 # A move begun and not finished: "OLD TIP", root-owned; the next run resumes from OLD
 PENDING = ENROL_DIR + "/upgrade-pending"
 SOURCE = re.compile(r"https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]+)")
@@ -64,22 +77,18 @@ SOURCE = re.compile(r"https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([
 REMOVABLE = re.compile(
     r"/(etc/claude-code|etc/werkstatt|opt/werkstatt/bin)/[A-Za-z0-9._/-]+|/usr/local/bin/werkstatt-[A-Za-z0-9._-]+"
 )
+BUILDER = "enrolment/place.d/30-claudes-home"  # builds the instruction text
 SHOWN = {
-    "Werkstatt's instruction lines": ["enrolment/instructions.d"],
     "The managed settings": [
         "enrolment/claudes-home/managed-settings.json",
         "enrolment/reading-helper/managed-settings.json",
     ],
     "The installs and plugin pins": ["enrolment/installs", "enrolment/kaizen.pin"],
+    "The SessionStart hook (what it tells each session)": ["enrolment/claudes-home/werkstatt-session-start"],
 }
-PROGRAMS = [
-    "enrolment/enrol",
-    "enrolment/place.d",
-    "enrolment/commands",
-    "enrolment/claudes-home",
-    "enrolment/reading-helper",
-]
-MAX_LINES = 400  # of one part shown
+# The environment of the enrolment and of claude: these of the caller's, and PATH
+ENROL_KEEP = ["HOME", "USER", "LOGNAME", "LANG", "TERM"]
+ENROL_PATH = "/usr/local/bin:/usr/bin:/bin"
 UNPACK = """set -eu
 mkdir -p -- "${1:?}"
 chmod 755 -- "${1:?}"
@@ -91,6 +100,10 @@ rm -rf -- "${2:?}"
 mv -T -- "${2:?}.new" "${2:?}"
 """
 
+LOCK = None  # the descriptor that holds the lock until the process ends
+CHILD = None  # the step running now, in a process group of its own
+ENDING = None  # the signal that ends this run once the step has ended
+
 
 class Stop(Exception):
     """A reason to change nothing, with its exit status."""
@@ -100,15 +113,29 @@ class Stop(Exception):
         self.status = status
 
 
+def escaped(c):
+    o = ord(c)
+    return f"\\x{o:02x}" if o < 0x100 else f"\\u{o:04x}" if o < 0x10000 else f"\\U{o:08x}"
+
+
 def printable(text, limit=2000):
-    out = "".join(
-        c if " " <= c <= "~" or c == "\t" else f"\\x{ord(c):02x}" if ord(c) < 256 else "?" for c in text
-    )
-    return out if len(out) <= limit else out[:limit] + "..."
+    """text in printable ASCII, every other character escaped; cut at limit, unless limit is None."""
+    out = "".join(c if " " <= c <= "~" or c == "\t" else escaped(c) for c in text)
+    return out if limit is None or len(out) <= limit else out[:limit] + "..."
 
 
 def fetch_url(remote):
     return remote
+
+
+def fetch_rules(builder, url, scratch):
+    """(commit, blob, text) of CLAUDE.md of upstream's default branch, by the builder's own fetch."""
+    return builder.upstream_rules(url, scratch)
+
+
+def fetch_kaizen(builder, pin, scratch):
+    """The kaizen plugin's standing instructions at the pin, by the builder's own fetch."""
+    return builder.kaizen_standing_instructions(pin, scratch)
 
 
 def interactive():
@@ -139,7 +166,7 @@ def workstation_line(vm):
 
 
 def source(rec):
-    """(vm, commit, remote, owner) of the record, or Stop."""
+    """(vm, commit, remote) of the record, or Stop."""
     if rec is None:
         raise Stop(
             f"This machine has no enrolment record ({RECORD}): it was not enrolled by Werkstatt, and there is "
@@ -168,7 +195,14 @@ def source(rec):
             f"werkstatt-upgrade follows only {FOLLOWED}. Move it from the workstation: "
             f"devvm -n {vm} setup-dev --enrol-commit FULL-ID. Nothing was changed."
         )
-    if m.group(1).lower() == rec.get("bot_login", "").lower():
+    bot = rec.get("bot_login", "")
+    if not LOGIN.fullmatch(bot):
+        raise Stop(
+            f"{RECORD} names no bot_login, so werkstatt-upgrade cannot tell whether {remote} is a repository "
+            "of the bot, whose token this machine holds. Move the machine from the workstation. "
+            "Nothing was changed."
+        )
+    if m.group(1).lower() == bot.lower():
         raise Stop(
             f"{remote} is a repository of the bot, whose token this machine holds: it could move {FOLLOWED} "
             "itself, so werkstatt-upgrade does not follow it. Move the machine from the workstation. "
@@ -177,15 +211,20 @@ def source(rec):
     return vm, commit, remote
 
 
-def pairs(rec):
+def repo_pairs(rec):
+    """[(checkout, upstream)] of the record, the primary first."""
     out, n = [], 1
     while True:
         suffix = "" if n == 1 else f"_{n}"
         checkout, upstream = rec.get("checkout" + suffix), rec.get("upstream" + suffix)
         if not checkout or not upstream:
             return out
-        out += ["--checkout", checkout, "--upstream", upstream]
+        out.append((checkout, upstream))
         n += 1
+
+
+def pairs(rec):
+    return [arg for c, u in repo_pairs(rec) for arg in ("--checkout", c, "--upstream", u)]
 
 
 class Repo:
@@ -202,6 +241,7 @@ class Repo:
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_ASKPASS": "/bin/false",
+            "GIT_NO_REPLACE_OBJECTS": "1",
         }
 
     def close(self):
@@ -225,6 +265,20 @@ class Repo:
 
     def out(self, *args):
         return self.git(*args).stdout.decode("utf-8", "replace")
+
+    def tip(self):
+        """The id stable of the remote names now, without fetching its history."""
+        self.git("init", "-q", "--bare")
+        proc = self.git(
+            *PROTOCOLS, "ls-remote", "--", fetch_url(self.remote), f"refs/heads/{FOLLOWED}", ok=(0, 1, 2, 128)
+        )
+        line = proc.stdout.decode("ascii", "replace").split()
+        if proc.returncode != 0 or not line or not FULL_ID.fullmatch(line[0]):
+            last = (proc.stderr.decode("utf-8", "replace").strip().splitlines() or ["no such branch"])[-1]
+            raise Stop(
+                f"Could not read {FOLLOWED} of {self.remote}: {printable(last, 300)}. Nothing was changed."
+            )
+        return line[0]
 
     def fetch(self):
         self.git("init", "-q", "--bare")
@@ -255,6 +309,19 @@ class Repo:
         proc = self.git("show", f"{commit}:{path}", ok=(0, 128))
         return proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else None
 
+    def tree(self, commit):
+        """The tree of commit, unpacked as this user in the scratch folder; nothing of it is run."""
+        folder = os.path.join(self.dir, "tree-" + commit)
+        os.mkdir(folder)
+        archive = subprocess.Popen(
+            [GIT, "-C", self.dir, "archive", "--format=tar", commit], env=self.env, stdout=subprocess.PIPE
+        )
+        rc = subprocess.run(["/bin/tar", "-x", "-C", folder], stdin=archive.stdout).returncode
+        archive.stdout.close()
+        if archive.wait() != 0 or rc != 0:
+            raise Stop(f"Could not unpack the tree of {commit} to show it. Nothing was changed.")
+        return folder
+
 
 def placed(text):
     """The paths of enrolment/placed, or None without the file."""
@@ -280,6 +347,7 @@ def plugins(text):
 
 
 def removals(repo, old, tip):
+    """(files, plugins, the new commit's marketplaces, whether the old commit lists its files)."""
     old_list, new_list = (
         placed(repo.file(old, "enrolment/placed")),
         placed(repo.file(tip, "enrolment/placed")),
@@ -297,14 +365,79 @@ def removals(repo, old, tip):
 
 
 def indented(text):
-    lines = text.rstrip("\n").splitlines()
-    out = ["  " + printable(line, 300) for line in lines[:MAX_LINES]]
-    if len(lines) > MAX_LINES:
-        out.append(f"  ... and {len(lines) - MAX_LINES} more lines")
-    return out
+    """Every line, in full, indented; split at line feeds alone, so that another line break (\\r, U+2028)
+    is shown escaped and cannot make a line look like another."""
+    return ["  " + printable(line, None) for line in text.rstrip("\n").split("\n")]
 
 
-def show(repo, vm, old, tip):
+def load_builder(tree):
+    path = os.path.join(tree, BUILDER)
+    if not os.path.isfile(path):
+        raise Stop(f"The enrolled commit's tree has no {BUILDER} to build the instruction text with.")
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("werkstatt_claudes_home", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def instruction_texts(repo, rec, old, tip):
+    """The instruction text as the enrolled commit's placing step builds it from each tree, with the same
+    record, parameters and repositories' rules; the step's own code is the old one (its changes are listed
+    by name). Stop when it cannot be built."""
+    trees = {c: repo.tree(c) for c in (old, tip)}
+    try:
+        builder = load_builder(trees[old])
+        pairs_ = repo_pairs(rec)
+        values = builder.read_name_values(PARAMS) if os.path.isfile(PARAMS) else {}
+        placed_, why_not, _ = builder.rules_answers(values, pairs_)
+        machine = builder.enrolment_record(ROOT, rec["vm"], pairs_)
+        repos = []
+        for n, (checkout, url) in enumerate(pairs_):
+            folder = os.path.join(repo.dir, f"rules-{n}")
+            os.mkdir(folder)
+            bot_fork, fork_why = builder.fork_status(url, values.get("bot_login", ""))
+            repos.append(
+                {
+                    "checkout": checkout,
+                    "upstream": url,
+                    "rules": fetch_rules(builder, url, folder),
+                    "placed": placed_[n],
+                    "why_not": why_not,
+                    "bot_fork": bot_fork,
+                    "fork_why": fork_why,
+                }
+            )
+        texts, kaizen = [], {}
+        for c in (old, tip):
+            pin = builder.read_pin(trees[c])
+            if pin["commit"] not in kaizen:
+                folder = os.path.join(repo.dir, "kaizen-" + pin["commit"])
+                os.mkdir(folder)
+                kaizen[pin["commit"]] = fetch_kaizen(builder, pin, folder)
+            texts.append(
+                builder.instruction_text(
+                    commit=c,
+                    repos=repos,
+                    frags=builder.fragments(trees[c]),
+                    pin=pin,
+                    kaizen=kaizen[pin["commit"]],
+                    date="DATE-OF-THE-MOVE",
+                    machine=machine,
+                )
+            )
+    except Stop:
+        raise
+    except Exception as e:  # the builder's Refused, a fetch that failed, a tree it cannot read
+        raise Stop(
+            f"Could not build the instruction text to show ({type(e).__name__}: {printable(str(e), 300)}). "
+            "werkstatt-upgrade offers no move it cannot show in full. Nothing was changed."
+        )
+    return texts
+
+
+def show(repo, rec, vm, old, tip):
     log = repo.out("log", "--no-decorate", "--format=%h %s", f"{old}..{tip}")
     count = len(log.splitlines())
     lines = [
@@ -312,12 +445,23 @@ def show(repo, vm, old, tip):
         f"{count} commit{'' if count == 1 else 's'} later:",
         *indented(log),
     ]
+    before, after = instruction_texts(repo, rec, old, tip)
+    diff = "\n".join(
+        difflib.unified_diff(
+            before.split("\n"), after.split("\n"), f"as built from {old}", f"as built from {tip}", lineterm=""
+        )
+    )
+    lines += [
+        "The instruction text (/etc/claude-code/CLAUDE.md) as built from each tree, with each repository's "
+        "rules as upstream's default branch holds them now:",
+        *(indented(diff) if diff.strip() else ["  unchanged"]),
+    ]
     for title, paths in SHOWN.items():
         diff = repo.out("diff", "--no-color", "--no-ext-diff", "--no-textconv", old, tip, "--", *paths)
         lines += [f"{title}:", *(indented(diff) if diff.strip() else ["  unchanged"])]
-    names = repo.out("diff", "--name-status", "--no-renames", old, tip, "--", *PROGRAMS)
+    names = repo.out("diff", "--name-status", "--no-renames", old, tip, "--", "enrolment")
     lines += [
-        "The commands and placing steps that change:",
+        "Every file under enrolment/ that changes (A added, M changed, D deleted):",
         *(indented(names) if names.strip() else ["  none"]),
     ]
     files, gone, _, listed = removals(repo, old, tip)
@@ -336,17 +480,16 @@ def show(repo, vm, old, tip):
     return lines
 
 
-def resumed(commit):
-    """The commit a move began from, when one to the recorded commit was begun and not finished; else commit."""
+def read_pending(commit):
+    """(OLD, NEW) of a move to the recorded commit that was begun and not finished, else None."""
     try:
         with open(PENDING, encoding="ascii") as f:
             fields = f.read().split()
     except (OSError, UnicodeDecodeError):
-        return commit
+        return None
     if len(fields) == 2 and all(FULL_ID.fullmatch(x) for x in fields) and fields[1] == commit:
-        print(f"A move from {fields[0]} to {commit} was not finished ({PENDING}); it is taken up again.")
-        return fields[0]
-    return commit
+        return fields[0], fields[1]
+    return None
 
 
 def lock():
@@ -369,8 +512,47 @@ def lock():
     return fd
 
 
+def ended(signum, _frame):
+    """A signal: passed to the step that runs, in its own process group, and the run ends once that step
+    has ended (with the lock still held); without a step, the run ends now. Either way through finally,
+    which removes the scratch repository; a move begun is resumed by the next run."""
+    global ENDING
+    ENDING = signum
+    if CHILD is not None and CHILD.poll() is None:
+        print(
+            f"werkstatt-upgrade: signal {signum}; passed to the running step, waiting for it to end.",
+            file=sys.stderr,
+        )
+        try:
+            os.killpg(CHILD.pid, signum)
+        except OSError:
+            pass
+        return
+    print(f"werkstatt-upgrade was ended by signal {signum}.", file=sys.stderr)
+    sys.exit(128 + signum)
+
+
+def run(args, stdin=subprocess.DEVNULL, cwd=None, env=None):
+    """Runs a step in a process group of its own and waits for it, also when a signal came meanwhile."""
+    global CHILD
+    CHILD = subprocess.Popen(args, stdin=stdin, cwd=cwd, env=env, start_new_session=True)
+    try:
+        return CHILD.wait()
+    finally:
+        CHILD = None
+        if ENDING is not None:
+            print(f"werkstatt-upgrade was ended by signal {ENDING}.", file=sys.stderr)
+            sys.exit(128 + ENDING)
+
+
+def step_env():
+    env = {k: os.environ[k] for k in ENROL_KEEP if k in os.environ}
+    env["PATH"] = ENROL_PATH
+    return env
+
+
 def sudo(*args, stdin=subprocess.DEVNULL):
-    return subprocess.run([SUDO, "-n", "--", *args], stdin=stdin).returncode
+    return run([SUDO, "-n", "--", *args], stdin=stdin)
 
 
 def move(repo, rec, vm, old, tip):
@@ -395,12 +577,14 @@ def move(repo, rec, vm, old, tip):
     # Kept until everything is done, so that a run after a failure resumes from the old commit
     if sudo("/bin/sh", "-c", 'printf "%s %s\\n" "$2" "$3" > "${1:?}"', "sh", PENDING, old, tip) != 0:
         raise Stop(f"Could not write {PENDING}. Nothing was changed.", 1)
-    print(f"Running the enrolment of {tip} in {vm} ...", flush=True)
-    rc = subprocess.run(call, cwd=folder, stdin=subprocess.DEVNULL).returncode
+    print(f"Running the enrolment of {tip} in {vm}; it takes minutes ...", flush=True)
+    rc = run(call, cwd=folder, env=step_env())
     if rc not in (0, 3):
         raise Stop(
             f"The enrolment of {tip} ended with status {rc}: the steps before the one it named are placed, "
-            f"nothing was removed. Mend what it said and run werkstatt-upgrade again: it resumes from {old}.",
+            f"nothing was removed. Mend what it said and run werkstatt-upgrade again: it resumes from {old}. "
+            f"If it keeps failing, move the machine back from the workstation: devvm -n {vm} setup-dev "
+            f"--enrol-commit {old}, or rebuild it.",
             1,
         )
     if rc == 3:
@@ -417,10 +601,10 @@ def move(repo, rec, vm, old, tip):
         steps = [["plugin", "uninstall", f"{plugin}@{market}", "--scope", "user", "-y"]]
         if market not in new_markets:
             steps.append(["plugin", "marketplace", "remove", market])
-        for step in steps:
-            if subprocess.run([CLAUDE, *step], stdin=subprocess.DEVNULL).returncode != 0:
-                failed.append(f"claude {' '.join(step)}")
-        print(f"Uninstalled the plugin {plugin}@{market}: the new commit does not list it.")
+        bad = [s for s in steps if run([CLAUDE, *s], env=step_env()) != 0]
+        failed += [f"claude {' '.join(s)}" for s in bad]
+        if not bad:
+            print(f"Uninstalled the plugin {plugin}@{market}: the new commit does not list it.")
     now = (read_record() or {}).get("commit")
     print()
     if now == tip:
@@ -438,7 +622,7 @@ def move(repo, rec, vm, old, tip):
         print(f"Could not remove {PENDING}; remove it with sudo rm.")
     print("Restart running sessions to load the new instruction text and settings.")
     print()
-    subprocess.run([LOADED, "--memory"], stdin=subprocess.DEVNULL)
+    run([LOADED, "--memory"])
     return 1 if failed else (rc if rc == 3 else 0)
 
 
@@ -449,16 +633,41 @@ USE = (
 )
 
 
-def ended(signum, _frame):
-    """A run ended by SIGTERM or SIGHUP (a closed connection) leaves through finally, which removes the
-    scratch repository; a move begun is resumed by the next run (the trial in a machine, task 2.8)."""
-    print(f"werkstatt-upgrade was ended by signal {signum}.", file=sys.stderr)
-    sys.exit(128 + signum)
+def not_forward(remote, vm, tip, base):
+    return (
+        f"The tip of {FOLLOWED} of {remote}, {tip}, does not contain {vm}'s commit {base}: {FOLLOWED} was "
+        "moved back or rewritten, or the machine was enrolled from a commit that it never held. Nothing was "
+        "changed; tell the principal."
+    )
+
+
+def check(repo, vm, old, remote, pending):
+    """The one line of --check."""
+    base = pending[1] if pending else old
+    tip = repo.tip()
+    if pending:
+        head = f"Werkstatt in {vm}: a move from {pending[0]} to {pending[1]} was not finished ({PENDING}); "
+        if tip == pending[1]:
+            return head + f"werkstatt-upgrade --to {tip} takes it up again."
+        repo.fetch()
+        if repo.contains(base, tip):
+            return head + f"stable is at {tip} now; werkstatt-upgrade shows what moving to it would change."
+        return head + not_forward(remote, vm, tip, base)
+    if tip == old:
+        return f"Werkstatt in {vm}: at the release, {old}, the tip of {FOLLOWED} of {remote}."
+    tip = repo.fetch()
+    if not repo.contains(old, tip):
+        return f"Werkstatt in {vm}: " + not_forward(remote, vm, tip, old)
+    return (
+        f"Werkstatt in {vm}: a newer release exists, {tip} (this machine: {old}); werkstatt-upgrade "
+        "shows what it would change."
+    )
 
 
 def main(argv):
-    signal.signal(signal.SIGTERM, ended)
-    signal.signal(signal.SIGHUP, ended)
+    global LOCK
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, ended)
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__.strip())
         return 0
@@ -474,38 +683,43 @@ def main(argv):
     repo = None
     try:
         vm, old, remote = source(rec)
-        if argv != ["--check"]:
-            lock()
-            rec = read_record()  # as the run that held the lock left it
-            vm, old, remote = source(rec)
-        old = resumed(old)
+        if argv == ["--check"]:
+            repo = Repo(remote)
+            print(check(repo, vm, old, remote, read_pending(old)))
+            return 0
+        LOCK = lock()
+        rec = read_record()  # as the run that held the lock left it
+        vm, old, remote = source(rec)
+        pending = read_pending(old)
         repo = Repo(remote)
         tip = repo.fetch()
-        if tip == old:
+        if pending:
+            if not repo.contains(pending[1], tip):
+                raise Stop(
+                    f"A move from {pending[0]} to {pending[1]} was not finished ({PENDING}), and "
+                    + not_forward(remote, vm, tip, pending[1])
+                    + f" To return the machine to {pending[0]}: on the workstation, devvm -n {vm} setup-dev "
+                    f"--enrol-commit {pending[0]}.",
+                    1,
+                )
+            print(
+                f"A move from {pending[0]} to {pending[1]} was not finished ({PENDING}); it is taken up again."
+            )
+            old = pending[0]
+        elif tip == old:
             print(f"Werkstatt in {vm}: at the release, {old}, the tip of {FOLLOWED} of {remote}.")
             return 0
-        if not repo.contains(old, tip):
-            line = (
-                f"The tip of {FOLLOWED} of {remote}, {tip}, is not a fast-forward of {vm}'s commit {old}: "
-                f"{FOLLOWED} moved backwards or sideways. Nothing was changed; tell the principal."
-            )
-            if argv == ["--check"]:
-                print(f"Werkstatt in {vm}: {line}")
-                return 0
-            raise Stop(line, 1)
-        if argv == ["--check"]:
-            print(
-                f"Werkstatt in {vm}: a newer release exists, {tip} (this machine: {old}); werkstatt-upgrade "
-                "shows what it would change."
-            )
-            return 0
+        elif not repo.contains(old, tip):
+            raise Stop(not_forward(remote, vm, tip, old), 1)
         if argv[:1] == ["--to"] and argv[1] != tip:
+            print("\n".join(show(repo, rec, vm, old, tip)))
+            print()
             raise Stop(
-                f"{argv[1]} is not the tip of {FOLLOWED} of {remote}; it is {tip} now. Nothing was changed. "
-                "Run werkstatt-upgrade to see what that one would change.",
+                f"{argv[1]} is not the tip of {FOLLOWED} of {remote}; it is {tip} now, whose changes are shown "
+                "above. Nothing was changed.",
                 1,
             )
-        print("\n".join(show(repo, vm, old, tip)))
+        print("\n".join(show(repo, rec, vm, old, tip)))
         print()
         if not argv:
             if not interactive():

@@ -26,6 +26,11 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMMAND = os.path.join(REPO, "enrolment", "commands", "werkstatt-upgrade")
 REMOTE = "https://github.com/uellue/werkstatt"
+# The real placing step that builds the instruction text: what is shown is built with the enrolled tree's
+BUILDER = "enrolment/place.d/30-claudes-home"
+with open(os.path.join(REPO, BUILDER)) as _f:
+    BUILDER_TEXT = _f.read()
+PIN = "repository=https://github.com/uellue/skills\ncommit={}\npath=plugins/kaizen/references/standing-instructions.md\n"
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 GIT_ENV.update(
@@ -60,9 +65,20 @@ for name in sorted(os.listdir(os.path.join(tree, "enrolment", "commands"))):
 record = os.path.join(root, "etc/werkstatt/enrolment")
 lines = [l for l in open(record).read().splitlines() if not l.startswith("commit=")]
 put("etc/werkstatt/enrolment", "commit=" + commit + "\\n" + "\\n".join(lines) + "\\n")
+with open(os.environ["TEST_CALLS"], "a") as f:
+    f.write("step-env LEAK=" +os.environ.get("LEAK", "-") + " PATH=" + os.environ.get("PATH", "-") + "\\n")
 if os.environ.get("TEST_ENROL_STARTED"):  # a long step, for a run to be interrupted in
+    import signal, time
+    def got(signum, frame):
+        with open(os.environ["TEST_CALLS"], "a") as f:
+            f.write("enrol got signal %d\\n" % signum)
+        time.sleep(0.5)  # a step that takes a moment to end, as one under sudo does
+        with open(os.environ["TEST_CALLS"], "a") as f:
+            f.write("enrol ended\\n")
+        sys.exit(128 + signum)
+    signal.signal(signal.SIGTERM, got)
+    signal.signal(signal.SIGHUP, got)
     open(os.environ["TEST_ENROL_STARTED"], "w").close()
-    import time
     time.sleep(60)
 sys.exit(int(os.environ.get("TEST_ENROL_STATUS", "0")))
 """
@@ -84,6 +100,7 @@ os.execv(args[2], args[2:])
 STUB_RECORDER = """#!/bin/sh
 echo "{name} $*" >> {calls}
 echo "{name} said: $*"
+[ -z "$TEST_CLAUDE_FAIL" ]
 """
 
 HARNESS = """import importlib.machinery, importlib.util, os, sys
@@ -102,6 +119,20 @@ m.CLAUDE = os.path.join(TEST, "bin", "claude")
 m.LOADED = os.path.join(TEST, "bin", "werkstatt-loaded")
 m.PROTOCOLS = ["-c", "protocol.allow=never", "-c", "protocol.file.allow=always"]
 m.fetch_url = lambda remote: os.path.join(TEST, "upstream") if remote == {remote!r} else remote
+# The steps' environment: the stand-ins read these; the network fetches of what is shown are stand-ins
+m.ENROL_KEEP = m.ENROL_KEEP + ["TEST_ROOT", "TEST_CALLS", "TEST_ENROL_STATUS", "TEST_ENROL_STARTED", "TEST_CLAUDE_FAIL"]
+def fetch_rules(builder, url, scratch):
+    if os.environ.get("TEST_RULES_FAIL"):
+        raise builder.Refused("upstream's CLAUDE.md could not be fetched")
+    return ("c" * 40, "d" * 40, "- RULE LINE OF " + url + "\\n")
+m.fetch_rules = fetch_rules
+m.fetch_kaizen = lambda builder, pin, scratch: "- KAIZEN LINE " + pin["commit"]
+fetch = m.Repo.fetch
+def logged_fetch(self):
+    with open(os.path.join(TEST, "calls"), "a") as f:
+        f.write("fetch\\n")
+    return fetch(self)
+m.Repo.fetch = logged_fetch
 if "TEST_ANSWER" in os.environ:
     m.interactive = lambda: True
     m.read_answer = lambda: os.environ["TEST_ANSWER"]
@@ -157,6 +188,10 @@ class Upgrade(unittest.TestCase):
                 "/etc/werkstatt/enrolment\n/usr/local/bin/werkstatt-done\n/usr/local/bin/werkstatt-old\n",
                 "enrolment/installs": "plugin=uellue https://github.com/uellue/skills.git kaizen.pin kaizen\n"
                 "plugin=other https://github.com/o/p.git " + "a" * 40 + " oldplugin\n",
+                "enrolment/kaizen.pin": PIN.format("1" * 40),
+                "enrolment/claudes-home/werkstatt-session-start": "#!/bin/sh\necho FIRST HELLO\n",
+                "enrolment/keys/apt.gpg": "first key\n",
+                BUILDER: (BUILDER_TEXT, 0o755),
             },
             "first release",
         )
@@ -177,6 +212,9 @@ class Upgrade(unittest.TestCase):
                 "enrolment/placed": "/etc/claude-code/CLAUDE.md\n/etc/claude-code/managed-settings.json\n"
                 "/etc/werkstatt/enrolment\n/usr/local/bin/werkstatt-done\n/usr/local/bin/werkstatt-new\n",
                 "enrolment/installs": "plugin=uellue https://github.com/uellue/skills.git kaizen.pin kaizen\n",
+                "enrolment/kaizen.pin": PIN.format("2" * 40),
+                "enrolment/claudes-home/werkstatt-session-start": "#!/bin/sh\necho LATER HELLO\n",
+                "enrolment/keys/apt.gpg": "later key\n",
             },
             "later release",
         )
@@ -205,6 +243,8 @@ class Upgrade(unittest.TestCase):
             "checkout": "/home/egg/work",
             "upstream_is_bot_fork": "no",
             "upstream_2": "https://github.com/egg/more",
+            "fork_2": "https://github.com/egg-bot/more",
+            "upstream_is_bot_fork_2": "no",
             "checkout_2": "/home/egg/more",
             "werkstatt_remote": REMOTE,
             "werkstatt_ref": "stable",
@@ -347,7 +387,9 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f"commit={self.later}", self.read("etc/werkstatt/enrolment"))
         status, out, err = self.upgrade("--check")
-        self.assertIn("a newer release exists", out)
+        self.assertEqual(out.splitlines(), [out.strip()])  # one line (review B, S6)
+        self.assertIn("was not finished", out)
+        self.assertIn(f"werkstatt-upgrade --to {self.later} takes it up again", out)
         status, out, err = self.upgrade("--to", self.later)
         self.assertEqual(status, 0, out + err)
         self.assertIn("is taken up again", out)
@@ -377,13 +419,53 @@ class Upgrade(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertTrue(os.path.exists(started))
-                os.killpg(run.pid, sig)
-                self.assertNotEqual(run.wait(timeout=30), 0)
+                # To the command alone (review B, S2): the step gets the signal, and the command ends
+                # only after the step has ended, holding the lock until then
+                os.kill(run.pid, sig)
+                self.assertEqual(run.wait(timeout=30), 128 + sig)
+                calls = self.calls_made()
+                self.assertIn(f"enrol got signal {int(sig)}\nenrol ended\n", calls)
                 os.unlink(started)
                 self.assertEqual(os.listdir(scratch), [])
         status, out, err = self.upgrade("--to", self.later)
         self.assertEqual(status, 0, out + err)
         self.assertIn("is taken up again", out)
+
+    def test_a_skipped_step_ends_with_status_3_and_the_move_is_done(self):
+        status, out, err = self.upgrade("--to", self.later, TEST_ENROL_STATUS="3")
+        self.assertEqual(status, 3, out + err)
+        self.assertIn("A step was skipped for want of a checkout", out)
+        self.assertIn("Removed /usr/local/bin/werkstatt-old", out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "var/lib/devvm/enrolment/upgrade-pending")))
+
+    def test_an_uninstall_that_fails_is_not_said_done(self):
+        status, out, err = self.upgrade("--to", self.later, TEST_CLAUDE_FAIL="1")
+        self.assertEqual(status, 1, out + err)
+        self.assertNotIn("Uninstalled the plugin", out)
+        self.assertIn("Not done: claude plugin uninstall oldplugin@other", out)
+        self.assertTrue(os.path.exists(os.path.join(self.root, "var/lib/devvm/enrolment/upgrade-pending")))
+
+    def test_the_steps_get_a_clean_environment(self):
+        # Review B, N2: the caller's environment does not reach the enrolment
+        status, out, err = self.upgrade("--to", self.later, LEAK="1")
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("step-env LEAK=- PATH=/usr/local/bin:/usr/bin:/bin", self.calls_made())
+
+    def test_stable_gone_back_after_a_failed_move(self):
+        # Review B, S6: the record names the new commit, stable is back at the old one
+        status, out, err = self.upgrade("--to", self.later, TEST_ENROL_STATUS="1")
+        self.assertEqual(status, 1)
+        git(self.upstream, "reset", "-q", "--hard", self.first)
+        status, out, err = self.upgrade("--check")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertIn("was not finished", out)
+        self.assertIn(f"does not contain egg-1's commit {self.later}", out)
+        self.assertNotIn("at the release", out)
+        status, out, err = self.upgrade("--to", self.first)
+        self.assertEqual(status, 1)
+        self.assertIn(f"devvm -n egg-1 setup-dev --enrol-commit {self.first}", err)
+        self.assertEqual(self.calls_made().count("enrol --vm"), 1)  # the failed one alone
 
     def test_a_plugin_line_that_is_not_a_name_is_refused(self):
         git(self.upstream, "checkout", "-q", "--detach", self.first)
@@ -403,6 +485,9 @@ class Upgrade(unittest.TestCase):
     def test_a_fetch_that_fails(self):
         shutil.rmtree(self.upstream)
         status, out, err = self.upgrade("--check")
+        self.assertEqual(status, 2)
+        self.assertIn("Could not read stable", err)
+        status, out, err = self.upgrade("--to", self.later)
         self.assertEqual(status, 2)
         self.assertIn("Could not fetch stable", err)
 
@@ -443,6 +528,52 @@ class Upgrade(unittest.TestCase):
         self.assertNotIn("\x1b", out)
         self.assertIn("\\x1b[2J\\x07", out)
 
+    def test_nothing_that_changes_is_hidden(self):
+        # Reviews A and B, blocking: no cut line, no line limit; the text as built, with the standing
+        # instructions at each pin; the SessionStart hook; every other changed file by name, keys included
+        long_old = "- LONG " + "x" * 400 + " END-OLD\n"
+        long_new = "- LONG " + "x" * 400 + " END-NEW\n"
+        many = "".join(f"- MANY {n}\n" for n in range(600))
+        git(self.upstream, "checkout", "-q", "--detach", self.first)
+        base = self.commit({"enrolment/instructions.d/10-werkstatt.md": "- FIRST LINE\n" + long_old}, "base")
+        git(self.upstream, "branch", "-f", "stable", base)
+        git(self.upstream, "checkout", "-q", "stable")
+        self.record(base)
+        later = self.commit(
+            {
+                "enrolment/instructions.d/10-werkstatt.md": "- FIRST LINE\n"
+                + long_new
+                + many
+                + "- LAST  ā\n",
+                "enrolment/kaizen.pin": PIN.format("2" * 40),
+                "enrolment/claudes-home/werkstatt-session-start": "#!/bin/sh\necho LATER HELLO\n",
+                "enrolment/keys/apt.gpg": "later key\n",
+            },
+            "later",
+        )
+        status, out, err = self.upgrade()
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("END-OLD", out)
+        self.assertIn("+- LONG " + "x" * 400 + " END-NEW", out)
+        self.assertIn("+- MANY 599", out)
+        self.assertIn("+- LAST \\u2028\\u0101", out)
+        self.assertNotIn("?", out.split("LAST", 1)[1].splitlines()[0])
+        self.assertIn("as built from " + later, out)
+        self.assertIn("-- KAIZEN LINE " + "1" * 40, out)
+        self.assertIn("+- KAIZEN LINE " + "2" * 40, out)
+        self.assertIn("+echo LATER HELLO", out)
+        self.assertIn("M\tenrolment/keys/apt.gpg", out)
+        self.assertEqual(out.strip().splitlines()[-1], f"werkstatt-upgrade --to {later}")
+
+    def test_a_text_that_cannot_be_built_offers_no_move(self):
+        status, out, err = self.upgrade(TEST_RULES_FAIL="1")
+        self.assertEqual(status, 2)
+        self.assertIn("Could not build the instruction text to show", err)
+        self.assertNotIn("werkstatt-upgrade --to", out)
+        status, out, err = self.upgrade("--to", self.later, TEST_RULES_FAIL="1")
+        self.assertEqual(status, 2)
+        self.assert_unchanged()
+
     def test_an_enrolled_commit_without_a_list_removes_no_file(self):
         git(self.upstream, "checkout", "-q", "--detach", self.first)
         older = self.commit({"enrolment/placed": None}, "no list")
@@ -481,14 +612,14 @@ class Upgrade(unittest.TestCase):
         git(self.upstream, "branch", "-f", "stable", sideways)
         status, out, err = self.upgrade("--to", sideways)
         self.assertEqual(status, 1)
-        self.assertIn("is not a fast-forward", err)
-        self.assertIn(self.first, err)
+        self.assertIn(f"does not contain egg-1's commit {self.first}", err)
+        self.assertIn("moved back or rewritten, or the machine was enrolled from a commit", err)
         self.assert_unchanged()
         status, out, err = self.upgrade()
         self.assertEqual(status, 1)
         status, out, err = self.upgrade("--check")
         self.assertEqual(status, 0)
-        self.assertIn("not a fast-forward", out)
+        self.assertIn("does not contain", out)
 
     def test_no_enrolment_record_is_refused(self):
         # Scenario "No enrolment record"
@@ -517,12 +648,21 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("a repository of the bot", err)
 
+    def test_a_record_without_bot_login_is_refused(self):
+        # Review A: without bot_login the refusal of the bot's own remote could not fire
+        self.record(self.first, bot_login=None)
+        status, out, err = self.upgrade("--check")
+        self.assertEqual(status, 2)
+        self.assertIn("names no bot_login", err)
+        self.assertNotIn("fetch", self.calls_made())
+
     def test_to_a_commit_that_is_no_longer_the_tip(self):
-        # Scenario "stable moved after it was shown"
+        # Scenario "stable moved after it was shown": the new tip's changes are shown (review A)
         newest = self.commit({"enrolment/instructions.d/10-werkstatt.md": "- NEWEST\n"}, "newest")
         status, out, err = self.upgrade("--to", self.later)
         self.assertEqual(status, 1)
         self.assertIn(f"it is {newest} now", err)
+        self.assertIn("+- NEWEST", out)
         self.assert_unchanged()
 
     def test_a_second_run_at_the_same_time_is_refused(self):
@@ -572,6 +712,15 @@ class Upgrade(unittest.TestCase):
             status, out, err = self.upgrade(*args)
             self.assertEqual(status, 0, err)
             self.assertIn("at the release", out)
+        # --check at the release reads stable's id alone, without fetching the history (review A)
+        self.assertEqual(self.calls_made().count("fetch\n"), 1, self.calls_made())
+
+    def test_the_scratch_repository_ignores_replace_refs(self):
+        # Review B, N1
+        upgrade = load(COMMAND, "upgrade")
+        repo = upgrade.Repo(REMOTE)
+        self.addCleanup(repo.close)
+        self.assertEqual(repo.env.get("GIT_NO_REPLACE_OBJECTS"), "1")
 
 
 class PlacedList(unittest.TestCase):
