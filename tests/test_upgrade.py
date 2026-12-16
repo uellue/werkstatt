@@ -333,6 +333,11 @@ class Upgrade(unittest.TestCase):
         }
         self.assertEqual(files, later_list)
         self.assertIn(f"egg-1 moved from Werkstatt {self.first} to {self.later}", out)
+        # The hallway test: how to restart a session
+        self.assertIn(
+            "end each Claude Code session in this machine (/exit) and start a new one with werkstatt-claude",
+            out,
+        )
 
     def test_the_machine_half_gets_the_records_values_and_no_token(self):
         status, out, err = self.upgrade("--to", self.later)
@@ -517,6 +522,10 @@ class Upgrade(unittest.TestCase):
         self.assertIn("  /usr/local/bin/werkstatt-old", out)
         self.assertIn("  the plugin oldplugin@other", out)
         self.assertEqual(out.strip().splitlines()[-1], f"werkstatt-upgrade --to {self.later}")
+        # The hallway test: the escapes and the date's placeholder are explained once
+        self.assertEqual(out.count("shown escaped on purpose"), 1)
+        self.assertTrue(out.startswith("Every character outside printable ASCII is shown escaped on purpose"))
+        self.assertEqual(out.count("DATE-OF-THE-MOVE stands for"), 1)
         self.assert_unchanged()
 
     def test_what_is_shown_is_printable(self):
@@ -661,8 +670,27 @@ class Upgrade(unittest.TestCase):
         newest = self.commit({"enrolment/instructions.d/10-werkstatt.md": "- NEWEST\n"}, "newest")
         status, out, err = self.upgrade("--to", self.later)
         self.assertEqual(status, 1)
-        self.assertIn(f"it is {newest} now", err)
         self.assertIn("+- NEWEST", out)
+        # The hallway test: refused first and last, each time with the command to run after the yes
+        refusal = err.splitlines()
+        self.assertEqual(len(refusal), 2, err)
+        self.assertEqual(refusal[0], refusal[1])
+        self.assertIn(f"the tip is {newest}", refusal[0])
+        self.assertTrue(refusal[0].endswith(f"werkstatt-upgrade --to {newest}"), refusal[0])
+        # In one stream, as a terminal or a session's tool shows it: first line, then the preview, and the
+        # refusal on a line of its own at the end
+        harness = HARNESS.format(test=self.tmp, command=COMMAND, remote=REMOTE)
+        both = subprocess.run(
+            [sys.executable, "-I", "-c", harness, "--to", self.later],
+            env=self.env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ).stdout.decode()
+        lines = both.splitlines()
+        self.assertEqual(lines[0], refusal[0])
+        self.assertEqual(lines[-1], refusal[0])
+        self.assertEqual(lines[-2], "")
         self.assert_unchanged()
 
     def test_a_second_run_at_the_same_time_is_refused(self):

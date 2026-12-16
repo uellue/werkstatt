@@ -441,6 +441,8 @@ def show(repo, rec, vm, old, tip):
     log = repo.out("log", "--no-decorate", "--format=%h %s", f"{old}..{tip}")
     count = len(log.splitlines())
     lines = [
+        "Every character outside printable ASCII is shown escaped on purpose (\\xNN, \\uNNNN), so that none "
+        "can hide or disguise a change; the files themselves hold the characters.",
         f"{vm} is at Werkstatt {old}. The tip of {FOLLOWED} of {repo.remote} is {tip}, "
         f"{count} commit{'' if count == 1 else 's'} later:",
         *indented(log),
@@ -453,7 +455,8 @@ def show(repo, rec, vm, old, tip):
     )
     lines += [
         "The instruction text (/etc/claude-code/CLAUDE.md) as built from each tree, with each repository's "
-        "rules as upstream's default branch holds them now:",
+        "rules as upstream's default branch holds them now (DATE-OF-THE-MOVE stands for the date the move "
+        "writes into the text, the same in both):",
         *(indented(diff) if diff.strip() else ["  unchanged"]),
     ]
     for title, paths in SHOWN.items():
@@ -620,7 +623,10 @@ def move(repo, rec, vm, old, tip):
         print(f"Not done: {', '.join(failed)}. Run werkstatt-upgrade again: it resumes from {old}.")
     elif sudo("/bin/rm", "-f", "--", PENDING) != 0:
         print(f"Could not remove {PENDING}; remove it with sudo rm.")
-    print("Restart running sessions to load the new instruction text and settings.")
+    print(
+        "Restart running sessions to load the new instruction text and settings: end each Claude Code session "
+        "in this machine (/exit) and start a new one with werkstatt-claude."
+    )
     print()
     run([LOADED, "--memory"])
     return 1 if failed else (rc if rc == 3 else 0)
@@ -631,6 +637,12 @@ USE = (
     "enrolment record's. Use werkstatt-upgrade, werkstatt-upgrade --check or werkstatt-upgrade --to FULL-ID "
     "(the id it showed); see werkstatt-upgrade --help."
 )
+
+
+def say(text):
+    """A refusal on standard error, on a line of its own after everything printed before it."""
+    sys.stdout.flush()
+    print(text, file=sys.stderr, flush=True)
 
 
 def not_forward(remote, vm, tip, base):
@@ -712,13 +724,16 @@ def main(argv):
         elif not repo.contains(old, tip):
             raise Stop(not_forward(remote, vm, tip, old), 1)
         if argv[:1] == ["--to"] and argv[1] != tip:
+            # Refused first and last (the hallway test): the line, the tip's changes, the line again
+            refusal = (
+                f"{argv[1]} is not the tip of {FOLLOWED} of {remote}; the tip is {tip}. Nothing was changed. "
+                f"Show the principal what the tip would change, and after their yes run: werkstatt-upgrade --to {tip}"
+            )
+            say(refusal)
+            print(f"What moving {vm} to the tip, {tip}, would change:")
             print("\n".join(show(repo, rec, vm, old, tip)))
             print()
-            raise Stop(
-                f"{argv[1]} is not the tip of {FOLLOWED} of {remote}; it is {tip} now, whose changes are shown "
-                "above. Nothing was changed.",
-                1,
-            )
+            raise Stop(refusal, 1)
         print("\n".join(show(repo, rec, vm, old, tip)))
         print()
         if not argv:
@@ -732,7 +747,7 @@ def main(argv):
                 return 1
         return move(repo, rec, vm, old, tip)
     except Stop as e:
-        print(str(e), file=sys.stderr)
+        say(str(e))
         return e.status
     finally:
         if repo is not None:
