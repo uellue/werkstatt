@@ -15,5 +15,5 @@
 - [x] 2.5 README, `docs/machine.md`
 - [x] 2.6 Two lines in `enrolment/instructions.d/10-werkstatt.md`, a proposal for the principal (a commit of its own)
 - [x] 2.7 Review by an agent that did not write it
-- [ ] 2.8 A trial in an agent machine: enrolled at a commit of `stable`, then `werkstatt-upgrade` to a later one (the principal's, after the next release)
+- [x] 2.8 A trial in an agent machine: enrolled at a commit of `stable`, then `werkstatt-upgrade` to a later one (`tests/vm/machine-upgrade-trial.sh`, record in `trials.md`; the principal, 2026-12-16, item 234: "trial of course")
 - [ ] 2.9 Hallway test
