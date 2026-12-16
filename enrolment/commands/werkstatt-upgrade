@@ -39,6 +39,7 @@ import fcntl
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -448,7 +449,16 @@ USE = (
 )
 
 
+def ended(signum, _frame):
+    """A run ended by SIGTERM or SIGHUP (a closed connection) leaves through finally, which removes the
+    scratch repository; a move begun is resumed by the next run (the trial in a machine, task 2.8)."""
+    print(f"werkstatt-upgrade was ended by signal {signum}.", file=sys.stderr)
+    sys.exit(128 + signum)
+
+
 def main(argv):
+    signal.signal(signal.SIGTERM, ended)
+    signal.signal(signal.SIGHUP, ended)
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__.strip())
         return 0

@@ -16,9 +16,11 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,6 +60,10 @@ for name in sorted(os.listdir(os.path.join(tree, "enrolment", "commands"))):
 record = os.path.join(root, "etc/werkstatt/enrolment")
 lines = [l for l in open(record).read().splitlines() if not l.startswith("commit=")]
 put("etc/werkstatt/enrolment", "commit=" + commit + "\\n" + "\\n".join(lines) + "\\n")
+if os.environ.get("TEST_ENROL_STARTED"):  # a long step, for a run to be interrupted in
+    open(os.environ["TEST_ENROL_STARTED"], "w").close()
+    import time
+    time.sleep(60)
 sys.exit(int(os.environ.get("TEST_ENROL_STATUS", "0")))
 """
 
@@ -349,6 +355,35 @@ class Upgrade(unittest.TestCase):
         self.assertIn("claude plugin uninstall oldplugin@other", self.calls_made())
         self.assertFalse(os.path.exists(os.path.join(self.root, "var/lib/devvm/enrolment/upgrade-pending")))
         self.assertIn("at the release", self.upgrade("--check")[1])
+
+    def test_a_run_ended_by_a_signal_leaves_no_scratch_repository_and_is_resumed(self):
+        # The trial in a machine (task 2.8): a run ended with SIGTERM left /tmp/werkstatt-upgrade-*
+        scratch = os.path.join(self.tmp, "scratch")
+        os.makedirs(scratch)
+        started = os.path.join(self.tmp, "started")
+        harness = HARNESS.format(test=self.tmp, command=COMMAND, remote=REMOTE)
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=sig.name):
+                run = subprocess.Popen(
+                    [sys.executable, "-I", "-c", harness, "--to", self.later],
+                    env=self.env(TMPDIR=scratch, TEST_ENROL_STARTED=started),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                for _ in range(200):
+                    if os.path.exists(started) or run.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(os.path.exists(started))
+                os.killpg(run.pid, sig)
+                self.assertNotEqual(run.wait(timeout=30), 0)
+                os.unlink(started)
+                self.assertEqual(os.listdir(scratch), [])
+        status, out, err = self.upgrade("--to", self.later)
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("is taken up again", out)
 
     def test_a_plugin_line_that_is_not_a_name_is_refused(self):
         git(self.upstream, "checkout", "-q", "--detach", self.first)
