@@ -10,6 +10,7 @@ sudo is a stand-in that runs the command without root and refuses a path outside
 claude and werkstatt-loaded are stand-ins that record their calls.
 """
 
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
@@ -488,6 +489,23 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(f"it is {newest} now", err)
         self.assert_unchanged()
+
+    def test_a_second_run_at_the_same_time_is_refused(self):
+        # Scenario "Two runs at the same time" (review, finding 6): the first holds the lock on devvm's
+        # folder of the enrolment until it ends; --check changes nothing and still answers
+        folder = os.open(os.path.join(self.root, "var/lib/devvm/enrolment"), os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, folder)
+        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        status, out, err = self.upgrade("--to", self.later)
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("Another werkstatt-upgrade is running in this machine", err)
+        self.assert_unchanged()
+        status, out, err = self.upgrade("--check")
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("a newer release exists", out)
+        fcntl.flock(folder, fcntl.LOCK_UN)
+        status, out, err = self.upgrade("--to", self.later)
+        self.assertEqual(status, 0, out + err)
 
     def test_a_placed_list_naming_another_file_is_refused(self):
         for path in ("/home/egg/.bashrc", "/etc/werkstatt/../passwd", "/etc/werkstatt/.."):

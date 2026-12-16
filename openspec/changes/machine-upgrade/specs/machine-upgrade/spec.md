@@ -58,6 +58,11 @@ A move begun and not finished (the machine half failed after the record named th
 - **WHEN** the machine half failed after `10-machine` wrote the new commit into the record, and `werkstatt-upgrade --to TIP` runs again
 - **THEN** it runs the machine half again and removes what the old commit placed and the new one does not, and then `--check` says the machine is at the release
 
+#### Scenario: Two runs at the same time (assumed)
+
+- **WHEN** a `werkstatt-upgrade` runs in the machine and a second one starts, other than `--check`
+- **THEN** the second ends with status 1, says that another run holds the lock on `/var/lib/devvm/enrolment`, and changes nothing; `--check` still answers
+
 #### Scenario: A session's files stay (assumed)
 
 - **WHEN** the auto memory holds `MEMORY.md` and a checkout holds a worktree, and the upgrade runs

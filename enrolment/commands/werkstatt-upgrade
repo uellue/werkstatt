@@ -24,6 +24,7 @@ of the old enrolment/installs that the new one does not list. Packages and progr
 what a session made (checkouts, worktrees, the auto memory, ~/.local/state/werkstatt) is not touched.
 Last it lists the auto memory for the principal's review. The root parts run with sudo -n. A move
 that failed half-way is noted in /var/lib/devvm/enrolment/upgrade-pending; the next run resumes it.
+Each run but --check locks /var/lib/devvm/enrolment until it ends; a second run meanwhile is refused.
 
 A session runs --check and offers the move; it runs --to ID only after the principal said yes in the
 chat. On the workstation, devvm still names the old commit for this machine afterwards: a later
@@ -34,6 +35,7 @@ fast-forward, --to not the tip, no yes) or a step failed; 2 on wrong use, withou
 or when stable could not be fetched.
 """
 
+import fcntl
 import os
 import re
 import shutil
@@ -346,6 +348,26 @@ def resumed(commit):
     return commit
 
 
+def lock():
+    """Holds devvm's folder of the enrolment locked until this process ends, so that two runs do not
+    interleave (review, finding 6); the descriptor is not passed to the steps it runs."""
+    try:
+        fd = os.open(ENROL_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError as e:
+        reason = printable(e.strerror or str(e), 200)
+        raise Stop(f"Could not open {ENROL_DIR} to lock it ({reason}). Nothing was changed.", 1)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise Stop(
+            f"Another werkstatt-upgrade is running in this machine (it holds the lock on {ENROL_DIR}). "
+            "Nothing was changed. Wait for it to end, then run werkstatt-upgrade again.",
+            1,
+        )
+    return fd
+
+
 def sudo(*args, stdin=subprocess.DEVNULL):
     return subprocess.run([SUDO, "-n", "--", *args], stdin=stdin).returncode
 
@@ -442,6 +464,10 @@ def main(argv):
     repo = None
     try:
         vm, old, remote = source(rec)
+        if argv != ["--check"]:
+            lock()
+            rec = read_record()  # as the run that held the lock left it
+            vm, old, remote = source(rec)
         old = resumed(old)
         repo = Repo(remote)
         tip = repo.fetch()
