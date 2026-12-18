@@ -2,11 +2,12 @@
 # instructions from this commit (change 3-claudes-home, decision 9). One place for the pin: the
 # enrolment's installs install the plugin at the same commit, from the same repository.
 # Until the plugin has a release that holds the pieces s1 and s2, the pin is the commit of the
-# plugin's own repository on which they were merged, 2026-12-08 (uellue-bot/werkstatt#49; the
+# head of the plugin's own main, moved 2026-12-18 for testing (0.6.1-dev.3, the double review;
+# first pinned 2026-12-08 to the commit that merged s1 and s2, uellue-bot/werkstatt#49; the
 # principal, 2026-12-07: "pin as necessary to get the best user experience resp facilitate
 # testing, and we should aim that the latest stable release of all three packages is that"). It
 # moves by a commit to this file; at the plugin's release it moves to the release
 # (docs/machine.md, "The kaizen pin").
 repository=https://github.com/uellue/skills
-commit=dd4156a5b4b6dbb3e73e9f5c1b6a67f7cc509f18
+commit=adb15989ba932b07e756911874f4b7d1f811d30c
 path=plugins/kaizen/references/standing-instructions.md

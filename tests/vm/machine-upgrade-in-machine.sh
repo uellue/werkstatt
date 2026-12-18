@@ -81,7 +81,7 @@ expect 0 "werkstatt-upgrade --to $new" "werkstatt-upgrade shows, without a termi
 grep -q "Removed, because the new commit no longer places them:" "$dir/out" &&
     grep -q "/usr/local/bin/werkstatt-trial-gone" "$dir/out"
 ok $? "what is shown names werkstatt-trial-gone for removal"
-grep -q "^  +## The kaizen plugin's standing instructions (https://github.com/uellue/skills at dd4156a" "$dir/out"
+grep -q "^  +## The kaizen plugin's standing instructions (https://github.com/uellue/skills at adb1598" "$dir/out"
 ok $? "what is shown holds the instruction text built from each tree, the kaizen part at each pin"
 grep -q "^  M	enrolment/place.d/10-machine$" "$dir/out"; ok $? "what is shown names every other changed file"
 
